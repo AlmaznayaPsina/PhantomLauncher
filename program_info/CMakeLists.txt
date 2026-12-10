@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-10.
 if(UNIX)
     find_package(PkgConfig)
     if(PkgConfig_FOUND)
@@ -9,7 +10,7 @@ if(UNIX)
 endif()
 
 set(Launcher_CommonName "PrismLauncher")
-set(Launcher_DisplayName "Prism Launcher")
+set(Launcher_DisplayName "Phantom Launcher")
 set(Launcher_AppID "org.prismlauncher.PrismLauncher")
 set(Launcher_Domain "prismlauncher.org")
 set(Launcher_Git "https://github.com/PrismLauncher/PrismLauncher")

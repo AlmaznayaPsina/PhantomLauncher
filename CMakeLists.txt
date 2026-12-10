@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-10.
 cmake_minimum_required(VERSION 3.25) # Required for features like `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT`
 
 project(Launcher LANGUAGES C CXX)
@@ -196,7 +197,7 @@ set(Launcher_VERSION_NAME4_COMMA "${Launcher_VERSION_MAJOR},${Launcher_VERSION_M
 set(Launcher_BUILD_PLATFORM "unknown" CACHE STRING "A short string identifying the platform that this build was built for. Only used to display in the about dialog.")
 
 # Github repo URL with releases for updater
-set(Launcher_UPDATER_GITHUB_REPO "https://github.com/PrismLauncher/PrismLauncher" CACHE STRING "Base github URL for the updater.")
+set(Launcher_UPDATER_GITHUB_REPO "https://github.com/AlmaznayaPsina/PhantomLauncher" CACHE STRING "Base github URL for the updater.")
 
 # Name to help updater identify valid artifacts
 set(Launcher_BUILD_ARTIFACT "" CACHE STRING "Artifact name to help the updater identify valid artifacts.")
@@ -384,6 +385,11 @@ include(ECMQtDeclareLoggingCategory)
 ####################################### Program Info #######################################
 
 set(Launcher_APP_BINARY_NAME "prismlauncher" CACHE STRING "Name of the Launcher binary")
+# Keep the original application ID and protocol for existing settings and OAuth.
+set(Launcher_EXECUTABLE_NAME "${Launcher_APP_BINARY_NAME}")
+if(WIN32)
+    set(Launcher_EXECUTABLE_NAME "PhantomLauncher")
+endif()
 add_subdirectory(program_info)
 
 ####################################### Install layout #######################################

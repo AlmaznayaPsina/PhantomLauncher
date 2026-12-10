@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Modified by Phantom Launcher on 2026-12-10. -->
 <ui version="4.0">
  <class>LauncherPage</class>
  <widget class="QWidget" name="LauncherPage">
@@ -359,7 +360,7 @@
           <item row="4" column="0">
            <widget class="QLabel" name="labelJavaDir">
             <property name="toolTip">
-             <string>Folder where Prism Launcher stores automatically downloaded Java versions. Do NOT set this to your system Java installation.</string>
+             <string>Folder where Phantom Launcher stores automatically downloaded Java versions. Do NOT set this to your system Java installation.</string>
             </property>
             <property name="text">
              <string>&amp;Auto Downloaded Java:</string>

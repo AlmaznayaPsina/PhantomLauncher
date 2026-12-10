@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2022 Rachel Powers <508861+Ryex@users.noreply.github.com>
+// Modified by Phantom Launcher on 2026-12-10.
 //
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -299,7 +300,7 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
 
     m_isFlatpak = DesktopServices::isFlatpak();
 
-    QString prismExecutable = FS::PathCombine(binPath, BuildConfig.LAUNCHER_APP_BINARY_NAME);
+    QString prismExecutable = FS::PathCombine(binPath, BuildConfig.LAUNCHER_EXECUTABLE_NAME);
 #if defined Q_OS_WIN32
     prismExecutable.append(".exe");
 #endif
@@ -597,7 +598,7 @@ void PrismUpdaterApp::moveAndFinishUpdate(const QDir& target)
     FS::deletePath(updateLockPath);
 
     QProcess proc;
-    auto appExeName = BuildConfig.LAUNCHER_APP_BINARY_NAME;
+    auto appExeName = BuildConfig.LAUNCHER_EXECUTABLE_NAME;
 #if defined Q_OS_WIN32
     appExeName.append(".exe");
 
@@ -1032,7 +1033,7 @@ void PrismUpdaterApp::backupAppDir()
         } else {  // windows by process of elimination
             fileList.append({
                 "jars",
-                "prismlauncher.exe",
+                BuildConfig.LAUNCHER_EXECUTABLE_NAME + ".exe",
                 "prismlauncher_filelink.exe",
                 "prismlauncher_updater.exe",
                 "qtlogging.ini",

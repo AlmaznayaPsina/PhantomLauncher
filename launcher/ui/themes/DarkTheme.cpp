@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2024 Tayou <git@tayou.org>
@@ -49,21 +50,26 @@ QString DarkTheme::name()
 
 QPalette DarkTheme::colorScheme()
 {
+    const QColor background(0x10, 0x10, 0x14);
+    const QColor panel(0x1B, 0x1B, 0x23);
+    const QColor accent(0x98, 0x55, 0xED);
+    const QColor text(0xE0, 0xE0, 0xE8);
+
     QPalette darkPalette;
-    darkPalette.setColor(QPalette::Window, QColor(49, 49, 49));
-    darkPalette.setColor(QPalette::WindowText, Qt::white);
-    darkPalette.setColor(QPalette::Base, QColor(34, 34, 34));
-    darkPalette.setColor(QPalette::AlternateBase, QColor(42, 42, 42));
-    darkPalette.setColor(QPalette::ToolTipBase, Qt::white);
-    darkPalette.setColor(QPalette::ToolTipText, Qt::white);
-    darkPalette.setColor(QPalette::Text, Qt::white);
-    darkPalette.setColor(QPalette::Button, QColor(48, 48, 48));
-    darkPalette.setColor(QPalette::ButtonText, Qt::white);
+    darkPalette.setColor(QPalette::Window, background);
+    darkPalette.setColor(QPalette::WindowText, text);
+    darkPalette.setColor(QPalette::Base, panel);
+    darkPalette.setColor(QPalette::AlternateBase, background);
+    darkPalette.setColor(QPalette::ToolTipBase, panel);
+    darkPalette.setColor(QPalette::ToolTipText, text);
+    darkPalette.setColor(QPalette::Text, text);
+    darkPalette.setColor(QPalette::Button, panel);
+    darkPalette.setColor(QPalette::ButtonText, text);
     darkPalette.setColor(QPalette::BrightText, Qt::red);
-    darkPalette.setColor(QPalette::Link, QColor(47, 163, 198));
-    darkPalette.setColor(QPalette::Highlight, QColor(150, 219, 89));
+    darkPalette.setColor(QPalette::Link, accent);
+    darkPalette.setColor(QPalette::Highlight, accent);
     darkPalette.setColor(QPalette::HighlightedText, Qt::black);
-    darkPalette.setColor(QPalette::PlaceholderText, Qt::darkGray);
+    darkPalette.setColor(QPalette::PlaceholderText, QColor(0xA0, 0xA0, 0xB0));
     return fadeInactive(darkPalette, fadeAmount(), fadeColor());
 }
 
@@ -74,7 +80,7 @@ double DarkTheme::fadeAmount()
 
 QColor DarkTheme::fadeColor()
 {
-    return QColor(49, 49, 49);
+    return QColor(0x10, 0x10, 0x14);
 }
 
 bool DarkTheme::hasStyleSheet()
@@ -84,7 +90,7 @@ bool DarkTheme::hasStyleSheet()
 
 QString DarkTheme::appStyleSheet()
 {
-    return "QToolTip { color: #ffffff; background-color: #2a82da; border: 1px solid white; }";
+    return "QToolTip { color: palette(toolTipText); background-color: palette(toolTipBase); border: 1px solid palette(highlight); }";
 }
 
 QString DarkTheme::tooltip()

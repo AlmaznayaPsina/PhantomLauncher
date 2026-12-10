@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 #include "JavaWizardPage.h"
 #include "Application.h"
 #include "settings/SettingsObject.h"
@@ -82,6 +83,6 @@ void JavaWizardPage::retranslate()
 {
     setTitle(tr("Java"));
     setSubTitle(
-        tr("Please select how much memory to allocate to instances and if Prism Launcher should manage Java automatically or manually."));
+        tr("Please select how much memory to allocate to instances and if Phantom Launcher should manage Java automatically or manually."));
     m_java_widget->retranslate();
 }
