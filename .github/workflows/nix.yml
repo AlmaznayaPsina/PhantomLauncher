@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-10.
 name: Nix
 
 concurrency:
@@ -73,6 +74,7 @@ env:
 
 jobs:
   build:
+    if: github.repository == 'PrismLauncher/PrismLauncher'
     name: Build (${{ matrix.system }})
 
     permissions:

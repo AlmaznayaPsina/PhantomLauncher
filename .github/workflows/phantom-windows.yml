@@ -1,0 +1,76 @@
+name: Phantom Windows x64
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phantom-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    name: MSVC x64 portable
+    runs-on: windows-2022
+    env:
+      ARTIFACT_NAME: Windows-MSVC-Qt6
+      BUILD_PLATFORM: phantom-preview
+      BUILD_TYPE: Debug
+      CMAKE_PRESET: ci
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dependencies
+        with:
+          build-type: ${{ env.BUILD_TYPE }}
+          artifact-name: Windows-MSVC
+          vcvars-arch: amd64
+          qt-version: 6.11.2
+
+      - name: Configure and build
+        shell: bash
+        run: |
+          cmake --preset "$CMAKE_PRESET" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET"
+          cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
+
+      - name: Run existing and Phantom tests
+        shell: bash
+        run: ctest --preset "$CMAKE_PRESET" --build-config "$BUILD_TYPE"
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $destination = Join-Path $PWD 'install-portable'
+          cmake --install build --config $env:BUILD_TYPE --prefix $destination
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --install build --config $env:BUILD_TYPE --prefix $destination --component portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item LICENSE,COPYING.md $destination
+          Copy-Item -Recurse program_info/phantom-banners (Join-Path $destination 'banners-example')
+          foreach ($file in 'PhantomLauncher.exe','portable.txt','platforms/qwindows.dll') {
+            if (!(Test-Path -LiteralPath (Join-Path $destination $file) -PathType Leaf)) {
+              throw "Missing portable file: $file"
+            }
+          }
+          $paths = Get-ChildItem -LiteralPath $destination -File -Recurse |
+            ForEach-Object { [IO.Path]::GetRelativePath($destination, $_.FullName).Replace('\', '/') }
+          $paths + 'manifest.txt' | Set-Content -Encoding utf8 (Join-Path $destination 'manifest.txt')
+          Compress-Archive -Path "$destination/*" -DestinationPath PhantomLauncher-Windows-x64.zip
+          $checksum = (Get-FileHash PhantomLauncher-Windows-x64.zip -Algorithm SHA256).Hash
+          "SHA-256: `$checksum" | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: PhantomLauncher-Windows-x64.zip
+          archive: false
+          if-no-files-found: error
