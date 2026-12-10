@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -57,6 +58,7 @@ class InstanceImportTask : public InstanceTask {
     void processFlame();
     void processModrinth();
     void downloadFromUrl();
+    void verifyArchive();
 
    private slots:
     void processZipPack();

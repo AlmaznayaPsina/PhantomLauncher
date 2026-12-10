@@ -1907,6 +1907,24 @@ void MainWindow::setupPhantomHome()
     auto* tools = new QMenu(m_phantomHome);
     for (auto* action : ui->menuBar->actions())
         tools->addAction(action);
+    auto* fullScreen = tools->addAction(tr("Полноэкранный режим"));
+    fullScreen->setCheckable(true);
+    fullScreen->setShortcut(QKeySequence(Qt::Key_F11));
+    addAction(fullScreen);
+    auto* exitFullScreen = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    exitFullScreen->setEnabled(false);
+    connect(exitFullScreen, &QShortcut::activated, fullScreen, [fullScreen] { fullScreen->setChecked(false); });
+    connect(fullScreen, &QAction::toggled, this, [this, exitFullScreen, restoreMaximized = false](bool enabled) mutable {
+        exitFullScreen->setEnabled(enabled);
+        if (enabled) {
+            restoreMaximized = isMaximized();
+            showFullScreen();
+        } else if (restoreMaximized) {
+            showMaximized();
+        } else {
+            showNormal();
+        }
+    });
     m_phantomHome->setUtilitiesMenu(tools);
 
     connect(m_phantomHome, &PhantomHome::libraryVisibilityChanged, this, [this](bool visible) {

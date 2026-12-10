@@ -87,7 +87,7 @@ void InstanceImportTask::executeTask()
 
     if (m_sourceUrl.isLocalFile()) {
         m_archivePath = m_sourceUrl.toLocalFile();
-        processZipPack();
+        verifyArchive();
     } else {
         setStatus(tr("Downloading modpack:\n%1").arg(m_sourceUrl.toString()));
 
@@ -106,7 +106,7 @@ void InstanceImportTask::downloadFromUrl()
     auto filesNetJob = makeShared<NetJob>(tr("Modpack download"), APPLICATION->network());
     filesNetJob->addNetAction(Net::ApiRequest::makeCached(m_sourceUrl, entry));
 
-    connect(filesNetJob.get(), &NetJob::succeeded, this, &InstanceImportTask::processZipPack);
+    connect(filesNetJob.get(), &NetJob::succeeded, this, &InstanceImportTask::verifyArchive);
     connect(filesNetJob.get(), &NetJob::progress, this, &InstanceImportTask::setProgress);
     connect(filesNetJob.get(), &NetJob::stepProgress, this, &InstanceImportTask::propagateStepProgress);
     connect(filesNetJob.get(), &NetJob::failed, this, &InstanceImportTask::emitFailed);
@@ -129,19 +129,38 @@ QString cleanPath(const QString& path)
 }
 }  // namespace
 
-void InstanceImportTask::processZipPack()
+void InstanceImportTask::verifyArchive()
 {
-    if (m_extraInfo.contains("discover_hash")) {
-        setStatus(tr("Проверка контрольной суммы сборки Modrinth"));
-        const auto type = m_extraInfo.value("discover_hash_type");
-        QCryptographicHash hash(type == "sha512" ? QCryptographicHash::Sha512 : QCryptographicHash::Sha1);
-        QFile archive(m_archivePath);
-        if ((type != "sha512" && type != "sha1") || !archive.open(QIODevice::ReadOnly) || !hash.addData(&archive) ||
-            hash.result().toHex() != m_extraInfo.value("discover_hash").toLatin1().toLower()) {
+    if (!m_extraInfo.contains("discover_hash")) {
+        processZipPack();
+        return;
+    }
+
+    setStatus(tr("Проверка контрольной суммы сборки Modrinth"));
+    setAbortable(false);
+    auto* check = new QFutureWatcher<bool>(this);
+    connect(check, &QFutureWatcher<bool>::finished, this, [this, check] {
+        const bool valid = check->result();
+        check->deleteLater();
+        if (!valid) {
             emitFailed(tr("Архив не совпадает с файлом, который проверил Discover."));
             return;
         }
-    }
+        setAbortable(true);
+        processZipPack();
+    });
+    check->setFuture(QtConcurrent::run([path = m_archivePath, type = m_extraInfo.value("discover_hash_type"),
+                                      expected = m_extraInfo.value("discover_hash").toLatin1().toLower()] {
+        if (type != "sha512" && type != "sha1")
+            return false;
+        QCryptographicHash hash(type == "sha512" ? QCryptographicHash::Sha512 : QCryptographicHash::Sha1);
+        QFile archive(path);
+        return archive.open(QIODevice::ReadOnly) && hash.addData(&archive) && hash.result().toHex() == expected;
+    }));
+}
+
+void InstanceImportTask::processZipPack()
+{
     setStatus(tr("Attempting to determine instance type"));
     QDir extractDir(m_stagingPath);
     qDebug() << "Attempting to create instance from" << m_archivePath;
