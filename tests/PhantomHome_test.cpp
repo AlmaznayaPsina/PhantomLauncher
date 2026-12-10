@@ -68,7 +68,7 @@ class PhantomHomeTest : public QObject {
         home.show();
         QCoreApplication::processEvents();
 
-        const auto* banner = home.findChild<QLabel*>("phantomTitle");
+        const auto* banner = home.discover()->findChild<QLabel*>("phantomTitle");
         QVERIFY(banner && banner->isVisible());
         QCOMPARE(home.size(), size);
         QVERIFY(home.rect().contains(QRect(banner->mapTo(&home, QPoint()), banner->size())));

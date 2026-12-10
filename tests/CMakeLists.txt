@@ -67,4 +67,4 @@ discover_tests(
 )
 ]]#
 
-set_tests_properties(PhantomHome Discover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+set_tests_properties(PhantomHome Discover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1")
