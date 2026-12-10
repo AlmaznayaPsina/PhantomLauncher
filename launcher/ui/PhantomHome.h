@@ -5,6 +5,8 @@
 #include <QStringList>
 #include <QWidget>
 
+class DiscoverPage;
+class QAction;
 class QCheckBox;
 class QComboBox;
 class QGraphicsOpacityEffect;
@@ -34,6 +36,8 @@ class PhantomHome : public QWidget {
     void setServerEntries(const QJsonArray& entries);
     void setAnimationsEnabled(bool enabled);
     void showLibrary();
+    void showDiscover();
+    DiscoverPage* discover() const { return m_discoverPage; }
     bool libraryVisible() const;
 
    signals:
@@ -56,16 +60,23 @@ class PhantomHome : public QWidget {
     void refreshVersions();
     void refreshServers();
     void addServer();
+    void showProfile();
+    void clearUpperSelection();
 
     QString m_dataRoot;
     QWidget* m_library;
-    QWidget* m_discover;
+    DiscoverPage* m_discoverPage;
+    QWidget* m_categoriesPage;
+    QWidget* m_profile;
     QStackedWidget* m_pages;
     QStackedWidget* m_controls;
     QWidget* m_banner;
     QGraphicsOpacityEffect* m_opacity;
     QPropertyAnimation* m_transition;
     QToolButton* m_account;
+    QToolButton* m_discoverTab;
+    QToolButton* m_profileAccounts;
+    QLabel* m_profileAccount;
     QToolButton* m_utilities;
     QPushButton* m_libraryButton;
     QList<QToolButton*> m_tabs;
@@ -78,7 +89,7 @@ class PhantomHome : public QWidget {
     QComboBox* m_modKind;
     QPushButton* m_play;
     QPushButton* m_retry;
-    QCheckBox* m_animations;
+    QAction* m_animations;
     QListWidget* m_servers;
     QCheckBox* m_favoritesOnly;
     QJsonArray m_serverEntries;

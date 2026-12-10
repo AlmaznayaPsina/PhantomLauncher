@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 40 40">
+  <title>Phantom Launcher</title>
+  <rect x="1" y="1" width="38" height="38" rx="6" fill="#101014"/>
+  <path d="M25 5H5V35H35V15" stroke="#9855ed" stroke-width="2.8" fill="none"/>
+  <path d="M12 30V10H24L30 16L24 22H17V30ZM17 15V18H23L25 16L23 15Z" fill="#e0e0e8" fill-rule="evenodd"/>
+</svg>

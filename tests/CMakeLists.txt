@@ -28,6 +28,7 @@ set(TEST_SOURCES
     XmlLogs_test.cpp
     Commandline_test.cpp
     PhantomHome_test.cpp
+    Discover_test.cpp
 )
 
 # NOTE(@getchoo): Very funny way of aliasing the Qt generated `main` test functions to respective filenames
@@ -66,4 +67,4 @@ discover_tests(
 )
 ]]#
 
-set_tests_properties(PhantomHome PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+set_tests_properties(PhantomHome Discover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

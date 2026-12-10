@@ -640,6 +640,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("ApplicationTheme", QStringLiteral("dark"));
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
         m_settings->registerSetting("PhantomAnimations", true);
+        m_settings->registerSetting("PhantomDiscoverFilters", QStringLiteral("{}"));
         m_settings->registerSetting("PhantomServers", QStringLiteral("[]"));
 
         // Remembered state
@@ -1526,7 +1527,7 @@ JavaInstallList* Application::javalist()
 
 QIcon Application::logo()
 {
-    return QIcon(":/" + BuildConfig.LAUNCHER_SVGFILENAME);
+    return QIcon(QStringLiteral(":/phantom.svg"));
 }
 
 bool Application::openJsonEditor(const QString& filename)

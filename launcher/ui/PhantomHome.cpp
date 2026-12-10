@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "PhantomHome.h"
+#include "DiscoverPage.h"
+#include "PhantomVisuals.h"
 
+#include <QAction>
 #include <QCheckBox>
+#include <QIcon>
+#include <QPixmap>
 #include <QButtonGroup>
 #include <QFrame>
 #include <QUrl>
 #include <QComboBox>
 #include <QDir>
-#include <QFileInfo>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -16,9 +20,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPixmap>
 #include <QMessageBox>
 #include <QPropertyAnimation>
 #include <QPushButton>
@@ -71,53 +72,8 @@ const QList<QList<Category>> categories{
 const QStringList sectionIds{ "vanilla", "mods", "servers", "maps" };
 const QStringList sectionTitles{ "Vanilla", "Моды", "Серверы", "Карты" };
 
-class Banner : public QWidget {
-   public:
-    using QWidget::QWidget;
-
-    void setImage(const QString& path)
-    {
-        m_image = QPixmap(path);
-        update();
-    }
-
-   protected:
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter painter(this);
-        painter.fillRect(rect(), QColor("#1B1B23"));
-        if (!m_image.isNull()) {
-            const auto scaled = size().scaled(m_image.size(), Qt::KeepAspectRatio);
-            const QRect source(QPoint((m_image.width() - scaled.width()) / 2, (m_image.height() - scaled.height()) / 2), scaled);
-            painter.setRenderHint(QPainter::SmoothPixmapTransform);
-            painter.drawPixmap(rect(), m_image, source);
-            painter.fillRect(rect(), QColor(16, 16, 20, 72));
-            return;
-        }
-
-        // Neutral placeholder for a locally supplied wide screenshot.
-        painter.setPen(QPen(QColor("#30303B"), 1));
-        const int right = width() - 34;
-        const int bottom = height() - 34;
-        for (int offset : { 0, 24, 48 }) {
-            painter.drawLine(width() / 3 + offset, bottom, right, height() / 4 + offset);
-        }
-        painter.setPen(QPen(QColor("#9855ED"), 2));
-        painter.drawLine(30, 30, 70, 30);
-    }
-
-   private:
-    QPixmap m_image;
-};
-
-QLabel* textLabel(const QString& text, const QString& name = {})
-{
-    auto* label = new QLabel(text);
-    label->setTextFormat(Qt::PlainText);
-    label->setWordWrap(true);
-    label->setObjectName(name);
-    return label;
-}
+using PhantomVisuals::Banner;
+using PhantomVisuals::label;
 
 }  // namespace
 
@@ -132,35 +88,14 @@ int PhantomHome::versionKind(const QString& type)
 
 QString PhantomHome::bannerPath(const QString& root, const QString& section, const QString& category)
 {
-    const QDir folder(QDir(root).filePath("banners/" + section));
-    for (const auto& extension : { ".png", ".jpg", ".jpeg", ".webp" }) {
-        const auto candidate = folder.filePath(category + extension);
-        if (QFileInfo(candidate).isFile())
-            return candidate;
-    }
-    return {};
+    return Banner::imagePath(QDir(root).filePath("banners/" + section), category);
 }
 
 PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* parent)
     : QWidget(parent), m_dataRoot(dataRoot), m_library(library)
 {
     setObjectName("phantomHome");
-    setStyleSheet(R"(
-        QWidget#phantomHome { background: palette(window); }
-        QFrame#phantomTop, QFrame#phantomBottom, QFrame#phantomPanel { background: palette(base); }
-        QLabel#phantomBrand { font-size: 15px; font-weight: bold; }
-        QLabel#phantomTitle { font-size: 28px; font-weight: bold; }
-        QLabel#phantomSection { color: palette(link); font-weight: bold; }
-        QToolButton[phantomTab="true"], QPushButton[phantomNav="true"] { border: 0; padding: 8px 12px; }
-        QToolButton[phantomTab="true"]:checked, QPushButton[phantomNav="true"]:checked {
-            border-bottom: 2px solid palette(highlight); font-weight: bold;
-        }
-        QToolButton[phantomTab="true"]:hover, QPushButton[phantomNav="true"]:hover { background: palette(alternate-base); }
-        QPushButton#phantomPrimary { background: #9855ED; color: #101014; border: 1px solid #9855ED; padding: 9px; font-weight: bold; }
-        QPushButton#phantomPrimary:hover { background: #AC77F1; }
-        QPushButton#phantomPrimary:disabled { background: palette(button); color: palette(mid); border-color: palette(mid); }
-        QPushButton#phantomPrimary:focus { border-color: palette(text); }
-    )");
+    setStyleSheet(PhantomVisuals::styleSheet());
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -170,26 +105,34 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     auto* header = new QHBoxLayout(top);
     header->setContentsMargins(20, 8, 20, 8);
     auto* mark = new QLabel;
-    QPixmap monogram(24, 24);
-    monogram.fill(Qt::transparent);
-    {
-        QPainter painter(&monogram);
-        painter.setRenderHint(QPainter::Antialiasing);
-        QPainterPath outline;
-        outline.moveTo(6, 20);
-        outline.lineTo(6, 4);
-        outline.lineTo(16, 4);
-        outline.lineTo(20, 8);
-        outline.lineTo(16, 12);
-        outline.lineTo(6, 12);
-        painter.setPen(QPen(QColor("#9855ED"), 2.5));
-        painter.drawPath(outline);
-    }
-    mark->setPixmap(monogram);
+    mark->setPixmap(QIcon(QStringLiteral(":/phantom.svg")).pixmap(28, 28));
     header->addWidget(mark);
-    header->addWidget(textLabel("Phantom Launcher", "phantomBrand"));
+    header->addWidget(label("Phantom Launcher", "phantomBrand"));
     header->addStretch();
+    m_account = new QToolButton;
+    m_account->setText(tr("Личный профиль"));
+    m_account->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(m_account, &QToolButton::clicked, this, &PhantomHome::showProfile);
+    header->addWidget(m_account);
+    m_utilities = new QToolButton;
+    m_utilities->setText("⋯");
+    m_utilities->setAccessibleName(tr("Инструменты лаунчера"));
+    m_utilities->setPopupMode(QToolButton::InstantPopup);
+    header->addWidget(m_utilities);
+    outer->addWidget(top);
+
+    auto* navigation = new QFrame;
+    navigation->setObjectName("phantomTop");
+    auto* nav = new QHBoxLayout(navigation);
+    nav->setContentsMargins(PhantomVisuals::gutter, 3, PhantomVisuals::gutter, 6);
     auto* tabs = new QButtonGroup(this);
+    m_discoverTab = new QToolButton;
+    m_discoverTab->setText(tr("Discover"));
+    m_discoverTab->setProperty("phantomTab", true);
+    m_discoverTab->setCheckable(true);
+    tabs->addButton(m_discoverTab);
+    nav->addWidget(m_discoverTab);
+    connect(m_discoverTab, &QToolButton::clicked, this, &PhantomHome::showDiscover);
     for (int section = Vanilla; section <= Maps; ++section) {
         const auto sectionId = static_cast<Section>(section);
         auto* button = new QToolButton;
@@ -214,23 +157,16 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
         }
         button->setMenu(menu);
         button->setPopupMode(QToolButton::InstantPopup);
-        header->addWidget(button);
+        nav->addWidget(button);
     }
-    header->addStretch();
-    m_account = new QToolButton;
-    m_account->setPopupMode(QToolButton::InstantPopup);
-    m_account->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    header->addWidget(m_account);
-    m_utilities = new QToolButton;
-    m_utilities->setText("⋯");
-    m_utilities->setAccessibleName(tr("Инструменты лаунчера"));
-    m_utilities->setPopupMode(QToolButton::InstantPopup);
-    header->addWidget(m_utilities);
-    outer->addWidget(top);
+    nav->addStretch();
+    outer->addWidget(navigation);
 
     m_pages = new QStackedWidget;
-    m_discover = new QWidget;
-    auto* body = new QVBoxLayout(m_discover);
+    m_discoverPage = new DiscoverPage(m_dataRoot);
+    m_pages->addWidget(m_discoverPage);
+    m_categoriesPage = new QWidget;
+    auto* body = new QVBoxLayout(m_categoriesPage);
     body->setContentsMargins(24, 22, 24, 22);
     body->setSpacing(16);
     m_banner = new Banner;
@@ -239,7 +175,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     auto* hero = new QVBoxLayout(m_banner);
     hero->setContentsMargins(30, 32, 30, 24);
     hero->addStretch();
-    m_title = textLabel({}, "phantomTitle");
+    m_title = label({}, "phantomCategoryTitle");
     m_title->setStyleSheet("color: #E0E0E8;");
     hero->addWidget(m_title);
     m_opacity = new QGraphicsOpacityEffect(m_banner);
@@ -258,8 +194,8 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     detailsLayout->setContentsMargins(20, 14, 20, 14);
     detailsLayout->setSpacing(26);
     auto* copy = new QVBoxLayout;
-    m_description = textLabel({});
-    m_instance = textLabel({});
+    m_description = label({});
+    m_instance = label({});
     copy->addWidget(m_description);
     copy->addWidget(m_instance);
     copy->addStretch();
@@ -267,7 +203,28 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_controls = new QStackedWidget;
     detailsLayout->addWidget(m_controls, 2);
     body->addWidget(details);
-    m_pages->addWidget(m_discover);
+    m_pages->addWidget(m_categoriesPage);
+    m_profile = new QWidget;
+    auto* profileLayout = new QVBoxLayout(m_profile);
+    profileLayout->setContentsMargins(PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter);
+    profileLayout->addWidget(label(tr("Личный профиль"), "phantomTitle"));
+    auto* profilePanel = new QFrame;
+    profilePanel->setObjectName("phantomPanel");
+    auto* profileContents = new QVBoxLayout(profilePanel);
+    m_profileAccount = label({});
+    profileContents->addWidget(label(tr("Аккаунт Minecraft"), "phantomHeading"));
+    profileContents->addWidget(m_profileAccount);
+    m_profileAccounts = new QToolButton;
+    m_profileAccounts->setText(tr("Управление аккаунтами"));
+    m_profileAccounts->setPopupMode(QToolButton::InstantPopup);
+    profileContents->addWidget(m_profileAccounts, 0, Qt::AlignLeft);
+    auto* preferences = new QPushButton(tr("Предпочтения Discover"));
+    preferences->setObjectName("phantomSecondary");
+    profileContents->addWidget(preferences, 0, Qt::AlignLeft);
+    connect(preferences, &QPushButton::clicked, this, &PhantomHome::showDiscover);
+    profileLayout->addWidget(profilePanel);
+    profileLayout->addStretch();
+    m_pages->addWidget(m_profile);
     m_pages->addWidget(library);
     outer->addWidget(m_pages, 1);
 
@@ -288,8 +245,9 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     auto* launchRow = new QHBoxLayout;
     m_play = new QPushButton(tr("Играть"));
     m_play->setObjectName("phantomPrimary");
+    m_play->setProperty("vanillaPlay", true);
     m_retry = new QPushButton(tr("Повторить"));
-    m_versionStatus = textLabel({});
+    m_versionStatus = label({});
     launchRow->addWidget(m_versionStatus, 1);
     launchRow->addWidget(m_retry);
     launchRow->addWidget(m_play);
@@ -301,7 +259,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
 
     auto* mods = new QWidget;
     auto* modsLayout = new QVBoxLayout(mods);
-    modsLayout->addWidget(textLabel(tr("Каталог использует тематический поиск Modrinth и CurseForge.")));
+    modsLayout->addWidget(label(tr("Каталог использует тематический поиск Modrinth и CurseForge.")));
     auto* modsRow = new QHBoxLayout;
     m_modKind = new QComboBox;
     m_modKind->setObjectName("phantomModKind");
@@ -319,7 +277,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
 
     auto* servers = new QWidget;
     auto* serversLayout = new QVBoxLayout(servers);
-    serversLayout->addWidget(textLabel(tr("Личный список. Публичный каталог пока не подключён.")));
+    serversLayout->addWidget(label(tr("Личный список. Публичный каталог пока не подключён.")));
     m_servers = new QListWidget;
     m_servers->setAccessibleName(tr("Сохранённые серверы"));
     m_servers->setFixedHeight(86);
@@ -364,7 +322,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
 
     auto* maps = new QWidget;
     auto* mapsLayout = new QVBoxLayout(maps);
-    mapsLayout->addWidget(textLabel(tr("Откройте миры выбранной установки, чтобы добавить скачанную карту. Онлайн-каталог в разработке.")));
+    mapsLayout->addWidget(label(tr("Откройте миры выбранной установки, чтобы добавить скачанную карту. Онлайн-каталог в разработке.")));
     auto* openMaps = new QPushButton(tr("Открыть миры установки"));
     mapsLayout->addWidget(openMaps, 0, Qt::AlignRight);
     m_controls->addWidget(maps);
@@ -388,33 +346,37 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     addNav(tr("Оформление"), &PhantomHome::appearanceRequested);
     addNav(tr("Настройки"), &PhantomHome::settingsRequested);
     footer->addStretch();
-    m_animations = new QCheckBox(tr("Анимации"));
+    m_animations = new QAction(tr("Анимации"), this);
+    m_animations->setCheckable(true);
     m_animations->setChecked(true);
-    footer->addWidget(m_animations);
-    connect(m_animations, &QCheckBox::toggled, this, [this](bool enabled) {
+    connect(m_animations, &QAction::toggled, this, [this](bool enabled) {
         if (!enabled) {
             m_transition->stop();
             m_opacity->setOpacity(1);
         }
         emit animationPreferenceChanged(enabled);
     });
-    addNav(tr("Новая установка"), &PhantomHome::newInstanceRequested);
+
     outer->addWidget(bottom);
 
     selectCategory(Vanilla, 0);
     m_transition->stop();
     m_opacity->setOpacity(1);
     setVersionStatus(tr("Загрузка версий…"), false);
+    showDiscover();
 }
 
 void PhantomHome::setAccountMenu(QMenu* menu, const QString& label)
 {
-    m_account->setMenu(menu);
-    m_account->setText(label.isEmpty() ? tr("Аккаунт") : label);
+    m_profileAccounts->setMenu(menu);
+    m_profileAccount->setText(label.isEmpty() ? tr("Вход не выполнен") : label);
 }
 
 void PhantomHome::setUtilitiesMenu(QMenu* menu)
 {
+    menu->addSeparator();
+    menu->addAction(tr("Новая установка"), this, &PhantomHome::newInstanceRequested);
+    menu->addAction(m_animations);
     m_utilities->setMenu(menu);
 }
 
@@ -431,6 +393,7 @@ void PhantomHome::setAnimationsEnabled(bool enabled)
 void PhantomHome::setVersions(const QList<QPair<QString, QString>>& versions)
 {
     m_versions = versions;
+    m_discoverPage->setVersions(versions);
     refreshVersions();
 }
 
@@ -462,12 +425,12 @@ void PhantomHome::selectCategory(Section section, int index)
     m_category = index;
     m_tabs[section]->setChecked(true);
     m_libraryButton->setChecked(false);
-    m_pages->setCurrentWidget(m_discover);
+    m_pages->setCurrentWidget(m_categoriesPage);
     m_controls->setCurrentIndex(section);
     if (section == Servers)
         refreshServers();
     const auto& category = categories[section][index];
-    static_cast<Banner*>(m_banner)->setImage(bannerPath(m_dataRoot, sectionIds[section], category.id));
+    static_cast<Banner*>(m_banner)->setSource(QDir(m_dataRoot).filePath("banners/" + sectionIds[section]), category.id, width() < 1160);
     m_title->setText(category.title);
     m_description->setText(category.description);
     if (m_animations->isChecked()) {
@@ -478,9 +441,39 @@ void PhantomHome::selectCategory(Section section, int index)
         emit libraryVisibilityChanged(false);
 }
 
+void PhantomHome::showDiscover()
+{
+    const bool wasLibrary = libraryVisible();
+    m_pages->setCurrentWidget(m_discoverPage);
+    m_libraryButton->setChecked(false);
+    m_discoverTab->setChecked(true);
+    if (wasLibrary)
+        emit libraryVisibilityChanged(false);
+}
+
+void PhantomHome::showProfile()
+{
+    const bool wasLibrary = libraryVisible();
+    m_pages->setCurrentWidget(m_profile);
+    m_libraryButton->setChecked(false);
+    clearUpperSelection();
+    if (wasLibrary)
+        emit libraryVisibilityChanged(false);
+}
+
+void PhantomHome::clearUpperSelection()
+{
+    auto* group = m_discoverTab->group();
+    group->setExclusive(false);
+    if (auto* checked = group->checkedButton())
+        checked->setChecked(false);
+    group->setExclusive(true);
+}
+
 void PhantomHome::showLibrary()
 {
     m_pages->setCurrentWidget(m_library);
+    clearUpperSelection();
     m_libraryButton->setChecked(true);
     emit libraryVisibilityChanged(true);
 }

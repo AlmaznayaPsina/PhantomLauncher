@@ -45,6 +45,8 @@
 
 #include "MainWindow.h"
 #include "PhantomHome.h"
+#include "DiscoverPage.h"
+#include "InstanceImportTask.h"
 #include "ui_MainWindow.h"
 
 #include <QDir>
@@ -1946,6 +1948,34 @@ void MainWindow::setupPhantomHome()
     connect(m_phantomHome, &PhantomHome::serverRequested, this, [this](const QString& address) {
         if (requireSelectedInstance())
             APPLICATION->launch(m_selectedInstance, LaunchMode::Normal, std::make_shared<MinecraftTarget>(MinecraftTarget::parse(address, false)));
+    });
+    auto* discover = m_phantomHome->discover();
+    discover->restoreFilters(QJsonDocument::fromJson(settings->get("PhantomDiscoverFilters").toString().toUtf8()).object());
+    connect(discover, &DiscoverPage::filtersChanged, this, [settings](const QJsonObject& filters) {
+        settings->set("PhantomDiscoverFilters", QString::fromUtf8(QJsonDocument(filters).toJson(QJsonDocument::Compact)));
+    });
+    connect(discover, &DiscoverPage::installRequested, this, [this](const Discover::Recommendation& result) {
+        const auto& file = result.file;
+        const auto prompt = tr("Установить «%1» из Modrinth?\n\nФайл: %2").arg(result.project.name, file.fileName);
+        if (QMessageBox::question(this, tr("Установка сборки"), prompt) != QMessageBox::Yes)
+            return;
+
+        QMap<QString, QString> metadata{
+            { "pack_id", result.project.addonId.toString() },
+            { "pack_version_id", file.fileId.toString() },
+            { "discover_hash_type", file.hashType },
+            { "discover_hash", file.hash },
+            { "discover_minecraft", result.requestedVersion },
+            { "discover_loader", result.requestedLoader },
+        };
+        auto* import = new InstanceImportTask(QUrl(file.downloadUrl), true, this, std::move(metadata));
+        import->setOriginalName(result.project.name, file.version);
+        import->setGroup(QStringLiteral("Discover"));
+        import->setIcon(QStringLiteral("default"));
+        unique_qobject_ptr<Task> task(APPLICATION->instances()->wrapInstanceTask(import));
+        runModalTask(task.get());
+        if (task->wasSuccessful())
+            m_phantomHome->showLibrary();
     });
     QTimer::singleShot(0, this, &MainWindow::loadPhantomVersions);
 }

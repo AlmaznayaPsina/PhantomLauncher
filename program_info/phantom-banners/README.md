@@ -10,3 +10,16 @@
 | `maps` | `skyblock`, `one-block`, `adventure`, `horror`, `parkour`, `puzzles`, `survival` |
 
 Например, для RPG-модов используйте `PhantomData/banners/mods/rpg.png`. Баннер обновится при следующем выборе категории. Без изображения лаунчер рисует нейтральную заглушку.
+
+## Discover
+
+Для заставки Discover используйте `banners/discover/minecraft-wide.jpg` и `banners/discover/minecraft-compact.jpg`. Общий `minecraft.jpg` используется, когда отдельный кадр отсутствует. Такой же суффикс можно поставить у баннеров других разделов.
+
+Рядом можно положить `minecraft.json` с координатами интересующей точки кадра от 0 до 1. Координата `x` идёт слева направо, `y` — сверху вниз.
+
+```json
+{
+  "wide": { "x": 0.62, "y": 0.46 },
+  "compact": { "x": 0.64, "y": 0.35 }
+}
+```

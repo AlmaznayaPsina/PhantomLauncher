@@ -809,6 +809,12 @@ SET(LAUNCHER_SOURCES
     # GUI - windows
     ui/MainWindow.h
     ui/MainWindow.cpp
+    modplatform/modrinth/DiscoverCatalog.h
+    modplatform/modrinth/DiscoverCatalog.cpp
+    ui/DiscoverPage.h
+    ui/DiscoverPage.cpp
+    ui/PhantomVisuals.h
+    ui/PhantomVisuals.cpp
     ui/PhantomHome.h
     ui/PhantomHome.cpp
     ui/InstanceWindow.h

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 #include <QComboBox>
 #include <QFile>
 #include <QLabel>
@@ -10,6 +11,7 @@
 #include <QToolButton>
 
 #include "PhantomDataPaths.h"
+#include "ui/DiscoverPage.h"
 #include "ui/PhantomHome.h"
 
 class PhantomHomeTest : public QObject {
@@ -52,6 +54,7 @@ class PhantomHomeTest : public QObject {
     void layout_data()
     {
         QTest::addColumn<QSize>("size");
+        QTest::newRow("1280x720") << QSize(1280, 720);
         QTest::newRow("1680x1050") << QSize(1680, 1050);
         QTest::newRow("1920x1080") << QSize(1920, 1080);
     }
@@ -70,7 +73,15 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(home.size(), size);
         QVERIFY(home.rect().contains(QRect(banner->mapTo(&home, QPoint()), banner->size())));
 
-        auto* play = home.findChild<QPushButton*>("phantomPrimary");
+        QVERIFY(home.discover()->isVisible());
+        auto* vanillaTab = home.findChild<QToolButton*>("phantomTab_vanilla");
+        QVERIFY(vanillaTab && vanillaTab->menu());
+        vanillaTab->menu()->actions().at(0)->trigger();
+        QPushButton* play = nullptr;
+        for (auto* candidate : home.findChildren<QPushButton*>()) {
+            if (candidate->property("vanillaPlay").toBool())
+                play = candidate;
+        }
         QVERIFY(play && !play->isEnabled());
         home.setVersions({ { "release-test", "release" }, { "snapshot-test", "snapshot" }, { "alpha-test", "alpha" },
                            { "experiment-test", "experiment" } });
@@ -79,8 +90,6 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(launches.size(), 1);
         QCOMPARE(launches.takeFirst().at(0).toString(), QString("release-test"));
 
-        auto* vanillaTab = home.findChild<QToolButton*>("phantomTab_vanilla");
-        QVERIFY(vanillaTab && vanillaTab->menu());
         vanillaTab->menu()->actions().at(1)->trigger();
         play->click();
         QCOMPARE(launches.size(), 1);
@@ -96,7 +105,7 @@ class PhantomHomeTest : public QObject {
         QVERIFY(modTab && modTab->menu());
         modTab->menu()->actions().at(1)->trigger();
         QVERIFY(!home.libraryVisible());
-        QCOMPARE(banner->text(), QString("RPG"));
+        QCOMPARE(home.findChild<QLabel*>("phantomCategoryTitle")->text(), QString("RPG"));
         auto* modKind = home.findChild<QComboBox*>("phantomModKind");
         auto* openCatalog = home.findChild<QPushButton*>("phantomOpenCatalog");
         QVERIFY(modKind && openCatalog);
