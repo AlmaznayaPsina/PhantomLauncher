@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 // SPDX-FileCopyrightText: 2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -128,6 +129,12 @@ QString createFacets(const ResourceAPI::SearchArgs& args)
         for (const auto& category : args.categoryIds.value()) {
             facetsList.append(QString(R"(["categories:%1"])").arg(category));
         }
+    }
+    if (!args.anyCategoryIds.isEmpty()) {
+        QJsonArray alternatives;
+        for (const auto& category : args.anyCategoryIds)
+            alternatives.append("categories:" + category);
+        facetsList.append(QString::fromUtf8(QJsonDocument(alternatives).toJson(QJsonDocument::Compact)));
     }
     if (!args.excludeDisclosureTypes.empty()) {
         for (const auto& d : args.excludeDisclosureTypes) {
@@ -391,4 +398,23 @@ QList<ModPlatform::Category> ModrinthAPI::loadCategories(const QByteArray& respo
 QList<ModPlatform::Category> ModrinthAPI::loadModCategories(const QByteArray& response) const
 {
     return loadCategories(response, "mod");
+}
+
+Net::RPC::Spec<QList<ModPlatform::IndexedVersion>> ModrinthAPI::discoverVersions(const VersionSearchArgs& args) const
+{
+    const auto url = getVersionsURL(args);
+    return { { .url = url ? QUrl(*url) : QUrl() },
+             [](const QByteArray& response) -> Result<QList<ModPlatform::IndexedVersion>> {
+                 TRY_INTO(auto document, Json::requireDocument(response, "Modrinth modpack versions"))
+                 if (!document.isArray())
+                     return std::unexpected(QStringLiteral("Expected an array of Modrinth versions"));
+
+                 QList<ModPlatform::IndexedVersion> versions;
+                 for (const auto& entry : document.array()) {
+                     auto file = Modrinth::loadIndexedPackVersion(entry.toObject(), QStringLiteral("sha512"), QStringLiteral(".mrpack"));
+                     if (file)
+                         versions.push_back(std::move(*file));
+                 }
+                 return versions;
+             } };
 }

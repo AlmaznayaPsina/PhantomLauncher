@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 // SPDX-FileCopyrightText: 2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
@@ -86,6 +87,7 @@ class ResourceAPI {
         std::optional<std::vector<Version>> versions;
         std::optional<ModPlatform::SideType> side;
         std::optional<QStringList> categoryIds;
+        QStringList anyCategoryIds;
         bool openSource{};
         std::vector<ModPlatform::DisclosureType> excludeDisclosureTypes;
     };

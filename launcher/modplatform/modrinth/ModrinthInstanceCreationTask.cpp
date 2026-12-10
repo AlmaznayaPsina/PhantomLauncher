@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 #include "ModrinthInstanceCreationTask.h"
 
 #include "Application.h"
@@ -401,6 +402,17 @@ bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<F
                 } else {
                     return std::unexpected("Unknown dependency type: " + name);
                 }
+            }
+            if (!m_expectedMinecraft.isEmpty() && m_minecraftVersion != m_expectedMinecraft)
+                return std::unexpected(tr("Версия Minecraft в архиве отличается от выбранной в Discover."));
+            if (!m_expectedLoader.isEmpty()) {
+                const auto loader = m_expectedLoader.toLower();
+                const bool matches = (loader == "fabric" && !m_fabricVersion.isEmpty()) ||
+                                     (loader == "quilt" && !m_quiltVersion.isEmpty()) ||
+                                     (loader == "forge" && !m_forgeVersion.isEmpty()) ||
+                                     (loader == "neoforge" && !m_neoForgeVersion.isEmpty());
+                if (!matches)
+                    return std::unexpected(tr("Загрузчик в архиве отличается от выбранного в Discover."));
             }
         }
         return {};

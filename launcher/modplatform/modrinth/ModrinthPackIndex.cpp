@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -139,6 +140,10 @@ Result<> loadIndexedPack(ModPlatform::IndexedPack& pack, const QJsonObject& obj)
     }
 
     pack.description = obj["description"].toString("");
+    for (const auto& category : obj["categories"].toArray()) {
+        if (category.isString())
+            pack.categoryIds << category.toString();
+    }
 
     pack.logoUrl = obj["icon_url"].toString("");
     pack.logoName = QString("%1.%2").arg(obj["slug"].toString(), QFileInfo(QUrl(pack.logoUrl).fileName()).suffix());

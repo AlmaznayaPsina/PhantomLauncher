@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -311,6 +312,7 @@ struct IndexedPack {
     ExtraPackData extraData;
 
     ResourceType resourceType = ResourceType::Unknown;
+    QStringList categoryIds;
 
     // For internal use, not provided by APIs
     bool isVersionSelected(int index) const

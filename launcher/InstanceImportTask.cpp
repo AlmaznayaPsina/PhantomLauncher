@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -55,7 +56,9 @@
 
 #include "net/ApiRequest.h"
 
+#include <QCryptographicHash>
 #include <QDirListing>
+#include <QFile>
 #include <QFileInfo>
 #include <QtConcurrentRun>
 #include <memory>
@@ -128,6 +131,17 @@ QString cleanPath(const QString& path)
 
 void InstanceImportTask::processZipPack()
 {
+    if (m_extraInfo.contains("discover_hash")) {
+        setStatus(tr("Проверка контрольной суммы сборки Modrinth"));
+        const auto type = m_extraInfo.value("discover_hash_type");
+        QCryptographicHash hash(type == "sha512" ? QCryptographicHash::Sha512 : QCryptographicHash::Sha1);
+        QFile archive(m_archivePath);
+        if ((type != "sha512" && type != "sha1") || !archive.open(QIODevice::ReadOnly) || !hash.addData(&archive) ||
+            hash.result().toHex() != m_extraInfo.value("discover_hash").toLatin1().toLower()) {
+            emitFailed(tr("Архив не совпадает с файлом, который проверил Discover."));
+            return;
+        }
+    }
     setStatus(tr("Attempting to determine instance type"));
     QDir extractDir(m_stagingPath);
     qDebug() << "Attempting to create instance from" << m_archivePath;
@@ -409,6 +423,7 @@ void InstanceImportTask::processModrinth()
         instCreationTask = makeShared<ModrinthCreationTask>(m_stagingPath, m_trustedSource, m_globalSettings, m_parent, packId);
     }
 
+    instCreationTask->setExpectedTarget(m_extraInfo.value("discover_minecraft"), m_extraInfo.value("discover_loader"));
     instCreationTask->setName(modifiedName());
     instCreationTask->setOriginalName(originalName(), version());
     // if the icon was specified by user, use that. otherwise pull icon from the pack

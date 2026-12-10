@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 // SPDX-FileCopyrightText: 2022-2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -73,6 +74,7 @@ class ModrinthAPI final : public ResourceAPI {
     static bool validateModLoaders(ModPlatform::ModLoaderTypes loaders);
 
    public slots:
+    Net::RPC::Spec<QList<ModPlatform::IndexedVersion>> discoverVersions(const VersionSearchArgs& args) const;
     Net::RPC::Spec<ModPlatform::IndexedPack> getProject(const QString& id) const override;
     Net::RPC::Spec<QList<ModPlatform::IndexedPack>> searchProjects(const SearchArgs& args) const override;
 
