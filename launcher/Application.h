@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -223,7 +224,6 @@ class Application : public QApplication {
     void controllerFinished();
 
    private:
-    static bool handleDataMigration(const QString& currentData, const QString& oldData, const QString& name, const QString& configFile);
     bool createSetupWizard();
     void performMainStartupAction();
 

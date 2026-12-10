@@ -23,6 +23,7 @@
 
 #include "PrismUpdater.h"
 #include "BuildConfig.h"
+#include "PhantomDataPaths.h"
 #include "ui/dialogs/ProgressDialog.h"
 
 #include <iostream>
@@ -77,9 +78,9 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QSt
 
 PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, argv)
 {
-    setOrganizationName(BuildConfig.LAUNCHER_NAME);
+    setOrganizationName(QString());
     setOrganizationDomain(BuildConfig.LAUNCHER_DOMAIN);
-    setApplicationName(BuildConfig.LAUNCHER_NAME + "Updater");
+    setApplicationName(QStringLiteral("PhantomLauncher"));
     setApplicationVersion(BuildConfig.printableVersionString() + "\n" + BuildConfig.GIT_COMMIT);
 
     // Command line parsing
@@ -135,36 +136,29 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
         adjustedBy = "Command line";
         m_dataPath = dirParam;
 #ifndef Q_OS_MACOS
-        if (QDir(FS::PathCombine(m_rootPath, "UserData")).exists()) {
-            m_isPortable = true;
-        }
-        if (QFile::exists(FS::PathCombine(m_rootPath, "portable.txt"))) {
+        if (!PhantomDataPaths::portableDirectory(m_rootPath).isEmpty()) {
             m_isPortable = true;
         }
 #endif
     } else if (auto dataDirEnv =
-                   QProcessEnvironment::systemEnvironment().value(QString("%1_DATA_DIR").arg(BuildConfig.LAUNCHER_NAME.toUpper()));
+                   qEnvironmentVariable("PHANTOMLAUNCHER_DATA_DIR");
                !dataDirEnv.isEmpty()) {
         adjustedBy = "System environment";
         m_dataPath = dataDirEnv;
 #ifndef Q_OS_MACOS
-        if (QFile::exists(FS::PathCombine(m_rootPath, "portable.txt"))) {
+        if (!PhantomDataPaths::portableDirectory(m_rootPath).isEmpty()) {
             m_isPortable = true;
         }
 #endif
     } else {
-        QDir foo(FS::PathCombine(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), ".."));
+        QDir foo(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
         m_dataPath = foo.absolutePath();
         adjustedBy = "Persistent data path";
 
 #ifndef Q_OS_MACOS
-        if (auto portableUserData = FS::PathCombine(m_rootPath, "UserData"); QDir(portableUserData).exists()) {
+        if (auto portableUserData = PhantomDataPaths::portableDirectory(m_rootPath); !portableUserData.isEmpty()) {
             m_dataPath = portableUserData;
             adjustedBy = "Portable user data path";
-            m_isPortable = true;
-        } else if (QFile::exists(FS::PathCombine(m_rootPath, "portable.txt"))) {
-            m_dataPath = m_rootPath;
-            adjustedBy = "Portable data path";
             m_isPortable = true;
         }
 #endif
