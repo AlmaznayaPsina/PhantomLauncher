@@ -194,19 +194,26 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
         const auto sectionId = static_cast<Section>(section);
         auto* button = new QToolButton;
         button->setText(sectionTitles[section]);
+        button->setObjectName("phantomTab_" + sectionIds[section]);
         button->setProperty("phantomTab", true);
         button->setCheckable(true);
         tabs->addButton(button);
         m_tabs.append(button);
+        auto* menu = new QMenu(button);
         if (sectionId == Vanilla) {
-            connect(button, &QToolButton::clicked, this, [this] { selectCategory(Vanilla, 0); });
+            const QStringList kinds{ tr("Релизы"), tr("Снимки и эксперименты"), tr("Старые версии") };
+            for (int kind = 0; kind < kinds.size(); ++kind) {
+                menu->addAction(kinds[kind], this, [this, kind] {
+                    m_versionKind->setCurrentIndex(kind);
+                    selectCategory(Vanilla, 0);
+                });
+            }
         } else {
-            auto* menu = new QMenu(button);
             for (int i = 0; i < categories[section].size(); ++i)
                 menu->addAction(categories[section][i].title, this, [this, sectionId, i] { selectCategory(sectionId, i); });
-            button->setMenu(menu);
-            button->setPopupMode(QToolButton::InstantPopup);
         }
+        button->setMenu(menu);
+        button->setPopupMode(QToolButton::InstantPopup);
         header->addWidget(button);
     }
     header->addStretch();
@@ -268,6 +275,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     auto* vanillaLayout = new QVBoxLayout(vanilla);
     auto* versionRow = new QHBoxLayout;
     m_versionKind = new QComboBox;
+    m_versionKind->setObjectName("phantomVersionKind");
     m_versionKind->setAccessibleName(tr("Тип версии"));
     m_versionKind->addItems({ tr("Релизы"), tr("Снимки и эксперименты"), tr("Старые версии") });
     m_version = new QComboBox;
@@ -296,9 +304,11 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     modsLayout->addWidget(textLabel(tr("Каталог использует тематический поиск Modrinth и CurseForge.")));
     auto* modsRow = new QHBoxLayout;
     m_modKind = new QComboBox;
+    m_modKind->setObjectName("phantomModKind");
     m_modKind->setAccessibleName(tr("Тип содержимого"));
     m_modKind->addItems({ tr("Отдельные моды"), tr("Готовые сборки") });
     auto* openCatalog = new QPushButton(tr("Открыть каталог"));
+    openCatalog->setObjectName("phantomOpenCatalog");
     modsRow->addWidget(m_modKind, 1);
     modsRow->addWidget(openCatalog);
     modsLayout->addLayout(modsRow);

@@ -2,7 +2,6 @@
 #include <QComboBox>
 #include <QFile>
 #include <QLabel>
-#include <algorithm>
 #include <QMenu>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -77,30 +76,36 @@ class PhantomHomeTest : public QObject {
                            { "experiment-test", "experiment" } });
         QSignalSpy launches(&home, &PhantomHome::playRequested);
         play->click();
+        QCOMPARE(launches.size(), 1);
         QCOMPARE(launches.takeFirst().at(0).toString(), QString("release-test"));
 
-        for (auto* combo : home.findChildren<QComboBox*>()) {
-            if (combo->count() == 3) {
-                combo->setCurrentIndex(1);
-                play->click();
-                QCOMPARE(launches.takeFirst().at(0).toString(), QString("snapshot-test"));
-                combo->setCurrentIndex(2);
-                play->click();
-                QCOMPARE(launches.takeFirst().at(0).toString(), QString("alpha-test"));
-                break;
-            }
-        }
+        auto* vanillaTab = home.findChild<QToolButton*>("phantomTab_vanilla");
+        QVERIFY(vanillaTab && vanillaTab->menu());
+        vanillaTab->menu()->actions().at(1)->trigger();
+        play->click();
+        QCOMPARE(launches.size(), 1);
+        QCOMPARE(launches.takeFirst().at(0).toString(), QString("snapshot-test"));
+        vanillaTab->menu()->actions().at(2)->trigger();
+        play->click();
+        QCOMPARE(launches.size(), 1);
+        QCOMPARE(launches.takeFirst().at(0).toString(), QString("alpha-test"));
 
         home.showLibrary();
         QVERIFY(home.libraryVisible());
-        const auto tabs = home.findChildren<QToolButton*>();
-        auto modTab = std::find_if(tabs.begin(), tabs.end(), [](const QToolButton* tab) {
-            return tab->property("phantomTab").toBool() && tab->menu() && tab->menu()->actions().size() == 7;
-        });
-        QVERIFY(modTab != tabs.end());
-        (*modTab)->menu()->actions().at(1)->trigger();
+        auto* modTab = home.findChild<QToolButton*>("phantomTab_mods");
+        QVERIFY(modTab && modTab->menu());
+        modTab->menu()->actions().at(1)->trigger();
         QVERIFY(!home.libraryVisible());
         QCOMPARE(banner->text(), QString("RPG"));
+        auto* modKind = home.findChild<QComboBox*>("phantomModKind");
+        auto* openCatalog = home.findChild<QPushButton*>("phantomOpenCatalog");
+        QVERIFY(modKind && openCatalog);
+        QSignalSpy catalog(&home, &PhantomHome::modCatalogRequested);
+        modKind->setCurrentIndex(1);
+        openCatalog->click();
+        QCOMPARE(catalog.size(), 1);
+        QCOMPARE(catalog.first().at(0).toString(), QString("rpg"));
+        QVERIFY(catalog.first().at(1).toBool());
     }
 };
 

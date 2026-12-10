@@ -199,8 +199,10 @@ void ModFolderPage::downloadMods(const QString& search)
     m_downloadDialog = ResourceDownload::ResourceDownloadDialog::createMod(this, m_model, m_instance, !search.isEmpty());
     if (!search.isEmpty()) {
         for (auto* page : m_downloadDialog->getPages()) {
-            if (auto* resourcePage = dynamic_cast<ResourceDownload::ResourcePage*>(page))
+            if (auto* resourcePage = dynamic_cast<ResourceDownload::ResourcePage*>(page)) {
                 resourcePage->setSearchTerm(search);
+                resourcePage->setSuppressInitialSearch(false);
+            }
         }
         m_downloadDialog->searchSelectedPage();
     }
