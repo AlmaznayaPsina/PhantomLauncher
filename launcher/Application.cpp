@@ -639,6 +639,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("IconTheme", QString());
         m_settings->registerSetting("ApplicationTheme", QStringLiteral("dark"));
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
+        m_settings->registerSetting("PhantomAnimations", true);
+        m_settings->registerSetting("PhantomServers", QStringLiteral("[]"));
 
         // Remembered state
         m_settings->registerSetting("LastUsedGroupForNewInstance", QString());

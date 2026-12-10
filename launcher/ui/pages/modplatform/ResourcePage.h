@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-10.
 // SPDX-FileCopyrightText: 2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -76,6 +77,7 @@ class ResourcePage : public QWidget, public BasePage {
     auto getSearchTerm() const -> QString;
     /** Programatically set the term in the search bar. */
     void setSearchTerm(const QString&);
+    void refreshSearch() { triggerSearch(); }
 
     bool setCurrentPack(ModPlatform::IndexedPack::Ptr);
     auto getCurrentPack() const -> ModPlatform::IndexedPack::Ptr;

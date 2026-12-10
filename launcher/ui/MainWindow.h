@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -45,6 +46,7 @@
 #include <QTimer>
 
 #include "minecraft/auth/MinecraftAccount.h"
+#include "tasks/Task.h"
 
 class EditableLabel;
 class LaunchController;
@@ -63,6 +65,8 @@ class InstanceTask;
 namespace Ui {
 class MainWindow;
 }
+class PhantomHome;
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -225,7 +229,12 @@ class MainWindow : public QMainWindow {
 
     void updateInstanceToolBarOrientation(Qt::Orientation orientation);
 
-    void addInstance(const QString& url = QString(), const QMap<QString, QString>& extra_info = {});
+    void addInstance(const QString& url = QString(), const QMap<QString, QString>& extra_info = {}, const QString& packSearch = {});
+    void setupPhantomHome();
+    void loadPhantomVersions();
+    void playVanilla(const QString& version);
+    bool requireSelectedInstance();
+    void updatePhantomAccount();
     void setCatBackground(bool enabled);
     void updateCatState();
     void updateInstanceToolIcon(QString new_icon);
@@ -240,6 +249,7 @@ class MainWindow : public QMainWindow {
 
    private:
     Ui::MainWindow* ui;
+    PhantomHome* m_phantomHome = nullptr;
     // these are managed by Qt's memory management model!
     InstanceView* view = nullptr;
     InstanceProxyModel* proxymodel = nullptr;
@@ -260,4 +270,5 @@ class MainWindow : public QMainWindow {
 
     // managed by the application object
     Task* m_versionLoadTask = nullptr;
+    Task::Ptr m_phantomVersionTask;
 };

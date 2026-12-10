@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -81,6 +82,7 @@ class ResourceDownloadDialog : public QDialog, public BasePageProvider {
 
     bool selectPage(QString pageId);
     ResourcePage* selectedPage();
+    void searchSelectedPage();
 
     void addResource(const ModPlatform::IndexedPack::Ptr&,
                      ModPlatform::IndexedVersion&,

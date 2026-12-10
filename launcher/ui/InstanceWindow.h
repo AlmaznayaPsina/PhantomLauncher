@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -57,6 +58,7 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     virtual ~InstanceWindow() = default;
 
     bool selectPage(QString pageId) override;
+    void openModCatalog(const QString& search);
     BasePage* selectedPage() const override;
     void refreshContainer() override;
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (c) 2022 Jamie Mansfield <jmansfield@cadixdev.org>
@@ -58,6 +59,7 @@
 
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ResourceDownloadDialog.h"
+#include "ui/pages/modplatform/ResourcePage.h"
 #include "ui/dialogs/ResourceUpdateDialog.h"
 
 #include "minecraft/PackProfile.h"
@@ -77,7 +79,7 @@ ModFolderPage::ModFolderPage(MinecraftInstance* inst, ModFolderModel* model, QWi
     m_ui->actionDownloadItem->setEnabled(true);
     m_ui->actionsToolbar->insertActionBefore(m_ui->actionAddItem, m_ui->actionDownloadItem);
 
-    connect(m_ui->actionDownloadItem, &QAction::triggered, this, &ModFolderPage::downloadMods);
+    connect(m_ui->actionDownloadItem, &QAction::triggered, this, [this] { downloadMods(); });
 
     m_ui->actionUpdateItem->setToolTip(tr("Try to check or update all selected mods (all mods if none are selected)"));
     connect(m_ui->actionUpdateItem, &QAction::triggered, this, [this] { updateMods(); });
@@ -183,14 +185,25 @@ void ModFolderPage::removeItems(const QItemSelection& selection)
     m_model->deleteResources(indexes);
 }
 
-void ModFolderPage::downloadMods()
+void ModFolderPage::downloadMods(const QString& search)
 {
     auto* profile = m_instance->getPackProfile();
     if (!profile->getModLoaders().has_value() && handleNoModLoader()) {
         return;
     }
 
-    m_downloadDialog = ResourceDownload::ResourceDownloadDialog::createMod(this, m_model, m_instance);
+    if (m_downloadDialog) {
+        m_downloadDialog->raise();
+        return;
+    }
+    m_downloadDialog = ResourceDownload::ResourceDownloadDialog::createMod(this, m_model, m_instance, !search.isEmpty());
+    if (!search.isEmpty()) {
+        for (auto* page : m_downloadDialog->getPages()) {
+            if (auto* resourcePage = dynamic_cast<ResourceDownload::ResourcePage*>(page))
+                resourcePage->setSearchTerm(search);
+        }
+        m_downloadDialog->searchSelectedPage();
+    }
     connect(this, &QObject::destroyed, m_downloadDialog, &QDialog::close);
     connect(m_downloadDialog, &QDialog::finished, this, &ModFolderPage::downloadDialogFinished);
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -35,6 +36,7 @@
  */
 
 #include "InstanceWindow.h"
+#include "ui/pages/instance/ModFolderPage.h"
 #include "Application.h"
 
 #include <QCloseEvent>
@@ -235,6 +237,14 @@ bool InstanceWindow::saveAll()
 QString InstanceWindow::instanceId()
 {
     return m_instance->id();
+}
+
+void InstanceWindow::openModCatalog(const QString& search)
+{
+    if (auto* page = dynamic_cast<ModFolderPage*>(m_container->getPage("mods"))) {
+        selectPage("mods");
+        page->downloadMods(search);
+    }
 }
 
 bool InstanceWindow::selectPage(QString pageId)

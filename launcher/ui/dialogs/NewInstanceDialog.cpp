@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -205,6 +206,14 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     }
 
     connect(m_container, &PageContainer::selectedPageChanged, this, &NewInstanceDialog::selectedPageChanged);
+}
+
+void NewInstanceDialog::browsePacks(const QString& search)
+{
+    if (auto* page = dynamic_cast<ModrinthPage*>(m_container->getPage("modrinth"))) {
+        page->setSearchTerm(search);
+        m_container->selectPage(page->id());
+    }
 }
 
 void NewInstanceDialog::reject()

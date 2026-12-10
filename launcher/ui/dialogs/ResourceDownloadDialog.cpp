@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-10.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -235,6 +236,12 @@ void ResourceDownloadDialog::confirm()
             removeResource(name);
         }
     }
+}
+
+void ResourceDownloadDialog::searchSelectedPage()
+{
+    if (auto* page = dynamic_cast<ResourcePage*>(m_container->selectedPage()))
+        page->refreshSearch();
 }
 
 bool ResourceDownloadDialog::selectPage(QString pageId)

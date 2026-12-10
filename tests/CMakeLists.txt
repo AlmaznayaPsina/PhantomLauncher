@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-10.
 project(tests)
 include(ECMMarkAsTest)
 include(ECMMarkNonGuiExecutable)
@@ -26,6 +27,7 @@ set(TEST_SOURCES
     CatPack_test.cpp
     XmlLogs_test.cpp
     Commandline_test.cpp
+    PhantomHome_test.cpp
 )
 
 # NOTE(@getchoo): Very funny way of aliasing the Qt generated `main` test functions to respective filenames
@@ -63,3 +65,5 @@ discover_tests(
     TEST_ARGS "\\1"
 )
 ]]#
+
+set_tests_properties(PhantomHome PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

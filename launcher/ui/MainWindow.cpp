@@ -44,10 +44,13 @@
 #include "FileSystem.h"
 
 #include "MainWindow.h"
+#include "PhantomHome.h"
 #include "ui_MainWindow.h"
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVariant>
@@ -113,7 +116,10 @@
 #include "ui/themes/ThemeManager.h"
 #include "ui/widgets/EditableLabel.h"
 
+#include "meta/Index.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/VanillaInstanceCreationTask.h"
+#include "minecraft/launch/MinecraftTarget.h"
 #include "minecraft/VersionFile.h"
 #include "minecraft/WorldList.h"
 #include "minecraft/mod/ModFolderModel.h"
@@ -429,6 +435,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     view->setFocus();
 
     retranslateUi();
+    setupPhantomHome();
 }
 
 // macOS always has a native menu bar, so these fixes are not applicable
@@ -595,7 +602,10 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 void MainWindow::updateMainToolBar()
 {
     ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
-    ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+    if (m_phantomHome)
+        ui->mainToolBar->hide();
+    else
+        ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
 }
 
 void MainWindow::updateLaunchButton()
@@ -762,6 +772,7 @@ void MainWindow::defaultAccountChanged()
     if (account && account->profileName() != "") {
         auto profileLabel = profileInUseFilter(account->displayName(), account->isInUse());
         ui->actionAccountsButton->setText(profileLabel);
+        updatePhantomAccount();
         auto face = account->getFace();
         if (face.isNull()) {
             ui->actionAccountsButton->setIcon(QIcon::fromTheme("noaccount"));
@@ -774,6 +785,7 @@ void MainWindow::defaultAccountChanged()
     // Set the icon to the "no account" icon.
     ui->actionAccountsButton->setIcon(QIcon::fromTheme("noaccount"));
     ui->actionAccountsButton->setText(tr("Accounts"));
+    updatePhantomAccount();
 }
 
 bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
@@ -891,7 +903,7 @@ void MainWindow::on_actionCopyInstance_triggered()
     runModalTask(task.get());
 }
 
-void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& extra_info)
+void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& extra_info, const QString& packSearch)
 {
     QString groupName;
     do {
@@ -912,6 +924,8 @@ void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& e
     }
 
     NewInstanceDialog newInstDlg(groupName, url, extra_info, this);
+    if (!packSearch.isEmpty())
+        newInstDlg.browsePacks(packSearch);
     if (!newInstDlg.exec())
         return;
 
@@ -1720,6 +1734,8 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
         ui->actionKillInstance->setEnabled(m_selectedInstance->isRunning());
         ui->actionExportInstance->setEnabled(m_selectedInstance->canExport());
         m_nameLabel->setText(m_selectedInstance->name());
+        if (m_phantomHome)
+            m_phantomHome->setSelectedInstance(m_selectedInstance->name());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
         updateStatusCenter();
         updateInstanceToolIcon(m_selectedInstance->iconKey());
@@ -1755,6 +1771,8 @@ void MainWindow::selectionBad()
 {
     // start by reseting everything...
     m_selectedInstance = nullptr;
+    if (m_phantomHome)
+        m_phantomHome->setSelectedInstance({});
     m_statusLeft->setText(tr("No instance selected"));
 
     statusBar()->clearMessage();
@@ -1868,4 +1886,135 @@ void MainWindow::handleInstanceRename(const QString& before, const QString& afte
     if (syncGroup) {
         APPLICATION->instances()->setInstanceGroup(newID, origGroup);
     }
+}
+
+void MainWindow::setupPhantomHome()
+{
+    auto* settings = APPLICATION->settings();
+    m_phantomHome = new PhantomHome(takeCentralWidget(), APPLICATION->dataRoot(), this);
+    setCentralWidget(m_phantomHome);
+    resize(1160, 740);
+    updateMainToolBar();
+    ui->instanceToolBar->hide();
+    ui->newsToolBar->hide();
+    updatePhantomAccount();
+    m_phantomHome->setSelectedInstance(m_selectedInstance ? m_selectedInstance->name() : QString());
+    m_phantomHome->setAnimationsEnabled(settings->get("PhantomAnimations").toBool());
+    m_phantomHome->setServerEntries(QJsonDocument::fromJson(settings->get("PhantomServers").toString().toUtf8()).array());
+
+    auto* tools = new QMenu(m_phantomHome);
+    for (auto* action : ui->menuBar->actions())
+        tools->addAction(action);
+    m_phantomHome->setUtilitiesMenu(tools);
+
+    connect(m_phantomHome, &PhantomHome::libraryVisibilityChanged, this, [this](bool visible) {
+        ui->instanceToolBar->setVisible(visible);
+        if (visible)
+            view->setFocus();
+    });
+    connect(m_phantomHome, &PhantomHome::newInstanceRequested, this, &MainWindow::on_actionAddInstance_triggered);
+    connect(m_phantomHome, &PhantomHome::skinsRequested, this, [this] {
+        if (ui->actionManageSkins->isEnabled())
+            ui->actionManageSkins->trigger();
+        else
+            on_actionManageAccounts_triggered();
+    });
+    connect(m_phantomHome, &PhantomHome::downloadsRequested, this, [settings] {
+        DesktopServices::openPath(settings->get("DownloadsDir").toString(), true);
+    });
+    connect(m_phantomHome, &PhantomHome::appearanceRequested, this,
+            [this] { APPLICATION->ShowGlobalSettings(this, "appearance-settings"); });
+    connect(m_phantomHome, &PhantomHome::settingsRequested, this, &MainWindow::on_actionSettings_triggered);
+    connect(m_phantomHome, &PhantomHome::animationPreferenceChanged, this,
+            [settings](bool enabled) { settings->set("PhantomAnimations", enabled); });
+    connect(m_phantomHome, &PhantomHome::serverEntriesChanged, this, [settings](const QJsonArray& entries) {
+        settings->set("PhantomServers", QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact)));
+    });
+    connect(m_phantomHome, &PhantomHome::versionsRequested, this, &MainWindow::loadPhantomVersions);
+    connect(m_phantomHome, &PhantomHome::playRequested, this, &MainWindow::playVanilla);
+    connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search, bool packs) {
+        if (packs) {
+            addInstance({}, {}, search);
+        } else if (requireSelectedInstance()) {
+            APPLICATION->showInstanceWindow(m_selectedInstance, "mods")->openModCatalog(search);
+        }
+    });
+    connect(m_phantomHome, &PhantomHome::worldsRequested, this, [this] {
+        if (requireSelectedInstance())
+            APPLICATION->showInstanceWindow(m_selectedInstance, "worlds");
+    });
+    connect(m_phantomHome, &PhantomHome::serverRequested, this, [this](const QString& address) {
+        if (requireSelectedInstance())
+            APPLICATION->launch(m_selectedInstance, LaunchMode::Normal, std::make_shared<MinecraftTarget>(MinecraftTarget::parse(address, false)));
+    });
+    QTimer::singleShot(0, this, &MainWindow::loadPhantomVersions);
+}
+
+void MainWindow::updatePhantomAccount()
+{
+    if (!m_phantomHome)
+        return;
+
+    const auto account = APPLICATION->accounts()->defaultAccount();
+    m_phantomHome->setAccountMenu(ui->actionAccountsButton->menu(), account ? account->displayName() : QString());
+}
+
+bool MainWindow::requireSelectedInstance()
+{
+    if (m_selectedInstance)
+        return true;
+    QMessageBox::information(this, tr("Выберите установку"), tr("Создайте или выберите установку Minecraft в библиотеке."));
+    m_phantomHome->showLibrary();
+    return false;
+}
+
+void MainWindow::loadPhantomVersions()
+{
+    const auto versions = APPLICATION->metadataIndex()->get("net.minecraft");
+    if (m_phantomVersionTask && m_phantomVersionTask->isRunning())
+        return;
+    m_phantomVersionTask = versions->getLoadTask();
+    auto* task = m_phantomVersionTask.get();
+    m_phantomHome->setVersionStatus(tr("Загрузка версий…"), false);
+    connect(task, &Task::finished, this, [this, versions, task] {
+        QList<QPair<QString, QString>> entries;
+        for (const auto& version : versions->versions())
+            entries.append({ version->version(), version->type() });
+        m_phantomHome->setVersions(entries);
+        m_phantomHome->setVersionStatus(task->wasSuccessful() ? QString() : tr("Не удалось обновить список версий."),
+                                       !task->wasSuccessful());
+    });
+    task->start();
+}
+
+void MainWindow::playVanilla(const QString& id)
+{
+    if (id.isEmpty())
+        return;
+    const auto versions = APPLICATION->metadataIndex()->get("net.minecraft");
+    if (!versions->hasVersion(id))
+        return;
+
+    const auto name = QStringLiteral("Minecraft %1").arg(id);
+    auto* instances = APPLICATION->instances();
+    for (int i = 0; i < instances->rowCount(); ++i) {
+        const auto instanceId = instances->index(i, 0).data(InstanceList::InstanceIDRole).toString();
+        auto* instance = instances->getInstanceById(instanceId);
+        if (!instance || instance->name() != name || instances->getInstanceGroup(instanceId) != "Vanilla")
+            continue;
+        auto* profile = instance->getPackProfile();
+        if (profile->getComponentVersion("net.minecraft") == id && !profile->getModLoaders().has_value()) {
+            setSelectedInstanceById(instanceId);
+            APPLICATION->launch(instance);
+            return;
+        }
+    }
+    auto* creation = new VanillaCreationTask(versions->getVersion(id));
+    creation->setName(name);
+    creation->setGroup(QStringLiteral("Vanilla"));
+    creation->setIcon(QStringLiteral("default"));
+    unique_qobject_ptr<Task> task(instances->wrapInstanceTask(creation));
+    runModalTask(task.get());
+    if (task->wasSuccessful() && m_selectedInstance && m_selectedInstance->name() == name)
+        APPLICATION->launch(m_selectedInstance);
 }
