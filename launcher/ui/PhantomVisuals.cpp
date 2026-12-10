@@ -72,8 +72,8 @@ void Banner::setSource(const QString& folder, const QString& name, bool compact)
     m_focus = { 0.5, 0.5 };
     QFile config(QDir(folder).filePath(name + ".json"));
     if (config.open(QIODevice::ReadOnly) && config.size() <= 4096) {
-        const auto data = QJsonDocument::fromJson(config.readAll()).object();
-        const auto focus = data.value(compact ? "compact" : "wide").toObject();
+        const auto settings = QJsonDocument::fromJson(config.readAll()).object();
+        const auto focus = settings.value(compact ? "compact" : "wide").toObject();
         m_focus = { std::clamp(focus.value("x").toDouble(0.5), 0.0, 1.0),
                     std::clamp(focus.value("y").toDouble(0.5), 0.0, 1.0) };
     }

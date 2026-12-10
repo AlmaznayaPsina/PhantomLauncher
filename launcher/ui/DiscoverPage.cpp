@@ -32,6 +32,7 @@ namespace {
 
 constexpr auto summaryRole = Qt::UserRole + 1;
 constexpr auto matchRole = Qt::UserRole + 2;
+constexpr auto versionRole = Qt::UserRole + 3;
 
 class ResultCard final : public QStyledItemDelegate {
    public:
@@ -73,8 +74,11 @@ class ResultCard final : public QStyledItemDelegate {
         painter->drawText(QRect(x, card.y() + 35, width, 23), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(summary, Qt::ElideRight, width));
         painter->setPen(QColor("#C8A7F4"));
-        painter->drawText(QRect(x, card.y() + 60, width, 28), Qt::AlignVCenter,
+        painter->drawText(QRect(x, card.y() + 58, width, 19), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(match, Qt::ElideRight, width));
+        painter->setPen(QColor("#ACACBC"));
+        painter->drawText(QRect(x, card.y() + 80, width, 20), Qt::AlignVCenter,
+                          painter->fontMetrics().elidedText(index.data(versionRole).toString(), Qt::ElideRight, width));
         painter->restore();
     }
 };
@@ -383,19 +387,19 @@ void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
     m_version->setCurrentIndex(qMax(0, m_version->findData(selected)));
 }
 
-void DiscoverPage::restoreFilters(const QJsonObject& data)
+void DiscoverPage::restoreFilters(const QJsonObject& saved)
 {
     const QSignalBlocker genreBlock(m_genre);
     const QSignalBlocker experienceBlock(m_experience);
     const QSignalBlocker versionBlock(m_version);
     const QSignalBlocker loaderBlock(m_loader);
-    m_genre->setCurrentIndex(qMax(0, m_genre->findData(data.value("genre").toString())));
-    m_experience->setCurrentIndex(qMax(0, m_experience->findData(data.value("experience").toString())));
-    const auto version = data.value("version").toString();
+    m_genre->setCurrentIndex(qMax(0, m_genre->findData(saved.value("genre").toString())));
+    m_experience->setCurrentIndex(qMax(0, m_experience->findData(saved.value("experience").toString())));
+    const auto version = saved.value("version").toString();
     if (!version.isEmpty() && m_version->findData(version) < 0)
         m_version->addItem(version, version);
     m_version->setCurrentIndex(qMax(0, m_version->findData(version)));
-    m_loader->setCurrentIndex(qMax(0, m_loader->findData(data.value("loader").toInt())));
+    m_loader->setCurrentIndex(qMax(0, m_loader->findData(saved.value("loader").toInt())));
 }
 
 QJsonObject DiscoverPage::savedFilters() const
@@ -451,6 +455,7 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
         row->setEditable(false);
         row->setData(item.project.description, summaryRole);
         row->setData(recommendationReason(item), matchRole);
+        row->setData(versionDetails(item), versionRole);
         row->setAccessibleDescription(recommendationReason(item) + ". " + versionDetails(item));
         m_model->appendRow(row);
     }

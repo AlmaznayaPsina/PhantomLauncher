@@ -28,7 +28,7 @@ class DiscoverPage final : public QWidget {
     explicit DiscoverPage(const QString& dataRoot, QWidget* parent = nullptr, Discover::Catalog* catalog = nullptr);
 
     void setVersions(const QList<QPair<QString, QString>>& versions);
-    void restoreFilters(const QJsonObject& data);
+    void restoreFilters(const QJsonObject& saved);
     QJsonObject savedFilters() const;
     static bool usesCompactLayout(const QSize& size);
 
