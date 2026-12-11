@@ -6,10 +6,12 @@
 #include <QPixmap>
 #include <QDir>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTabWidget>
 #include <QTest>
@@ -201,6 +203,9 @@ class PhantomHomeTest : public QObject {
     void layout()
     {
         QFETCH(QSize, size);
+        const auto previousLocale = QLocale();
+        const auto restoreLocale = qScopeGuard([previousLocale] { QLocale::setDefault(previousLocale); });
+        QLocale::setDefault(QLocale(QLocale::Russian));
         const auto captureDir = qEnvironmentVariable("PHANTOM_VISUAL_CAPTURES");
         if (!captureDir.isEmpty()) {
             const QDir fonts(qEnvironmentVariable("QT_QPA_FONTDIR"));
@@ -228,8 +233,14 @@ class PhantomHomeTest : public QObject {
         librarySettings.registerSetting("PhantomLibraryManualSort", false);
         for (const auto* setting : { "ShowGameTime", "RecordGameTime", "PreLoadCommand", "PreLaunchCommand", "WrapperCommand",
                                      "PostExitCommand", "ShowConsole", "AutoCloseConsole", "ShowConsoleOnError", "LogPrePostOutput",
-                                     "ConsoleMaxLines", "ConsoleOverflowStop" })
+                                     "ConsoleMaxLines", "ConsoleOverflowStop", "JavaPath", "JvmArgs", "IgnoreJavaCompatibility",
+                                     "JavaSignature", "JavaArchitecture", "JavaRealArchitecture", "JavaVersion", "JavaVendor",
+                                     "LaunchMaximized", "MinecraftWinWidth", "MinecraftWinHeight", "MinMemAlloc", "PermGen",
+                                     "LowMemWarning", "UseNativeOpenAL", "CustomOpenALPath", "UseNativeGLFW", "CustomGLFWPath",
+                                     "UseNativeSDL", "CustomSDLPath", "EnableFeralGamemode", "EnableMangoHud", "UseDiscreteGpu",
+                                     "UseZink", "CloseAfterLaunch", "QuitAfterGameStop", "OnlineFixes", "Env" })
             librarySettings.registerSetting(setting);
+        librarySettings.registerSetting("MaxMemAlloc", 4096);
         QDir root(libraryRoot.path());
         for (const auto* id : { "vanilla-test", "fabric-test" }) {
             QVERIFY(root.mkpath(id));
@@ -243,9 +254,7 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(instances.count(), 2);
         for (int i = 0; i < instances.count(); ++i) {
             auto* installed = instances.at(i);
-            installed->settings()->registerSetting("MaxMemAlloc", 4096);
-            installed->settings()->registerSetting("JavaPath", QString());
-            installed->settings()->registerSetting("UseLatestMinecraftVersion", false);
+            installed->settings();
             QVERIFY(installed->getPackProfile()->setComponentVersion("net.minecraft", "1.21.1"));
             if (installed->id() == QStringLiteral("fabric-test"))
                 QVERIFY(installed->getPackProfile()->setComponentVersion("net.fabricmc.fabric-loader", "0.16.0"));
@@ -370,6 +379,11 @@ class PhantomHomeTest : public QObject {
         auto* libraryTabs = library->findChild<QTabWidget*>("phantomLibraryTabs");
         QVERIFY(libraryTabs && libraryTabs->isVisible());
         QCOMPARE(libraryTabs->count(), 4);
+        QCOMPARE(libraryTabs->tabText(0), QStringLiteral("Обзор"));
+        bool showsPlayTime = false;
+        for (const auto* label : library->findChildren<QLabel*>("phantomMuted"))
+            showsPlayTime |= label->text().contains(QStringLiteral("1 ч 2 мин"));
+        QVERIFY(showsPlayTime);
         QVERIFY(library->findChild<QLabel*>("phantomLaunchStatus"));
         LaunchController progressController;
         SampleProgressTask sample;
