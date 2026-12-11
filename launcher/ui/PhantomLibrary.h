@@ -75,6 +75,7 @@ class PhantomLibrary final : public QWidget {
     QPushButton* m_cancel;
     QPushButton* m_favorite;
     QMenu* m_actions;
+    QPushButton* m_actionsButton;
     QString m_selectedId;
     QString m_inFlightId;
     QStringList m_favorites;

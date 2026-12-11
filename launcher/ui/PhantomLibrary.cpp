@@ -51,6 +51,29 @@ QString caption(const char* ru, const char* en)
     return QString::fromUtf8(PhantomVisuals::russian() ? ru : en);
 }
 
+bool downloadingArchive(const QString& status)
+{
+    const auto prefix = QCoreApplication::translate("InstanceImportTask", "Downloading modpack:\n%1").section("%1", 0, 0).trimmed();
+    return !prefix.isEmpty() && status.startsWith(prefix);
+}
+
+QString installationStage(Task* task)
+{
+    const auto status = task->getStatus();
+    if (task->getDetails() == QCoreApplication::translate("InstanceTask", "Downloading game files"))
+        return caption("Загрузка файлов Minecraft", "Downloading Minecraft files");
+    if (downloadingArchive(status))
+        return caption("Загрузка архива сборки", "Downloading the modpack archive");
+    if (status == QCoreApplication::translate("InstanceImportTask", "Проверка контрольной суммы сборки Modrinth"))
+        return caption("Проверка архива сборки", "Verifying the modpack archive");
+    if (status == QCoreApplication::translate("InstanceImportTask", "Extracting modpack"))
+        return caption("Распаковка сборки", "Extracting the modpack");
+    if (status == QCoreApplication::translate("ModrinthCreationTask", "Downloading mods...") ||
+        status == QCoreApplication::translate("FlameCreationTask", "Downloading mods..."))
+        return caption("Загрузка модов", "Downloading mods");
+    return caption("Подготовка установки", "Preparing the installation");
+}
+
 QString playTime(qint64 seconds)
 {
     if (seconds < 60)
@@ -131,7 +154,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     m_sort->setAccessibleName(caption("Сортировка", "Sort"));
     m_sort->setCurrentIndex(settings->get("PhantomLibraryManualSort").toBool() ? 1 : 0);
     for (auto* combo : { m_filter, m_sort }) {
-        PhantomVisuals::prepareComboBox(combo);
+        PhantomVisuals::prepareComboBox(combo, true);
         choices->addWidget(combo, 1);
     }
     listColumn->addLayout(choices);
@@ -226,8 +249,9 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     m_favorite = button(caption("В избранное", "Favorite"));
     m_favorite->setCheckable(true);
     controls->addWidget(m_favorite);
-    auto* extra = button(caption("Действия", "Actions"));
-    m_actions = new QMenu(extra);
+    m_actionsButton = button(caption("Действия", "Actions"));
+    m_actions = new QMenu(m_actionsButton);
+    m_actions->setObjectName("phantomLibraryActions");
     m_actions->addAction(caption("Изменить обложку", "Change cover"), this, &PhantomLibrary::chooseCover);
     m_actions->addAction(caption("Восстановить обложку", "Restore cover"), this, [this] {
         const auto path = coverPath();
@@ -245,8 +269,12 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
             emit pageRequested(m_selectedId, "console");
     });
     m_actions->addSeparator();
-    extra->setMenu(m_actions);
-    controls->addWidget(extra);
+    PhantomVisuals::prepareMenu(m_actions);
+    connect(m_actionsButton, &QPushButton::clicked, this, [this] {
+        const auto position = QPoint(m_actionsButton->width() - m_actions->sizeHint().width(), m_actionsButton->height());
+        m_actions->popup(m_actionsButton->mapToGlobal(position));
+    });
+    controls->addWidget(m_actionsButton);
     details->addLayout(controls);
     columns->addWidget(right, 3);
 
@@ -530,6 +558,44 @@ void PhantomLibrary::setProgressTask(Task* task)
     m_progress->setRange(0, 0);
     m_progress->setVisible(task != nullptr);
     if (task) {
+        if (task == m_installTask) {
+            const auto update = [this, task](qint64 completed, qint64 total, bool bytes) {
+                m_progressStatus = installationStage(task);
+                if (total > 0) {
+                    const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
+                    m_progress->setRange(0, 1000);
+                    m_progress->setValue(qRound(1000 * ratio));
+                    m_progressStatus += QStringLiteral(" · %1%").arg(static_cast<int>(100 * ratio));
+                    if (bytes)
+                        m_progressStatus += QStringLiteral(" · %1 / %2").arg(
+                            StringUtils::humanReadableFileSize(static_cast<double>(completed)),
+                            StringUtils::humanReadableFileSize(static_cast<double>(total)));
+                } else {
+                    m_progress->setRange(0, 0);
+                }
+                refreshLaunch();
+            };
+            const auto describe = [this, task, update] {
+                if (!m_progressStatus.startsWith(installationStage(task))) {
+                    m_stepProgress = false;
+                    update(0, 0, false);
+                }
+            };
+            connect(task, &Task::status, this, describe);
+            connect(task, &Task::details, this, describe);
+            connect(task, &Task::progress, this, [this, update](qint64 completed, qint64 total) {
+                if (!m_stepProgress)
+                    update(completed, total, false);
+            });
+            connect(task, &Task::stepProgress, this, [this, task, update](const TaskStepProgress& step) {
+                if (step.state == TaskStepState::Running && downloadingArchive(task->getStatus())) {
+                    m_stepProgress = true;
+                    update(step.current, step.total, true);
+                }
+            });
+            update(0, 0, false);
+            return;
+        }
         const auto update = [this](qint64 completed, qint64 total) {
             if (total <= 0) {
                 m_progress->setRange(0, 0);
@@ -574,10 +640,11 @@ void PhantomLibrary::refreshDetails()
     m_favorite->setText(m_favorite->isChecked() ? caption("В избранном", "Favorited") : caption("В избранное", "Favorite"));
     m_tabs->setVisible(instance != nullptr);
     m_cover->setVisible(instance != nullptr);
-    m_actions->setEnabled(instance != nullptr);
+    m_actionsButton->setEnabled(instance != nullptr);
     if (!instance) {
         m_cover->clear();
-        m_title->setText(caption("Выбери установку", "Select an installation"));
+        m_title->setText(m_instances->count() == 0 ? caption("У тебя пока нет установленных сборок", "You have no installed modpacks yet")
+                                                  : caption("Выбери установку", "Select an installation"));
         m_meta->clear();
         return;
     }

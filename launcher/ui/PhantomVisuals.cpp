@@ -45,7 +45,8 @@ namespace {
 
 class PopupShape final : public QObject {
    public:
-    PopupShape(QWidget* popup, int cornerRadius) : QObject(popup), m_cornerRadius(cornerRadius)
+    PopupShape(QWidget* popup, int cornerRadius, bool drawFrame = false)
+        : QObject(popup), m_cornerRadius(cornerRadius), m_drawFrame(drawFrame)
     {
         popup->installEventFilter(this);
         updateShape(popup);
@@ -54,8 +55,17 @@ class PopupShape final : public QObject {
    protected:
     bool eventFilter(QObject* object, QEvent* event) override
     {
+        auto* popup = static_cast<QWidget*>(object);
         if (event->type() == QEvent::Resize || event->type() == QEvent::Show)
-            updateShape(static_cast<QWidget*>(object));
+            updateShape(popup);
+        if (m_drawFrame && event->type() == QEvent::Paint) {
+            QPainter painter(popup);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QColor(tone("#454454")));
+            painter.setBrush(QColor(tone(surface)));
+            painter.drawRoundedRect(QRectF(popup->rect()).adjusted(0.5, 0.5, -0.5, -0.5), m_cornerRadius, m_cornerRadius);
+            return true;
+        }
         return false;
     }
 
@@ -67,6 +77,7 @@ class PopupShape final : public QObject {
         popup->setMask(QRegion(outline.toFillPolygon().toPolygon()));
     }
     int m_cornerRadius;
+    bool m_drawFrame;
 };
 
 class ComboItemDelegate final : public QStyledItemDelegate {
@@ -224,7 +235,7 @@ void roundPopup(QWidget* popup, int cornerRadius)
     new PopupShape(popup, cornerRadius);
 }
 
-void prepareComboBox(QComboBox* combo)
+void prepareComboBox(QComboBox* combo, bool drawPopupFrame)
 {
     auto* list = new QListView(combo);
     list->setObjectName("phantomComboList");
@@ -234,9 +245,16 @@ void prepareComboBox(QComboBox* combo)
     combo->setView(list);
     combo->setItemDelegate(new ComboItemDelegate(combo, list));
     auto* popup = list->window();
-    popup->setObjectName("phantomComboPopup");
+    popup->setObjectName(drawPopupFrame ? "phantomLibraryComboPopup" : "phantomComboPopup");
     popup->setWindowFlag(Qt::NoDropShadowWindowHint);
-    roundPopup(popup, 9);
+    if (drawPopupFrame) {
+        popup->setAttribute(Qt::WA_TranslucentBackground);
+        if (auto* popupLayout = popup->layout())
+            popupLayout->setContentsMargins(5, 5, 5, 5);
+        list->setStyleSheet(QStringLiteral("QListView#phantomComboList { background: transparent; padding: 0; }"));
+        list->viewport()->setAutoFillBackground(false);
+    }
+    new PopupShape(popup, 9, drawPopupFrame);
 }
 
 bool russian()

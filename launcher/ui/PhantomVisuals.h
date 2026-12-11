@@ -33,7 +33,7 @@ enum class Icon { Library, Skin, Download, Appearance, Settings, Profile, Menu, 
 QIcon icon(Icon shape);
 void prepareMenu(QMenu* menu);
 void roundPopup(QWidget* popup, int cornerRadius);
-void prepareComboBox(QComboBox* combo);
+void prepareComboBox(QComboBox* combo, bool drawPopupFrame = false);
 bool russian();
 bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel, bool showCancel = true);
 

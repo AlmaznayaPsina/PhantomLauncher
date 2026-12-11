@@ -16,6 +16,7 @@
 #include <QTabWidget>
 #include <QTest>
 #include <QToolButton>
+#include <algorithm>
 
 #include "PhantomDataPaths.h"
 #include "ui/DiscoverPage.h"
@@ -397,7 +398,8 @@ class PhantomHomeTest : public QObject {
         }
         QVERIFY(showsPlayTime);
         QVERIFY(showsVersions);
-        QVERIFY(library->findChild<QLabel*>("phantomLaunchStatus"));
+        const auto* launchStatus = library->findChild<QLabel*>("phantomLaunchStatus");
+        QVERIFY(launchStatus);
         LaunchController progressController;
         SampleProgressTask sample;
         library->watchLaunch(&progressController);
@@ -412,8 +414,21 @@ class PhantomHomeTest : public QObject {
         library->startInstallation(install);
         QTRY_VERIFY(install->isRunning());
         QVERIFY(library->installationActive());
+        install->setStatus(QStringLiteral("Downloading modpack:\nhttps://example.invalid/pack.mrpack"));
+        TaskStepProgress transfer;
+        transfer.status = QStringLiteral("pack.mrpack");
+        transfer.update(524288, 1048576);
+        emit install->stepProgress(transfer);
+        QCOMPARE(progressBar->value(), 500);
+        QVERIFY(launchStatus->toolTip().startsWith(QStringLiteral("Загрузка архива сборки · 50% · ")));
+        QVERIFY(!launchStatus->toolTip().contains(QStringLiteral("example.invalid")));
+        QVERIFY(!launchStatus->toolTip().contains(QStringLiteral(".mrpack")));
+        if (!captureDir.isEmpty() && size.width() == 1280)
+            QVERIFY(home.grab().save(QDir(captureDir).filePath("library-installation-progress.png")));
+        install->setDetails(QStringLiteral("Downloading game files"));
         install->setProgress(20, 40);
         QCOMPARE(progressBar->value(), 500);
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Загрузка файлов Minecraft · 50%"));
         install->complete();
         QVERIFY(!library->installationActive());
         QVERIFY(!progressBar->isVisible());
@@ -440,6 +455,29 @@ class PhantomHomeTest : public QObject {
                 QCOMPARE(pixels.pixelColor(point), QColor("#30243F"));
                 QVERIFY(popup->grab().save(QDir(captureDir).filePath("library-filter-popup.png")));
                 filter->hidePopup();
+
+                auto* menu = library->findChild<QMenu*>("phantomLibraryActions");
+                QVERIFY(menu);
+                auto* actions = qobject_cast<QPushButton*>(menu->parentWidget());
+                QVERIFY(actions);
+                QTest::mouseClick(actions, Qt::LeftButton);
+                QTRY_VERIFY(menu->isVisible());
+                QVERIFY(menu->grab().save(QDir(captureDir).filePath("library-actions-menu.png")));
+                menu->hide();
+
+                InstanceList emptyInstances(&librarySettings, {});
+                auto* emptyLibrary = new PhantomLibrary(&emptyInstances, &librarySettings);
+                PhantomHome emptyHome(emptyLibrary, {}, nullptr);
+                emptyHome.setAnimationsEnabled(false);
+                emptyHome.resize(size);
+                emptyHome.show();
+                emptyHome.showLibrary();
+                QCoreApplication::processEvents();
+                const auto emptyTitles = emptyLibrary->findChildren<QLabel*>("phantomTitle");
+                QVERIFY(std::any_of(emptyTitles.cbegin(), emptyTitles.cend(), [](const auto* title) {
+                    return title->text() == QStringLiteral("У тебя пока нет установленных сборок");
+                }));
+                QVERIFY(emptyHome.grab().save(QDir(captureDir).filePath("library-empty.png")));
             }
         }
         auto* modTab = home.findChild<QToolButton*>("phantomTab_mods");
