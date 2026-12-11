@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-11.
 #include "DiscoverPage.h"
 
 #include <QButtonGroup>
@@ -48,7 +49,7 @@ class ResultCard final : public QStyledItemDelegate {
         const bool active = option.state.testFlag(QStyle::State_Selected);
         const bool focused = option.state.testFlag(QStyle::State_HasFocus);
         painter->setBrush(QColor(active ? "#30243F" : "#24242E"));
-        painter->setPen(focused ? QPen(QColor(PhantomVisuals::focus), 1.5) : QPen(Qt::NoPen));
+        painter->setPen(focused ? QPen(QColor(PhantomVisuals::focusColor), 1.5) : QPen(Qt::NoPen));
         painter->drawRoundedRect(card, PhantomVisuals::radius, PhantomVisuals::radius);
 
         const auto icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
@@ -60,7 +61,7 @@ class ResultCard final : public QStyledItemDelegate {
         QFont font = option.font;
         font.setBold(true);
         painter->setFont(font);
-        painter->setPen(QColor(PhantomVisuals::text));
+        painter->setPen(QColor(PhantomVisuals::textColor));
         painter->drawText(QRect(x, card.y() + 9, width, 23), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
         painter->setFont(option.font);
@@ -75,7 +76,7 @@ class ResultCard final : public QStyledItemDelegate {
         painter->setPen(Qt::NoPen);
         painter->setBrush(QColor(active ? "#3B2E4C" : "#30303B"));
         painter->drawRoundedRect(detailButton, 6, 6);
-        painter->setPen(QColor(PhantomVisuals::text));
+        painter->setPen(QColor(PhantomVisuals::textColor));
         painter->drawText(detailButton, Qt::AlignCenter, details);
         painter->restore();
     }
@@ -450,7 +451,6 @@ void DiscoverPage::updateLayout()
     if (compactResults)
         updateFilterSummary();
     setAdvanced(m_explicitMode && m_advanced->isChecked());
-
 }
 
 void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-11.
 #include "PhantomHome.h"
 #include "DiscoverPage.h"
 #include "PhantomVisuals.h"

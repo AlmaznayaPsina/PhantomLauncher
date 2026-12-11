@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 #include <QComboBox>
 #include <QFile>
+#include <QFileInfo>
 #include <QPixmap>
 #include <QDir>
 #include <QLabel>
@@ -22,7 +23,6 @@
 #include "ui/themes/DarkTheme.h"
 #include <QApplication>
 #include <QFontDatabase>
-#include <QMenu>
 #include "ui/PhantomHome.h"
 
 namespace {

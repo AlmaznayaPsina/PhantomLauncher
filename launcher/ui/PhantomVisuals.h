@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-11.
 #pragma once
 
 #include <QIcon>
@@ -21,9 +22,9 @@ inline constexpr int controlHeight = 38;
 inline constexpr auto canvas = "#101014";
 inline constexpr auto surface = "#1B1B23";
 inline constexpr auto accent = "#9855ED";
-inline constexpr auto text = "#E0E0E8";
+inline constexpr auto textColor = "#E0E0E8";
 inline constexpr auto muted = "#A5A5B6";
-inline constexpr auto focus = "#DBC3FF";
+inline constexpr auto focusColor = "#DBC3FF";
 
 enum class Icon { Library, Skin, Download, Appearance, Settings, Profile, Menu, Fullscreen, Chevron, Check, Item };
 
@@ -37,6 +38,8 @@ class Chip final : public QPushButton {
     QSize minimumSizeHint() const override { return sizeHint(); }
 
    protected:
+    void enterEvent(QEnterEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 };
 

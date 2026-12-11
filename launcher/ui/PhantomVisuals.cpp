@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-11.
 #include "PhantomVisuals.h"
 
 #include <QDir>
@@ -108,7 +109,7 @@ class PhantomIconEngine final : public QIconEngine {
     void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
     {
         drawIcon(*painter, m_shape, rect, QColor(mode == QIcon::Disabled ? "#606070" :
-                                                state == QIcon::On ? focus : text));
+                                                state == QIcon::On ? focusColor : textColor));
     }
 
    private:
@@ -146,7 +147,7 @@ void prepareMenu(QMenu* menu)
         QMenu::item:disabled { color: #777787; }
         QMenu::icon { left: 10px; }
         QMenu::separator { height: 1px; background: #30303A; margin: 4px 8px; }
-    )").arg(surface, text));
+    )").arg(surface, textColor));
     prepareMenuActions(menu);
     QObject::connect(menu, &QMenu::aboutToShow, menu, [menu] { prepareMenuActions(menu); });
 }
@@ -165,12 +166,24 @@ QSize Chip::sizeHint() const
     return { fontMetrics().horizontalAdvance(text()) + 53, controlHeight };
 }
 
+void Chip::enterEvent(QEnterEvent* event)
+{
+    QPushButton::enterEvent(event);
+    update();
+}
+
+void Chip::leaveEvent(QEvent* event)
+{
+    QPushButton::leaveEvent(event);
+    update();
+}
+
 void Chip::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     QColor fill("#24242F");
-    QColor fore(PhantomVisuals::text);
+    QColor fore(textColor);
     if (!isEnabled()) {
         fill = QColor("#202028");
         fore = QColor("#88889A");
@@ -184,7 +197,7 @@ void Chip::paintEvent(QPaintEvent*)
     }
     const QRectF bounds = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
     painter.setBrush(fill);
-    painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(focus), 2) : QPen(Qt::NoPen));
+    painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(focusColor), 2) : QPen(Qt::NoPen));
     painter.drawRoundedRect(bounds, radius, radius);
     painter.setPen(fore);
     painter.drawText(rect().adjusted(13, 0, -30, 0), Qt::AlignVCenter | Qt::AlignLeft, text());
@@ -309,7 +322,7 @@ QString styleSheet()
         QProgressBar#phantomProgress { border: 0; border-radius: 2px; background: #282833; }
         QProgressBar#phantomProgress::chunk { background: @accent@; }
     )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent)
-      .replace("@text@", text).replace("@muted@", muted).replace("@focus@", focus);
+      .replace("@text@", textColor).replace("@muted@", muted).replace("@focus@", focusColor);
 }
 
 QString Banner::imagePath(const QString& folder, const QString& name)
