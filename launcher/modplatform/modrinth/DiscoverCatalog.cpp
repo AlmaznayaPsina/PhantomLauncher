@@ -121,7 +121,7 @@ void extractSummaryEvidence(const QString& summary, QHash<QString, QString>& evi
         { "horror", QRegularExpression(QStringLiteral(R"(\b(?:horror|хоррор|ужасы)\b)"), options) },
         { "vanilla-plus", QRegularExpression(QStringLiteral(R"(\bvanilla\s*(?:\+|plus\b)|\bpreserv(?:e|es|ing) (?:the )?(?:game's |minecraft's )?original (?:feel|vibe)\b)"), options) },
         { "story", QRegularExpression(QStringLiteral(R"(\b(?:story[ -](?:driven|campaign|focused)|storylines?|narrative[ -]driven|сюжетн\w* (?:кампани\w*|сборк\w*))\b)"), options) },
-        { "character-progression", QRegularExpression(QStringLiteral(R"(\b(?:skill trees?|talent trees?|character progression|character level(?:ing|ling)|(?:robust |custom )level(?:ing|ling) systems?|(?:customizable|customisable) character classes|level up (?:your character|(?:your )?stats)|развити\w* персонаж\w*|дерев\w* навыков)\b)"), options) },
+        { "character-progression", QRegularExpression(QStringLiteral(R"(\b(?:skill trees?|talent trees?|character progression|character level(?:ing|ling)|(?:robust |custom )level(?:ing|ling) systems?|unlock(?:able|ing) character classes|level up (?:your character|(?:your )?stats)|развити\w* персонаж\w*|дерев\w* навыков)\b)"), options) },
         { "sandbox", QRegularExpression(QStringLiteral(R"(\b(?:sandbox|open[ -]ended gameplay|песочница|свободная игра)\b)"), options) },
         { "full-story", QRegularExpression(QStringLiteral(R"(\b(?:full story campaign|полноценн\w* сюжетн\w* кампани\w*)\b)"), options) },
         { "open-world", QRegularExpression(QStringLiteral(R"(\b(?:open world|открыт\w* мир)\b)"), options) },

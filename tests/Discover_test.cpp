@@ -437,7 +437,7 @@ class DiscoverTest : public QObject {
         auto item = Discover::assessProject(project(), filters);
         QList<Discover::Recommendation> shown;
         int published = 0;
-        connect(&catalog, &Discover::Catalog::pageReady, this, [&](const auto& results, bool, bool) {
+        connect(&catalog, &Discover::Catalog::pageReady, this, [&](const QList<Discover::Recommendation>& results, bool, bool) {
             shown = results;
             ++published;
         });
@@ -470,7 +470,7 @@ class DiscoverTest : public QObject {
         const Discover::Filters filters{ {}, {}, { "rpg", "character-progression" } };
         candidate.description = "RPG modpack featuring a custom leveling system and customizable character classes.";
         QCOMPARE(Discover::assessProject(candidate, filters).relevance.tier, Discover::RelevanceTier::Recommended);
-        candidate.description = "RPG modpack. A skill tree is planned for a future update.";
+        candidate.description = "RPG modpack. Customize your starting class. A skill tree is planned for a future update.";
         QCOMPARE(Discover::assessProject(candidate, filters).relevance.tier, Discover::RelevanceTier::Partial);
     }
 };
