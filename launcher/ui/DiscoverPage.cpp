@@ -2,6 +2,7 @@
 #include "DiscoverPage.h"
 
 #include <QButtonGroup>
+#include <QJsonArray>
 #include <QComboBox>
 #include <QCryptographicHash>
 #include <QDir>
@@ -158,10 +159,12 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
     m_scroll = new QScrollArea;
+    m_scroll->setObjectName("discoverScroll");
     m_scroll->setWidgetResizable(true);
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto* contents = new QWidget;
+    contents->setObjectName("discoverCanvas");
     m_grid = new QGridLayout(contents);
     m_grid->setContentsMargins(PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter);
     m_grid->setSpacing(PhantomVisuals::spacing);
@@ -169,8 +172,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     outer->addWidget(m_scroll, 1);
 
     m_banner = new PhantomVisuals::Banner;
-    auto* bannerLayout = new QVBoxLayout(m_banner);
+    auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
     bannerLayout->setContentsMargins(24, 24, 24, 18);
+    bannerLayout->addWidget(label(tr("Оригинальный скриншот Minecraft — ожидается"), "phantomMuted"));
     bannerLayout->addStretch();
     bannerLayout->addWidget(label(tr("Phantom Discover"), "phantomTitle"));
     auto* tagline = label(tr("Подбор сборок под ваш стиль игры"));
@@ -180,7 +184,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_filters = panel();
     m_filters->setFocusPolicy(Qt::StrongFocus);
     auto* filters = new QVBoxLayout(m_filters);
-    auto* modes = new QHBoxLayout;
+    m_modes = new QWidget;
+    auto* modes = new QHBoxLayout(m_modes);
+    modes->setContentsMargins(0, 0, 0, 0);
+    modes->setSpacing(10);
     auto* history = new QButtonGroup(this);
     m_quick = button(tr("Быстрый поиск"), "phantomMode");
     m_advanced = button(tr("Расширенный поиск"), "phantomMode");
@@ -190,20 +197,61 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         modes->addWidget(mode);
     }
     modes->addStretch();
-    filters->addLayout(modes);
-    m_genre = field(filters, tr("Жанр"));
-    m_genre->addItem(tr("Любой"), QString());
-    for (const auto& tag : { "adventure", "magic", "technology" })
-        m_genre->addItem(tagName(tag), QString::fromLatin1(tag));
-    m_experience = field(filters, tr("Игровой опыт"));
-    m_experience->addItem(tr("Любой"), QString());
-    for (const auto& tag : { "quests", "challenging", "combat" })
-        m_experience->addItem(tagName(tag), QString::fromLatin1(tag));
-    filters->addWidget(label(tr("Предпочтения сопоставляются с тегами, которые указали авторы сборок."), "phantomMuted"));
+    filters->setContentsMargins(16, 16, 16, 16);
+    filters->setSpacing(8);
+    auto chips = [this](QVBoxLayout* layout, const QString& heading,
+                        std::initializer_list<std::pair<QString, QString>> options) {
+        layout->addSpacing(8);
+        layout->addWidget(label(heading, "discoverGroupTitle"));
+        auto* row = new QHBoxLayout;
+        row->setSpacing(7);
+        for (const auto& [caption, id] : options) {
+            auto* chip = button(caption, "discoverChip");
+            chip->setCheckable(true);
+            chip->setEnabled(!id.isEmpty());
+            chip->setProperty("preference", id);
+            if (id.isEmpty()) {
+                chip->setToolTip(tr("В каталоге пока нет подтверждённых данных для этого параметра."));
+            } else {
+                m_preferences.append(chip);
+                connect(chip, &QPushButton::toggled, this, [this, chip, id](bool checked) {
+                    for (auto* peer : m_preferences) {
+                        if (peer != chip && peer->property("preference").toString() == id) {
+                            const QSignalBlocker blocker(peer);
+                            peer->setChecked(checked);
+                        }
+                    }
+                    emit filtersChanged(savedFilters());
+                });
+            }
+            row->addWidget(chip);
+        }
+        row->addStretch();
+        layout->addLayout(row);
+    };
+    chips(filters, tr("Жанр"), {
+        { "Vanilla+", {} }, { "RPG", {} }, { tr("Выживание"), {} }, { tr("Хардкор"), "challenging" },
+        { tr("Технологии"), "technology" }, { tr("Магия"), "magic" }, { tr("Хоррор"), {} },
+    });
+    chips(filters, tr("Игровой опыт"), {
+        { tr("Сюжет"), {} }, { tr("Квесты"), "quests" }, { tr("Исследование"), "adventure" },
+        { tr("Свободная игра"), {} }, { tr("Развитие персонажа"), {} },
+    });
+    chips(filters, tr("Сложность"), {
+        { tr("Спокойная"), {} }, { tr("Средняя"), {} }, { tr("Высокая"), "challenging" },
+    });
 
     m_requirements = new QFrame;
     auto* criteria = new QVBoxLayout(m_requirements);
     criteria->setContentsMargins(0, 8, 0, 0);
+    chips(criteria, tr("Прогрессия"), {{ tr("Конечная цель"), {} }, { tr("Полный сюжет"), {} }, { tr("Главы квестов"), {} }, { tr("Навыки"), {} }, { tr("Свободная"), {} }});
+    chips(criteria, tr("Мир"), {{ tr("Открытый"), {} }, { tr("Авторская карта"), {} }, { tr("Новая генерация"), {} }, { tr("Подземелья"), {} }, { "SkyBlock", {} }});
+    chips(criteria, tr("Атмосфера"), {{ tr("Средневековье"), {} }, { tr("Фэнтези"), {} }, { tr("Постапокалипсис"), {} }, { tr("Современность"), {} }});
+    chips(criteria, tr("Механики"), {{ tr("Боссы"), {} }, { tr("Новый бой"), "combat" }, { tr("Реалистичное выживание"), {} }, { tr("Автоматизация"), {} }, { tr("Строительство"), {} }, { tr("Магия"), "magic" }});
+    chips(criteria, tr("Длительность"), {{ tr("До 20 ч"), {} }, { tr("20–50 ч"), {} }, { tr("50–100 ч"), {} }, { tr("100+ ч"), {} }});
+    chips(criteria, tr("Гринд"), {{ tr("Минимальный"), {} }, { tr("Умеренный"), {} }, { tr("Долгая прогрессия"), {} }});
+    chips(criteria, tr("Количество модов"), {{ tr("До 50"), {} }, { "50–150", {} }, { "150–300", {} }, { "300+", {} }});
+    chips(criteria, tr("Язык"), {{ tr("Русский"), {} }, { tr("Английский"), {} }});
     criteria->addWidget(label(tr("Строгие требования"), "phantomHeading"));
     m_version = field(criteria, tr("Версия Minecraft"));
     m_version->setProperty("discoverCriterion", "version");
@@ -216,6 +264,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         m_loader->addItem(ModPlatform::getModLoaderAsString(loader), static_cast<int>(loader));
     criteria->addWidget(label(tr("Требования к ПК: каталожные данные о памяти и производительности отсутствуют."), "phantomMuted"));
     filters->addWidget(m_requirements);
+    filters->addWidget(label(tr("Все параметры необязательны."), "phantomMuted"));
 
     m_resultsPanel = panel();
     auto* results = new QVBoxLayout(m_resultsPanel);
@@ -253,32 +302,34 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     results->addLayout(resultActions);
 
     auto* bottom = new QFrame;
-    bottom->setObjectName("phantomBottom");
+    m_actions = bottom;
+    bottom->setObjectName("discoverActions");
     auto* actions = new QHBoxLayout(bottom);
-    actions->setContentsMargins(PhantomVisuals::gutter, 6, PhantomVisuals::gutter, 6);
+    actions->setContentsMargins(0, 10, 0, 0);
     m_progress = new QProgressBar;
     m_progress->setObjectName("phantomProgress");
     m_progress->setAccessibleName(tr("Поиск и проверка файлов сборок"));
     m_progress->setRange(0, 0);
     m_progress->setTextVisible(false);
     m_progress->setFixedHeight(5);
-    actions->addWidget(m_progress, 1);
+    actions->addWidget(m_progress);
     m_cancel = button(tr("Отменить поиск"));
     m_cancel->setProperty("discoverAction", "cancel");
     actions->addWidget(m_cancel);
     m_search = button(tr("Подобрать сборки"), "phantomPrimary");
     m_search->setProperty("discoverAction", "search");
-    actions->addWidget(m_search);
-    outer->addWidget(bottom);
+    actions->addWidget(m_search, 1);
+    filters->addWidget(bottom);
     setBusy(false);
+    m_resultsPanel->hide();
 
     connect(m_quick, &QPushButton::clicked, this, [this] { setAdvanced(false, true); });
     connect(m_advanced, &QPushButton::clicked, this, [this] { setAdvanced(true, true); });
-    for (auto* combo : { m_genre, m_experience, m_version, m_loader })
+    for (auto* combo : { m_version, m_loader })
         connect(combo, &QComboBox::currentIndexChanged, this, [this] { emit filtersChanged(savedFilters()); });
     connect(edit, &QPushButton::clicked, this, [this] {
         m_scroll->ensureWidgetVisible(m_filters);
-        m_genre->setFocus();
+        m_quick->setFocus();
     });
     connect(m_search, &QPushButton::clicked, this, [this] {
         m_query = currentFilters();
@@ -341,27 +392,32 @@ void DiscoverPage::updateLayout()
     m_compact = compact;
     m_layoutInitialized = true;
     setProperty("compactLayout", compact);
-    for (auto* child : { static_cast<QWidget*>(m_banner), static_cast<QWidget*>(m_filters), static_cast<QWidget*>(m_resultsPanel) })
+    for (auto* child : { static_cast<QWidget*>(m_banner), m_modes, static_cast<QWidget*>(m_filters), static_cast<QWidget*>(m_resultsPanel) })
         m_grid->removeWidget(child);
 
-    m_banner->setMinimumHeight(compact ? 126 : 310);
-    m_banner->setMaximumHeight(compact ? 170 : QWIDGETSIZE_MAX);
+    const int padding = compact ? 16 : 24;
+    m_grid->setContentsMargins(padding, padding, padding, padding);
+    m_grid->setHorizontalSpacing(compact ? 8 : 20);
+    m_grid->setVerticalSpacing(compact ? 8 : 12);
+    m_bannerLayout->setContentsMargins(compact ? 14 : 24, 14, compact ? 14 : 24, compact ? 14 : 24);
+    m_banner->setFixedHeight(compact ? 115 : 540);
     m_banner->setSource(QDir(m_dataRoot).filePath("banners/discover"), "minecraft", compact);
-    m_grid->setColumnStretch(0, 1);
-    m_grid->setColumnStretch(1, compact ? 0 : 2);
-    m_grid->setRowStretch(1, compact ? 0 : 1);
-    m_grid->setRowStretch(2, compact ? 1 : 0);
+    m_grid->setColumnStretch(0, compact ? 1 : 75);
+    m_grid->setColumnStretch(1, compact ? 0 : 140);
+    m_grid->setRowStretch(4, 1);
     if (compact) {
         m_grid->addWidget(m_banner, 0, 0, 1, 2);
-        m_grid->addWidget(m_filters, 1, 0, 1, 2);
-        m_grid->addWidget(m_resultsPanel, 2, 0, 1, 2);
+        m_grid->addWidget(m_modes, 1, 0, 1, 2);
+        m_grid->addWidget(m_filters, 2, 0, 1, 2);
+        m_grid->addWidget(m_resultsPanel, 3, 0, 1, 2);
     } else {
-        m_grid->addWidget(m_banner, 0, 0, 2, 1);
-        m_grid->addWidget(m_filters, 0, 1);
-        m_grid->addWidget(m_resultsPanel, 1, 1);
+        m_grid->addWidget(m_banner, 0, 0, 3, 1, Qt::AlignTop);
+        m_grid->addWidget(m_modes, 0, 1);
+        m_grid->addWidget(m_filters, 1, 1);
+        m_grid->addWidget(m_resultsPanel, 2, 1);
     }
     if (!m_explicitMode)
-        setAdvanced(!compact);
+        setAdvanced(false);
 }
 
 void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
@@ -370,6 +426,11 @@ void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
     m_quick->setChecked(!advanced);
     m_advanced->setChecked(advanced);
     m_requirements->setVisible(advanced);
+    if (advanced)
+        static_cast<QVBoxLayout*>(layout())->addWidget(m_actions);
+    else
+        static_cast<QVBoxLayout*>(m_filters->layout())->addWidget(m_actions);
+    m_actions->show();
 }
 
 void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
@@ -389,12 +450,15 @@ void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
 
 void DiscoverPage::restoreFilters(const QJsonObject& saved)
 {
-    const QSignalBlocker genreBlock(m_genre);
-    const QSignalBlocker experienceBlock(m_experience);
     const QSignalBlocker versionBlock(m_version);
     const QSignalBlocker loaderBlock(m_loader);
-    m_genre->setCurrentIndex(qMax(0, m_genre->findData(saved.value("genre").toString())));
-    m_experience->setCurrentIndex(qMax(0, m_experience->findData(saved.value("experience").toString())));
+    const auto tags = saved.value("preferences").toArray();
+    for (auto* chip : m_preferences) {
+        const QSignalBlocker blocker(chip);
+        const auto id = chip->property("preference").toString();
+        chip->setChecked(tags.contains(QJsonValue(id)) || id == saved.value("genre").toString() ||
+                         id == saved.value("experience").toString());
+    }
     const auto version = saved.value("version").toString();
     if (!version.isEmpty() && m_version->findData(version) < 0)
         m_version->addItem(version, version);
@@ -404,8 +468,13 @@ void DiscoverPage::restoreFilters(const QJsonObject& saved)
 
 QJsonObject DiscoverPage::savedFilters() const
 {
-    return { { "genre", m_genre->currentData().toString() },
-             { "experience", m_experience->currentData().toString() },
+    QJsonArray tags;
+    for (auto* chip : m_preferences) {
+        const auto id = chip->property("preference").toString();
+        if (chip->isChecked() && !tags.contains(QJsonValue(id)))
+            tags.append(id);
+    }
+    return { { "preferences", tags },
              { "version", m_version->currentData().toString() },
              { "loader", m_loader->currentData().toInt() } };
 }
@@ -413,17 +482,15 @@ QJsonObject DiscoverPage::savedFilters() const
 Discover::Filters DiscoverPage::currentFilters() const
 {
     QStringList preferences;
-    for (auto* input : { m_genre, m_experience }) {
-        const auto tag = input->currentData().toString();
-        if (!tag.isEmpty())
-            preferences << tag;
-    }
+    for (const auto& tag : savedFilters().value("preferences").toArray())
+        preferences.append(tag.toString());
     return { m_version->currentData().toString(),
              static_cast<ModPlatform::ModLoaderType>(m_loader->currentData().toInt()), preferences };
 }
 
 void DiscoverPage::request(int offset)
 {
+    m_resultsPanel->show();
     setBusy(true);
     m_status->setText(tr("Подбираем сборки и проверяем файлы…"));
     // Only advance pagination after a response. Retry/Cancel leaves the previous page intact.

@@ -2,6 +2,8 @@
 // Modified by Phantom Launcher on 2026-12-10.
 #include <QComboBox>
 #include <QFile>
+#include <QPixmap>
+#include <QDir>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
@@ -74,6 +76,12 @@ class PhantomHomeTest : public QObject {
         QVERIFY(home.rect().contains(QRect(banner->mapTo(&home, QPoint()), banner->size())));
 
         QVERIFY(home.discover()->isVisible());
+        const auto captureDir = qEnvironmentVariable("PHANTOM_VISUAL_CAPTURES");
+        if (!captureDir.isEmpty()) {
+            QVERIFY(QDir().mkpath(captureDir));
+            const auto target = QDir(captureDir).filePath(QString("qt-%1x%2.png").arg(size.width()).arg(size.height()));
+            QVERIFY(home.grab().save(target));
+        }
         auto* vanillaTab = home.findChild<QToolButton*>("phantomTab_vanilla");
         QVERIFY(vanillaTab && vanillaTab->menu());
         vanillaTab->menu()->actions().at(0)->trigger();

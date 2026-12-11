@@ -43,8 +43,17 @@ jobs:
           cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
 
       - name: Run existing and Phantom tests
+        env:
+          PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
         shell: bash
         run: ctest --preset "$CMAKE_PRESET" --build-config "$BUILD_TYPE"
+
+      - name: Upload Discover screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: Phantom-Discover-screenshots
+          path: visual-captures/*.png
+          if-no-files-found: error
 
       - name: Package portable ZIP
         shell: pwsh

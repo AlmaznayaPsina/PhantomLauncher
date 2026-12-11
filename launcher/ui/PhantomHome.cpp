@@ -102,15 +102,18 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     outer->setSpacing(0);
     auto* top = new QFrame;
     top->setObjectName("phantomTop");
+    top->setFixedHeight(60);
     auto* header = new QHBoxLayout(top);
-    header->setContentsMargins(20, 8, 20, 8);
+    header->setContentsMargins(24, 12, 24, 12);
+    header->setSpacing(12);
     auto* mark = new QLabel;
-    mark->setPixmap(QIcon(QStringLiteral(":/phantom.svg")).pixmap(28, 28));
+    mark->setPixmap(QIcon(QStringLiteral(":/phantom.svg")).pixmap(32, 32));
     header->addWidget(mark);
-    header->addWidget(label("Phantom Launcher", "phantomBrand"));
+    header->addWidget(label("P H A N T O M", "phantomBrand"));
     header->addStretch();
     m_account = new QToolButton;
-    m_account->setText(tr("Личный профиль"));
+    m_account->setText(tr("◉ Гость ▾"));
+    m_account->setAccessibleName(tr("Личный профиль"));
     m_account->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connect(m_account, &QToolButton::clicked, this, &PhantomHome::showProfile);
     header->addWidget(m_account);
@@ -123,8 +126,10 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
 
     auto* navigation = new QFrame;
     navigation->setObjectName("phantomTop");
+    navigation->setFixedHeight(61);
     auto* nav = new QHBoxLayout(navigation);
-    nav->setContentsMargins(PhantomVisuals::gutter, 3, PhantomVisuals::gutter, 6);
+    nav->setContentsMargins(24, 12, 24, 12);
+    nav->setSpacing(12);
     auto* tabs = new QButtonGroup(this);
     m_discoverTab = new QToolButton;
     m_discoverTab->setText(tr("Discover"));
@@ -331,21 +336,22 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     auto* bottom = new QFrame;
     bottom->setObjectName("phantomBottom");
     auto* footer = new QHBoxLayout(bottom);
-    footer->setContentsMargins(16, 6, 16, 6);
+    footer->setContentsMargins(24, 12, 24, 12);
+    footer->addStretch();
     auto addNav = [this, footer](const QString& name, void (PhantomHome::*signal)()) {
         auto* button = new QPushButton(name);
         button->setProperty("phantomNav", true);
         footer->addWidget(button);
+        footer->addStretch();
         connect(button, &QPushButton::clicked, this, signal);
         return button;
     };
-    m_libraryButton = addNav(tr("Библиотека"), &PhantomHome::showLibrary);
+    m_libraryButton = addNav(tr("▤ Библиотека"), &PhantomHome::showLibrary);
     m_libraryButton->setCheckable(true);
-    addNav(tr("Скины"), &PhantomHome::skinsRequested);
-    addNav(tr("Загрузки"), &PhantomHome::downloadsRequested);
-    addNav(tr("Оформление"), &PhantomHome::appearanceRequested);
-    addNav(tr("Настройки"), &PhantomHome::settingsRequested);
-    footer->addStretch();
+    addNav(tr("♙ Скины"), &PhantomHome::skinsRequested);
+    addNav(tr("↓ Загрузки"), &PhantomHome::downloadsRequested);
+    addNav(tr("◈ Оформление"), &PhantomHome::appearanceRequested);
+    addNav(tr("⚙ Настройки"), &PhantomHome::settingsRequested);
     m_animations = new QAction(tr("Анимации"), this);
     m_animations->setCheckable(true);
     m_animations->setChecked(true);
@@ -358,6 +364,10 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     });
 
     outer->addWidget(bottom);
+    auto* status = label("PHANTOM", "phantomMuted");
+    status->setContentsMargins(24, 5, 24, 5);
+    status->setStyleSheet("font-size: 11px;");
+    outer->addWidget(status);
 
     selectCategory(Vanilla, 0);
     m_transition->stop();
@@ -369,6 +379,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
 void PhantomHome::setAccountMenu(QMenu* menu, const QString& label)
 {
     m_profileAccounts->setMenu(menu);
+    m_account->setText(tr("◉ %1 ▾").arg(label.isEmpty() ? tr("Гость") : label));
     m_profileAccount->setText(label.isEmpty() ? tr("Вход не выполнен") : label);
 }
 

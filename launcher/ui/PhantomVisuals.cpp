@@ -25,20 +25,33 @@ QLabel* label(const QString& text, const QString& name)
 QString styleSheet()
 {
     return QStringLiteral(R"(
-        QWidget#phantomHome { background: #101014; color: #E0E0E8; }
-        QFrame#phantomTop, QFrame#phantomBottom { background: #15151B; }
+        QWidget#phantomHome { background: #101014; color: #E0E0E8; font-family: "Segoe UI"; font-size: 14px; }
+        QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll { background: #101014; }
+        QFrame#phantomTop, QFrame#phantomBottom { background: #101014; }
         QFrame#phantomPanel { background: #1B1B23; border: 1px solid #2B2B35; border-radius: %1px; }
-        QLabel#phantomBrand, QLabel#phantomHeading { font-size: 15px; font-weight: bold; }
+        QLabel#phantomBrand, QLabel#phantomHeading { font-size: 14px; font-weight: bold; }
         QLabel#phantomTitle, QLabel#phantomCategoryTitle { font-size: 27px; font-weight: bold; color: #E0E0E8; }
         QLabel#phantomMuted { color: #ACACBC; }
-        QToolButton[phantomTab="true"], QPushButton[phantomNav="true"] { border: 1px solid transparent; padding: 6px 10px; }
-        QToolButton[phantomTab="true"]:checked, QPushButton[phantomNav="true"]:checked, QPushButton#phantomMode:checked {
-            border-color: #9855ED; background: #2A1D3A; color: #E0E0E8;
+        QToolButton[phantomTab="true"], QPushButton[phantomNav="true"] { border: 1px solid transparent; padding: 10px 14px; color: #A1A1B0; }
+        QToolButton[phantomTab="true"]:checked, QPushButton[phantomNav="true"]:checked {
+            background: #21182C; color: #C89AFF; border-radius: 6px;
+        }
+        QPushButton#phantomMode:checked, QPushButton#discoverChip:checked {
+            border-color: #9855ED; background: #39254E; color: #D1ADFF;
         }
         QToolButton[phantomTab="true"]:hover, QPushButton[phantomNav="true"]:hover { background: #23232D; }
         QPushButton#phantomMode, QPushButton#phantomSecondary, QComboBox#phantomField, QLineEdit#phantomField {
             padding: 6px 9px; border: 1px solid #3B3B48; border-radius: 5px; background: #23232D; color: #E0E0E8;
         }
+        QPushButton#discoverChip {
+            font-size: 13px; padding: 7px 12px; border-radius: 6px; background: #23232D; border: 1px solid #34343F;
+        }
+        QPushButton#discoverChip:disabled { color: #777787; }
+        QPushButton#discoverChip:focus, QPushButton#discoverChip:hover { border-color: #9855ED; }
+        QWidget[compactLayout="true"] QPushButton#discoverChip { padding: 5px 9px; }
+        QLabel#discoverGroupTitle { font-weight: bold; }
+        QListView#phantomDiscoverResults { border: 0; background: #1B1B23; }
+        QWidget#phantomDiscover QPushButton#phantomPrimary { background: #9855ED; border-color: #9855ED; }
         QPushButton#phantomPrimary { background: #8544D0; color: white; border: 1px solid #8544D0; border-radius: 5px;
                                     padding: 8px 14px; font-weight: bold; }
         QPushButton#phantomPrimary:hover { background: #7A39C3; }

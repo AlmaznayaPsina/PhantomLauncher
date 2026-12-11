@@ -7,6 +7,7 @@
 
 #include "modplatform/modrinth/DiscoverCatalog.h"
 
+class QVBoxLayout;
 class QComboBox;
 class QFrame;
 class QGridLayout;
@@ -63,8 +64,10 @@ class DiscoverPage final : public QWidget {
     QFrame* m_filters;
     QFrame* m_resultsPanel;
     QFrame* m_requirements;
-    QComboBox* m_genre;
-    QComboBox* m_experience;
+    QList<QPushButton*> m_preferences;
+    QWidget* m_modes;
+    QWidget* m_actions;
+    QVBoxLayout* m_bannerLayout;
     QComboBox* m_version;
     QComboBox* m_loader;
     QLabel* m_status;

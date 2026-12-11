@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <QComboBox>
 #include <QLabel>
+#include <QJsonArray>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTest>
@@ -99,7 +100,9 @@ class DiscoverTest : public QObject {
         page.resize(1600, 880);
         QCoreApplication::processEvents();
         QVERIFY(!page.property("compactLayout").toBool());
-        QCOMPARE(page.savedFilters(), filters);
+        QCOMPARE(page.savedFilters().value("preferences").toArray(), (QJsonArray{ "magic", "quests" }));
+        QCOMPARE(page.savedFilters().value("version"), filters.value("version"));
+        QCOMPARE(page.savedFilters().value("loader"), filters.value("loader"));
     }
 
     void crop()
