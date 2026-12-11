@@ -87,6 +87,12 @@ class PhantomHomeTest : public QObject {
     Q_OBJECT
 
    private slots:
+    void initTestCase()
+    {
+        Q_INIT_RESOURCE(multimc);
+        QVERIFY(QFile::exists(":/icons/multimc/scalable/phantom-chevron-down.svg"));
+    }
+
     void portableIsolation()
     {
         QTemporaryDir root;
