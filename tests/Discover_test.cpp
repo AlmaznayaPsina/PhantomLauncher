@@ -423,6 +423,56 @@ class DiscoverTest : public QObject {
         QCOMPARE(installRequests, 1);
         QCOMPARE(selectedFile, QString("pinned"));
     }
+
+    void adaptiveContinuation()
+    {
+        class MockRounds final : public Discover::Catalog {
+           public:
+            using Catalog::finishRound;
+            QList<int> offsets;
+           protected:
+            void searchRound(const Discover::Filters&, int offset) override { offsets.append(offset); }
+        } catalog;
+        const Discover::Filters filters{ {}, ModPlatform::Forge, { "quests" } };
+        auto item = Discover::assessProject(project(), filters);
+        QList<Discover::Recommendation> shown;
+        int published = 0;
+        connect(&catalog, &Discover::Catalog::pageReady, this, [&](const auto& results, bool, bool) {
+            shown = results;
+            ++published;
+        });
+        const int stride = ResourceAPI::SearchPageSize;
+        catalog.search(filters, 0);
+        catalog.finishRound({ item }, filters, true, false);
+        QTRY_COMPARE(catalog.offsets, (QList<int>{ 0, stride }));
+        QCOMPARE(published, 0);
+        catalog.finishRound({ item }, filters, true, false);
+        QCOMPARE(published, 1);
+        QCOMPARE(shown.size(), 1);
+
+        catalog.search(filters, stride);
+        QCOMPARE(catalog.offsets.back(), 2 * stride);
+        catalog.finishRound({ item }, filters, true, false);
+        catalog.cancel();
+        QCoreApplication::processEvents();
+        QCOMPARE(catalog.offsets.back(), 2 * stride);
+        QCOMPARE(published, 1);
+        catalog.search(filters, stride);
+        QCOMPARE(catalog.offsets.back(), 2 * stride);
+        catalog.finishRound({ item }, filters, false, false);
+        QCOMPARE(published, 2);
+        QVERIFY(shown.isEmpty());
+    }
+
+    void authorCurrentProgression()
+    {
+        auto candidate = project();
+        const Discover::Filters filters{ {}, {}, { "rpg", "character-progression" } };
+        candidate.description = "RPG modpack featuring a custom leveling system and customizable character classes.";
+        QCOMPARE(Discover::assessProject(candidate, filters).relevance.tier, Discover::RelevanceTier::Recommended);
+        candidate.description = "RPG modpack. A skill tree is planned for a future update.";
+        QCOMPARE(Discover::assessProject(candidate, filters).relevance.tier, Discover::RelevanceTier::Partial);
+    }
 };
 
 QTEST_MAIN(DiscoverTest)

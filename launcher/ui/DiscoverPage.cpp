@@ -346,7 +346,8 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_details->hide();
     results->addWidget(m_details);
     auto* resultActions = new QHBoxLayout;
-    m_more = button(tr("Следующая страница"));
+    m_more = button(tr("Найти ещё сборки"));
+    m_more->setProperty("discoverAction", "more");
     m_more->hide();
     resultActions->addWidget(m_more);
     resultActions->addStretch();

@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QHash>
+#include <QSet>
 #include <tuple>
 
 #include "modplatform/ResourceAPI.h"
@@ -101,10 +102,24 @@ class Catalog : public QObject {
     void pageReady(const QList<Discover::Recommendation>& results, bool hasNextPage, bool incomplete);
     void failed(const QString& message);
 
+   protected:
+    virtual void searchRound(const Filters& filters, int offset);
+    void finishRound(QList<Recommendation> results, const Filters& filters, bool more, bool incomplete);
+
    private:
+    void failRound(const QString& message);
+    void publishResults(bool more, bool incomplete);
     void describe(const QList<ModPlatform::IndexedPack>& projects, const Filters& filters, bool more, bool incomplete);
     void verify(QList<Recommendation> candidates, const Filters& filters, bool more, bool incomplete);
     NetJob::Ptr m_job;
+    QSet<QString> m_publishedProjects;
+    QSet<QString> m_batchProjects;
+    QList<Recommendation> m_batch;
+    int m_nextOffset = 0;
+    int m_roundOffset = 0;
+    bool m_expanded = false;
+    bool m_incomplete = false;
+    quint64 m_searchGeneration = 0;
 };
 
 }  // namespace Discover

@@ -14,6 +14,7 @@
 #include <QSet>
 #include <QTimer>
 #include <algorithm>
+#include <utility>
 
 #include "Application.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
@@ -120,7 +121,7 @@ void extractSummaryEvidence(const QString& summary, QHash<QString, QString>& evi
         { "horror", QRegularExpression(QStringLiteral(R"(\b(?:horror|хоррор|ужасы)\b)"), options) },
         { "vanilla-plus", QRegularExpression(QStringLiteral(R"(\bvanilla\s*(?:\+|plus\b)|\bpreserv(?:e|es|ing) (?:the )?(?:game's |minecraft's )?original (?:feel|vibe)\b)"), options) },
         { "story", QRegularExpression(QStringLiteral(R"(\b(?:story[ -](?:driven|campaign|focused)|storylines?|narrative[ -]driven|сюжетн\w* (?:кампани\w*|сборк\w*))\b)"), options) },
-        { "character-progression", QRegularExpression(QStringLiteral(R"(\b(?:skill trees?|talent trees?|character progression|level up (?:your character|(?:your )?stats)|развити\w* персонаж\w*|дерев\w* навыков)\b)"), options) },
+        { "character-progression", QRegularExpression(QStringLiteral(R"(\b(?:skill trees?|talent trees?|character progression|character level(?:ing|ling)|(?:robust |custom )level(?:ing|ling) systems?|(?:customizable|customisable) character classes|level up (?:your character|(?:your )?stats)|развити\w* персонаж\w*|дерев\w* навыков)\b)"), options) },
         { "sandbox", QRegularExpression(QStringLiteral(R"(\b(?:sandbox|open[ -]ended gameplay|песочница|свободная игра)\b)"), options) },
         { "full-story", QRegularExpression(QStringLiteral(R"(\b(?:full story campaign|полноценн\w* сюжетн\w* кампани\w*)\b)"), options) },
         { "open-world", QRegularExpression(QStringLiteral(R"(\b(?:open world|открыт\w* мир)\b)"), options) },
@@ -129,7 +130,7 @@ void extractSummaryEvidence(const QString& summary, QHash<QString, QString>& evi
         { "automation", QRegularExpression(QStringLiteral(R"(\b(?:automation|автоматизаци\w*)\b)"), options) },
     };
     static const QRegularExpression boundaries(QStringLiteral(R"([.!?]\s+|\n)"));
-    static const QRegularExpression caveat(QStringLiteral(R"(\b(?:no|not|without|unlike|instead of|не|без)\b)"), options);
+    static const QRegularExpression caveat(QStringLiteral(R"(\b(?:no|not|without|unlike|instead of|planned|coming soon|(?:in a |in the )?future (?:version|update)|will (?:add|include)|не|без|планируется|будет добавлен\w*)\b)"), options);
     static const QRegularExpression hardcoreContext(QStringLiteral(R"(\b(?:series|stream|keep your world)\b)"), options);
     for (const auto& sentence : summary.left(2048).split(boundaries, Qt::SkipEmptyParts)) {
         if (caveat.match(sentence).hasMatch())
@@ -578,6 +579,7 @@ std::optional<Recommendation> recommend(const ModPlatform::IndexedPack& project,
 
 void Catalog::cancel()
 {
+    ++m_searchGeneration;
     if (!m_job)
         return;
     disconnect(m_job.get(), nullptr, this, nullptr);
@@ -588,6 +590,20 @@ void Catalog::cancel()
 void Catalog::search(const Filters& filters, int offset)
 {
     cancel();
+    if (offset == 0) {
+        m_nextOffset = 0;
+        m_publishedProjects.clear();
+    }
+    m_batch.clear();
+    m_batchProjects.clear();
+    m_expanded = false;
+    m_incomplete = false;
+    m_roundOffset = m_nextOffset;
+    searchRound(filters, m_nextOffset);
+}
+
+void Catalog::searchRound(const Filters& filters, int offset)
+{
     const auto routes = searchPlan(filters);
     const int limit = candidatesPerRoute(routes.size());
     struct SearchRequest {
@@ -631,7 +647,7 @@ void Catalog::search(const Filters& filters, int offset)
             }
         }
         if (pages.isEmpty()) {
-            emit failed(tr("Не удалось прочитать ответ Modrinth."));
+            failRound(tr("Не удалось прочитать ответ Modrinth."));
             return;
         }
         QList<ModPlatform::IndexedPack> projects;
@@ -642,7 +658,7 @@ void Catalog::search(const Filters& filters, int offset)
                     continue;
                 const auto& project = page.at(row);
                 const auto id = project.addonId.toString();
-                if (seen.contains(id))
+                if (id.isEmpty() || seen.contains(id) || m_publishedProjects.contains(id) || m_batchProjects.contains(id))
                     continue;
                 seen.insert(id);
                 projects.append(project);
@@ -662,7 +678,7 @@ void Catalog::search(const Filters& filters, int offset)
 void Catalog::describe(const QList<ModPlatform::IndexedPack>& projects, const Filters& filters, bool more, bool incomplete)
 {
     if (projects.isEmpty()) {
-        emit pageReady({}, more, incomplete);
+        finishRound({}, filters, more, incomplete);
         return;
     }
     QStringList ids;
@@ -706,7 +722,7 @@ void Catalog::describe(const QList<ModPlatform::IndexedPack>& projects, const Fi
 void Catalog::verify(QList<Recommendation> candidates, const Filters& filters, bool more, bool incomplete)
 {
     if (candidates.isEmpty()) {
-        emit pageReady({}, more, incomplete);
+        finishRound({}, filters, more, incomplete);
         return;
     }
 
@@ -754,13 +770,62 @@ void Catalog::verify(QList<Recommendation> candidates, const Filters& filters, b
                 results.append(std::move(*match));
         }
         if (checked == 0) {
-            emit failed(tr("Не удалось проверить версии сборок Modrinth."));
+            failRound(tr("Не удалось проверить версии сборок Modrinth."));
             return;
         }
-        sortRecommendations(results);
-        emit pageReady(results, more, missing);
+        finishRound(std::move(results), filters, more, missing);
     });
     m_job->start();
+}
+
+void Catalog::finishRound(QList<Recommendation> results, const Filters& filters, bool more, bool incomplete)
+{
+    m_incomplete |= incomplete;
+    for (auto& result : results) {
+        const auto id = result.project.addonId.toString();
+        if (m_publishedProjects.contains(id) || m_batchProjects.contains(id))
+            continue;
+        m_batchProjects.insert(id);
+        m_batch.append(std::move(result));
+    }
+
+    constexpr int targetRecommendations = 10;
+    const auto confirmed = std::count_if(m_batch.cbegin(), m_batch.cend(), [](const auto& result) {
+        return result.relevance.tier == RelevanceTier::Recommended;
+    });
+    if (more && !incomplete && !m_expanded && !filters.preferences.isEmpty() && confirmed < targetRecommendations) {
+        m_expanded = true;
+        QTimer::singleShot(0, this, [this, filters, generation = m_searchGeneration] {
+            if (generation == m_searchGeneration) {
+                m_roundOffset += ResourceAPI::SearchPageSize;
+                searchRound(filters, m_roundOffset);
+            }
+        });
+        return;
+    }
+
+    m_nextOffset = m_roundOffset + ResourceAPI::SearchPageSize;
+    publishResults(more, m_incomplete);
+}
+
+void Catalog::failRound(const QString& message)
+{
+    if (!m_expanded || m_batch.isEmpty()) {
+        emit failed(message);
+        return;
+    }
+    // Preserve the completed round and retry the failed offset on explicit continuation.
+    m_nextOffset = m_roundOffset;
+    publishResults(true, true);
+}
+
+void Catalog::publishResults(bool more, bool incomplete)
+{
+    sortRecommendations(m_batch);
+    for (const auto& result : m_batch)
+        m_publishedProjects.insert(result.project.addonId.toString());
+    const auto results = std::exchange(m_batch, {});
+    emit pageReady(results, more, incomplete);
 }
 
 }  // namespace Discover
