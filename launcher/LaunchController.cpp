@@ -184,7 +184,7 @@ LaunchDecision LaunchController::decideLaunchMode(bool afterRefresh)
         if (m_inlineProgress && task && !task->isFinished()) {
             m_inlineAuth = task;
             connect(task.get(), &Task::finished, this, [this] {
-                const auto finished = std::exchange(m_inlineAuth, {});
+                const auto finished = std::exchange(m_inlineAuth, shared_qobject_ptr<AuthFlow>{});
                 emit progressTaskChanged(nullptr);
                 if (finished->getState() == State::AbortedByUser)
                     emitAborted();

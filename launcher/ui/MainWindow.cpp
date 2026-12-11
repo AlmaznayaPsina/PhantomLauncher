@@ -892,14 +892,17 @@ void MainWindow::runModalTask(Task* task)
 
 void MainWindow::instanceFromInstanceTask(InstanceTask* rawTask)
 {
-    unique_qobject_ptr<Task> task(APPLICATION->instances()->wrapInstanceTask(rawTask));
     if (!m_phantomLibrary) {
+        unique_qobject_ptr<Task> task(APPLICATION->instances()->wrapInstanceTask(rawTask));
         runModalTask(task.get());
         return;
     }
     m_phantomHome->showLibrary();
-    if (!m_phantomLibrary->installationActive() && APPLICATION->updatesAreAllowed())
-        m_phantomLibrary->startInstallation(task.release());
+    if (m_phantomLibrary->installationActive() || !APPLICATION->updatesAreAllowed()) {
+        rawTask->deleteLater();
+        return;
+    }
+    m_phantomLibrary->startInstallation(APPLICATION->instances()->wrapInstanceTask(rawTask));
 }
 
 void MainWindow::playLibraryInstance(MinecraftInstance* instance)
