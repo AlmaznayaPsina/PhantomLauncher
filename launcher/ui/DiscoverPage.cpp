@@ -114,19 +114,57 @@ QComboBox* field(QVBoxLayout* layout, const QString& caption)
 
 QString tagName(const QString& tag)
 {
-    if (tag == "adventure")
-        return QObject::tr("Приключения");
-    if (tag == "magic")
-        return QObject::tr("Магия");
-    if (tag == "technology")
-        return QObject::tr("Технологии");
-    if (tag == "quests")
-        return QObject::tr("Квесты");
-    if (tag == "challenging")
-        return QObject::tr("Высокая сложность");
-    if (tag == "combat")
-        return QObject::tr("Боевая система");
-    return tag;
+    static const QHash<QString, QString> names{
+        { "adventure", QObject::tr("Исследование") },
+        { "magic", QObject::tr("Магия") },
+        { "technology", QObject::tr("Технологии") },
+        { "quests", QObject::tr("Квесты") },
+        { "challenging", QObject::tr("Высокая сложность") },
+        { "combat", QObject::tr("Боевая система") },
+        { "vanilla-plus", QObject::tr("Vanilla+") },
+        { "rpg", QObject::tr("RPG") },
+        { "survival", QObject::tr("Выживание") },
+        { "hardcore", QObject::tr("Хардкор") },
+        { "horror", QObject::tr("Хоррор") },
+        { "story", QObject::tr("Сюжет") },
+        { "sandbox", QObject::tr("Свободная игра") },
+        { "character-progression", QObject::tr("Развитие персонажа") },
+        { "easy", QObject::tr("Спокойная") },
+        { "medium", QObject::tr("Средняя") },
+        { "end-goal", QObject::tr("Конечная цель") },
+        { "full-story", QObject::tr("Полный сюжет") },
+        { "quest-chapters", QObject::tr("Главы квестов") },
+        { "skills", QObject::tr("Навыки") },
+        { "open-progression", QObject::tr("Свободная") },
+        { "open-world", QObject::tr("Открытый") },
+        { "custom-map", QObject::tr("Авторская карта") },
+        { "worldgen", QObject::tr("Новая генерация") },
+        { "dungeons", QObject::tr("Подземелья") },
+        { "skyblock", QObject::tr("SkyBlock") },
+        { "medieval", QObject::tr("Средневековье") },
+        { "fantasy", QObject::tr("Фэнтези") },
+        { "post-apocalyptic", QObject::tr("Постапокалипсис") },
+        { "modern", QObject::tr("Современность") },
+        { "bosses", QObject::tr("Боссы") },
+        { "new-combat", QObject::tr("Новый бой") },
+        { "realistic-survival", QObject::tr("Реалистичное выживание") },
+        { "automation", QObject::tr("Автоматизация") },
+        { "building", QObject::tr("Строительство") },
+        { "low-grind", QObject::tr("Минимальный") },
+        { "moderate-grind", QObject::tr("Умеренный") },
+        { "long-grind", QObject::tr("Долгая прогрессия") },
+        { "ru-quests", QObject::tr("Русский") },
+        { "en-quests", QObject::tr("Английский") },
+        { "hours-0", QObject::tr("До 20 ч") },
+        { "hours-20", QObject::tr("20–49 ч") },
+        { "hours-50", QObject::tr("50–99 ч") },
+        { "hours-100", QObject::tr("100+ ч") },
+        { "mods-0", QObject::tr("До 50") },
+        { "mods-50", QObject::tr("50–149") },
+        { "mods-150", QObject::tr("150–299") },
+        { "mods-300", QObject::tr("300+") },
+    };
+    return names.value(tag, tag);
 }
 
 QString recommendationReason(const Discover::Recommendation& result)
@@ -136,7 +174,7 @@ QString recommendationReason(const Discover::Recommendation& result)
         names.append(tagName(tag));
     if (names.isEmpty())
         return QObject::tr("Сборка из каталога Modrinth");
-    return QObject::tr("Совпали теги Modrinth: %1").arg(names.join(", "));
+    return QObject::tr("Совпали предпочтения: %1").arg(names.join(", "));
 }
 
 QString versionDetails(const Discover::Recommendation& result)
@@ -222,55 +260,43 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     filters->setContentsMargins(16, 16, 16, 16);
     filters->setSpacing(6);
     auto chips = [this](QVBoxLayout* layout, const QString& heading,
-                        std::initializer_list<std::pair<QString, QString>> options) {
+                        std::initializer_list<const char*> options) {
         layout->addSpacing(5);
         layout->addWidget(label(heading, "discoverGroupTitle"));
         auto* row = new PhantomVisuals::ChipLayout;
-        for (const auto& [caption, id] : options) {
-            auto* chip = new PhantomVisuals::Chip(caption);
-            chip->setEnabled(!id.isEmpty());
+        for (const auto* preference : options) {
+            const QString id = QString::fromLatin1(preference);
+            auto* chip = new PhantomVisuals::Chip(tagName(id));
             chip->setProperty("preference", id);
-            if (id.isEmpty()) {
-                chip->setToolTip(tr("В каталоге пока нет подтверждённых данных для этого параметра."));
-            } else {
-                m_preferences.append(chip);
-                connect(chip, &QPushButton::toggled, this, [this, chip, id](bool checked) {
-                    for (auto* peer : m_preferences) {
-                        if (peer != chip && peer->property("preference").toString() == id) {
-                            const QSignalBlocker blocker(peer);
-                            peer->setChecked(checked);
-                        }
+            m_preferences.append(chip);
+            connect(chip, &QPushButton::toggled, this, [this, chip, id](bool checked) {
+                for (auto* peer : m_preferences) {
+                    if (peer != chip && peer->property("preference").toString() == id) {
+                        const QSignalBlocker blocker(peer);
+                        peer->setChecked(checked);
                     }
-                    emit filtersChanged(savedFilters());
-                });
-            }
+                }
+                emit filtersChanged(savedFilters());
+            });
             row->addWidget(chip);
         }
         layout->addLayout(row);
     };
-    chips(filters, tr("Жанр"), {
-        { "Vanilla+", {} }, { "RPG", {} }, { tr("Выживание"), {} }, { tr("Хардкор"), {} },
-        { tr("Технологии"), "technology" }, { tr("Магия"), "magic" }, { tr("Хоррор"), {} },
-    });
-    chips(filters, tr("Игровой опыт"), {
-        { tr("Сюжет"), {} }, { tr("Квесты"), "quests" }, { tr("Исследование"), "adventure" },
-        { tr("Свободная игра"), {} }, { tr("Развитие персонажа"), {} },
-    });
-    chips(filters, tr("Сложность"), {
-        { tr("Спокойная"), {} }, { tr("Средняя"), {} }, { tr("Высокая"), "challenging" },
-    });
+    chips(filters, tr("Жанр"), { "vanilla-plus", "rpg", "survival", "hardcore", "technology", "magic", "horror" });
+    chips(filters, tr("Игровой опыт"), { "story", "quests", "adventure", "sandbox", "character-progression" });
+    chips(filters, tr("Сложность"), { "easy", "medium", "challenging" });
 
     m_requirements = new QFrame;
     auto* criteria = new QVBoxLayout(m_requirements);
     criteria->setContentsMargins(0, 8, 0, 0);
-    chips(criteria, tr("Прогрессия"), {{ tr("Конечная цель"), {} }, { tr("Полный сюжет"), {} }, { tr("Главы квестов"), {} }, { tr("Навыки"), {} }, { tr("Свободная"), {} }});
-    chips(criteria, tr("Мир"), {{ tr("Открытый"), {} }, { tr("Авторская карта"), {} }, { tr("Новая генерация"), {} }, { tr("Подземелья"), {} }, { "SkyBlock", {} }});
-    chips(criteria, tr("Атмосфера"), {{ tr("Средневековье"), {} }, { tr("Фэнтези"), {} }, { tr("Постапокалипсис"), {} }, { tr("Современность"), {} }});
-    chips(criteria, tr("Механики"), {{ tr("Боссы"), {} }, { tr("Новый бой"), "combat" }, { tr("Реалистичное выживание"), {} }, { tr("Автоматизация"), {} }, { tr("Строительство"), {} }, { tr("Магия"), "magic" }});
-    chips(criteria, tr("Длительность"), {{ tr("До 20 ч"), {} }, { tr("20–50 ч"), {} }, { tr("50–100 ч"), {} }, { tr("100+ ч"), {} }});
-    chips(criteria, tr("Гринд"), {{ tr("Минимальный"), {} }, { tr("Умеренный"), {} }, { tr("Долгая прогрессия"), {} }});
-    chips(criteria, tr("Количество модов"), {{ tr("До 50"), {} }, { "50–150", {} }, { "150–300", {} }, { "300+", {} }});
-    chips(criteria, tr("Язык"), {{ tr("Русский"), {} }, { tr("Английский"), {} }});
+    chips(criteria, tr("Прогрессия"), { "end-goal", "full-story", "quest-chapters", "skills", "open-progression" });
+    chips(criteria, tr("Мир"), { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" });
+    chips(criteria, tr("Атмосфера"), { "medieval", "fantasy", "post-apocalyptic", "modern" });
+    chips(criteria, tr("Механики"), { "bosses", "new-combat", "realistic-survival", "automation", "building", "magic" });
+    chips(criteria, tr("Основной сюжет · время"), { "hours-0", "hours-20", "hours-50", "hours-100" });
+    chips(criteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
+    chips(criteria, tr("Обязательные файлы модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
+    chips(criteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
     criteria->addWidget(label(tr("Строгие требования"), "phantomHeading"));
     m_version = field(criteria, tr("Версия Minecraft"));
     m_version->setProperty("discoverCriterion", "version");
@@ -587,7 +613,12 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
         row->setEditable(false);
         row->setToolTip(item.project.description);
         row->setData(recommendationReason(item), matchRole);
-        row->setData(versionDetails(item), versionRole);
+        auto cardDetails = versionDetails(item);
+        if (item.composition)
+            cardDetails += tr(" · Файлы модов: %1").arg(item.composition->requiredMods);
+        if (!item.authorMemory.isEmpty())
+            cardDetails += tr(" · ОЗУ по данным автора: %1").arg(item.authorMemory.section(':', 1).trimmed());
+        row->setData(cardDetails, versionRole);
         row->setAccessibleDescription(recommendationReason(item) + ". " + versionDetails(item));
         m_model->appendRow(row);
     }
@@ -601,7 +632,7 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
         m_status->setText(tr("Показано сборок: %1").arg(m_results.size()));
     }
     if (incomplete)
-        m_status->setText(m_status->text() + " " + tr("Часть файлов не удалось проверить."));
+        m_status->setText(m_status->text() + " " + tr("Часть данных Modrinth недоступна."));
     if (firstNewRow < m_results.size()) {
         const auto first = m_model->index(static_cast<int>(firstNewRow), 0);
         m_list->setCurrentIndex(first);
@@ -628,8 +659,22 @@ void DiscoverPage::updateSelection()
     if (!selected)
         return;
     const auto& item = m_results.at(row);
-    m_details->setText(tr("%1\n%2\n%3\nФайл: %4")
-                           .arg(item.project.name, item.project.description, versionDetails(item), item.file.fileName));
+    QStringList details{ item.project.name, item.project.description, versionDetails(item), tr("Файл: %1").arg(item.file.fileName) };
+    for (const auto& preference : item.matchedPreferences) {
+        const auto evidence = item.authorEvidence.value(preference);
+        if (!evidence.isEmpty() && !details.contains(evidence))
+            details.append(tr("По описанию автора: %1").arg(evidence));
+    }
+    if (item.composition) {
+        details.append(tr("Моды в архиве: %1 обязательных файлов, %2 необязательных")
+                           .arg(item.composition->requiredMods).arg(item.composition->optionalMods));
+    }
+    if (!item.authorMemory.isEmpty())
+        details.append(tr("Рекомендация автора по памяти: %1").arg(item.authorMemory));
+    if (item.estimatedMemoryMiB)
+        details.append(tr("Оценка Phantom для Java: %1–%2 МиБ")
+                           .arg(item.estimatedMemoryMiB->first).arg(item.estimatedMemoryMiB->second));
+    m_details->setText(details.join('\n'));
 }
 
 void DiscoverPage::loadVisibleCovers()

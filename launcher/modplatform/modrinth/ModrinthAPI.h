@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-FileCopyrightText: 2022-2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -55,12 +55,12 @@ class ModrinthAPI final : public ResourceAPI {
    public:
     auto getSortingMethods() const -> QList<ResourceAPI::SortingMethod> override;
 
-   private:
     static auto getMultipleModInfoURL(const QStringList& ids) -> QString
     {
         return BuildConfig.MODRINTH_PROD_URL + QString("/projects?ids=[\"%1\"]").arg(ids.join("\",\""));
     };
 
+   private:
     auto getVersionsURL(const VersionSearchArgs& args) const -> std::optional<QString> override;
 
     std::optional<QString> getDependencyURL(const DependencySearchArgs& args) const override;

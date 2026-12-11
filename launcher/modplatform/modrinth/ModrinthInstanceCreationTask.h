@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 #pragma once
 
 #include <optional>
@@ -37,10 +37,11 @@ class ModrinthCreationTask final : public InstanceTask {
     ~ModrinthCreationTask() override;
 
     bool abort() override;
-    void setExpectedTarget(const QString& minecraft, const QString& loader)
+    void setExpectedTarget(const QString& minecraft, const QString& loader, const QString& hash)
     {
         m_expectedMinecraft = minecraft;
         m_expectedLoader = loader;
+        m_discoverHash = hash;
     }
 
     void createInstance();
@@ -64,6 +65,7 @@ class ModrinthCreationTask final : public InstanceTask {
     QString m_minecraftVersion, m_fabricVersion, m_quiltVersion, m_forgeVersion, m_neoForgeVersion;
     QString m_managedId, m_managedVersionId, m_managedName;
     QString m_expectedMinecraft, m_expectedLoader;
+    QString m_discoverHash;
 
     std::vector<File> m_files;
     Task::Ptr m_task;

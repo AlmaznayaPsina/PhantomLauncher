@@ -107,6 +107,60 @@ class DiscoverTest : public QObject {
         QCOMPARE(page.savedFilters().value("loader"), filters.value("loader"));
     }
 
+    void authorPreferences()
+    {
+        const auto candidate = file("pinned", "1.20.1", ModPlatform::Forge, "2026-03-01");
+        const QString body = QStringLiteral(
+            "**Genre:** RPG\nDifficulty: relaxed\nСложность: высокая\n"
+            "World: custom map\nAtmosphere: medieval\nProgression: quest chapters\n"
+            "> Mechanics: automation\nMechanics: no bosses\n"
+            "Main story duration: 22–35 hours\nGrind: moderate\n"
+            "Quest language: Russian\nRecommended client RAM: 6 GiB\nServer RAM: 16 GiB");
+        const Discover::Filters query{ "1.20.1", ModPlatform::Forge,
+            { "rpg", "easy", "challenging", "custom-map", "medieval", "quest-chapters", "automation",
+              "bosses", "hours-20", "moderate-grind", "ru-quests", "en-quests" } };
+        const auto pick = Discover::recommend(project(), { candidate }, query, body);
+        QVERIFY(pick.has_value());
+        QCOMPARE(pick->matchedPreferences,
+                 (QStringList{ "rpg", "custom-map", "medieval", "quest-chapters", "hours-20", "moderate-grind", "ru-quests" }));
+        QCOMPARE(pick->authorEvidence.value("rpg"), QString("**Genre:** RPG"));
+        QCOMPARE(pick->authorMemory, QString("Recommended client RAM: 6 GiB"));
+        QVERIFY(!pick->estimatedMemoryMiB);
+        const auto unknown = Discover::recommend(project(), { candidate }, query);
+        QVERIFY(unknown && unknown->matchedPreferences.isEmpty());
+    }
+
+    void compositionAndCalibration()
+    {
+        const QByteArray manifest = R"({
+            "formatVersion": 1, "game": "minecraft",
+            "dependencies": {"minecraft": "1.20.1", "forge": "47.4.0"},
+            "files": [
+                {"path": "mods/one.jar"},
+                {"path": "mods/two.jar", "env": {"client": "optional"}},
+                {"path": "mods/server.jar", "env": {"client": "unsupported"}},
+                {"path": "resourcepacks/textures.zip"}
+            ]
+        })";
+        const auto composition = Discover::readComposition(manifest, { "mods/one.jar", "mods/Three.jar", "datapacks/present" });
+        QVERIFY(composition);
+        QCOMPARE(composition->requiredMods, 2);
+        QCOMPARE(composition->optionalMods, 1);
+        QVERIFY(!Discover::readComposition("broken", {}));
+        QVERIFY(!Discover::memoryEstimate(*composition, {}));
+        const Discover::MemoryCalibration fixture{ "1.20.1", "forge", 1, 3, true, true, 2048, 4096 };
+        QCOMPARE(Discover::memoryEstimate(*composition, { fixture }).value(), (QPair{ 2048, 4096 }));
+        auto different = *composition;
+        different.loader = "fabric";
+        QVERIFY(!Discover::memoryEstimate(different, { fixture }));
+        const auto version = file("known", "1.20.1", ModPlatform::Forge, "2026-03-01");
+        const auto pick = Discover::recommend(project(), { version }, { {}, ModPlatform::Forge, { "mods-0", "mods-50" } },
+                                               {}, composition);
+        QVERIFY(pick && pick->composition);
+        QCOMPARE(pick->matchedPreferences, (QStringList{ "mods-0" }));
+        QVERIFY(!pick->estimatedMemoryMiB);
+    }
+
     void crop()
     {
         using PhantomVisuals::Banner;

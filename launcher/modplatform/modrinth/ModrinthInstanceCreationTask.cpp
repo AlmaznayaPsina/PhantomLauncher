@@ -1,8 +1,9 @@
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 #include "ModrinthInstanceCreationTask.h"
 
 #include "Application.h"
 #include "FileSystem.h"
+#include "modplatform/modrinth/DiscoverCatalog.h"
 #include "InstanceList.h"
 #include "Json.h"
 
@@ -174,6 +175,7 @@ void ModrinthCreationTask::createInstance()
     if (m_files.empty() && !parseManifest(indexPath, m_files, true, true)) {
         return;
     }
+    Discover::recordComposition(m_discoverHash, indexPath, m_stagingPath);
 
     // Keep index file in case we need it some other time (like when changing versions)
     QString newIndexPlace(FS::PathCombine(parentFolder, "modrinth.index.json"));
