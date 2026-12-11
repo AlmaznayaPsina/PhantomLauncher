@@ -109,9 +109,18 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     auto* mark = new QLabel;
     mark->setPixmap(QIcon(QStringLiteral(":/phantom.svg")).pixmap(32, 32));
     header->addWidget(mark);
-    header->addWidget(label("P H A N T O M", "phantomBrand"));
+    auto* wordmark = label("PHANTOM", "phantomBrand");
+    auto wordmarkFont = wordmark->font();
+    wordmarkFont.setLetterSpacing(QFont::AbsoluteSpacing, 3);
+    wordmark->setFont(wordmarkFont);
+    header->addWidget(wordmark);
     header->addStretch();
+    m_windowMode = new QToolButton;
+    m_windowMode->setObjectName("phantomHeaderAction");
+    m_windowMode->hide();
+    header->addWidget(m_windowMode);
     m_account = new QToolButton;
+    m_account->setObjectName("phantomHeaderAction");
     m_account->setText(tr("◉ Гость ▾"));
     m_account->setAccessibleName(tr("Личный профиль"));
     m_account->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -385,6 +394,17 @@ void PhantomHome::setAccountMenu(QMenu* menu, const QString& label)
 
 void PhantomHome::setUtilitiesMenu(QMenu* menu)
 {
+    for (auto* action : menu->actions()) {
+        if (action->objectName() == "phantomFullScreen") {
+            m_windowMode->setText(tr("Полноэкранный режим"));
+            m_windowMode->show();
+            connect(m_windowMode, &QToolButton::clicked, action, &QAction::trigger);
+            connect(action, &QAction::toggled, m_windowMode, [this](bool full) {
+                m_windowMode->setText(full ? tr("Оконный режим") : tr("Полноэкранный режим"));
+            });
+            break;
+        }
+    }
     menu->addSeparator();
     menu->addAction(tr("Новая установка"), this, &PhantomHome::newInstanceRequested);
     menu->addAction(m_animations);

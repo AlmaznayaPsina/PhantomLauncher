@@ -43,10 +43,18 @@ jobs:
           cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
 
       - name: Run existing and Phantom tests
-        env:
-          PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
         shell: bash
         run: ctest --preset "$CMAKE_PRESET" --build-config "$BUILD_TYPE"
+
+      - name: Capture Discover with the Windows font backend
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: windows
+          QT_SCALE_FACTOR: '1'
+          PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
+        run: |
+          & "build/$env:BUILD_TYPE/LauncherTests.exe" PhantomHome_test layout
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload Discover screenshots
         uses: actions/upload-artifact@v7

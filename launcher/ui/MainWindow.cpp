@@ -1908,6 +1908,7 @@ void MainWindow::setupPhantomHome()
     for (auto* action : ui->menuBar->actions())
         tools->addAction(action);
     auto* fullScreen = tools->addAction(tr("Полноэкранный режим"));
+    fullScreen->setObjectName("phantomFullScreen");
     fullScreen->setCheckable(true);
     fullScreen->setShortcut(QKeySequence(Qt::Key_F11));
     addAction(fullScreen);

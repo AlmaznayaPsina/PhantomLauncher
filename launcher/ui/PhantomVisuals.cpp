@@ -27,7 +27,12 @@ QString styleSheet()
     return QStringLiteral(R"(
         QWidget#phantomHome { background: #101014; color: #E0E0E8; font-family: "Segoe UI"; font-size: 14px; }
         QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll { background: #101014; }
-        QFrame#phantomTop, QFrame#phantomBottom { background: #101014; }
+        QFrame#phantomTop { background: #101014; border-bottom: 1px solid #292930; }
+        QFrame#phantomBottom { background: #101014; border-top: 1px solid #292930; }
+        QLabel#phantomBrand, QLabel#phantomHeading, QLabel#discoverPanelTitle, QLabel#discoverGroupTitle { color: #E0E0E8; }
+        QToolButton#phantomHeaderAction { border: 1px solid #34343F; border-radius: 6px; background: #23232D;
+                                         color: #E0E0E8; padding: 8px 12px; }
+        QToolButton[phantomTab="true"]::menu-indicator { image: none; width: 0; }
         QFrame#phantomPanel { background: #1B1B23; border: 1px solid #2B2B35; border-radius: %1px; }
         QLabel#phantomBrand, QLabel#phantomHeading { font-size: 14px; font-weight: bold; }
         QLabel#phantomTitle, QLabel#phantomCategoryTitle { font-size: 27px; font-weight: bold; color: #E0E0E8; }
@@ -131,6 +136,11 @@ void Banner::paintEvent(QPaintEvent*)
         shade.setColorAt(0, QColor(16, 16, 20, 20));
         shade.setColorAt(1, QColor(16, 16, 20, 232));
         painter.fillRect(rect(), shade);
+    } else if (property("discoverBanner").toBool()) {
+        painter.fillRect(rect(), QColor("#20212A"));
+        painter.setPen(QPen(QColor("#464653"), 1, Qt::DashLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 9, 9);
     } else {
         painter.setPen(QPen(QColor("#30303B"), 1));
         for (const int offset : { 0, 24, 48 })

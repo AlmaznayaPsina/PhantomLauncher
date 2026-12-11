@@ -74,6 +74,7 @@ class PhantomHome : public QWidget {
     QGraphicsOpacityEffect* m_opacity;
     QPropertyAnimation* m_transition;
     QToolButton* m_account;
+    QToolButton* m_windowMode;
     QToolButton* m_discoverTab;
     QToolButton* m_profileAccounts;
     QLabel* m_profileAccount;

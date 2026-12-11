@@ -14,6 +14,9 @@
 
 #include "PhantomDataPaths.h"
 #include "ui/DiscoverPage.h"
+#include "ui/themes/DarkTheme.h"
+#include <QApplication>
+#include <QMenu>
 #include "ui/PhantomHome.h"
 
 class PhantomHomeTest : public QObject {
@@ -64,7 +67,15 @@ class PhantomHomeTest : public QObject {
     void layout()
     {
         QFETCH(QSize, size);
+        const auto captureDir = qEnvironmentVariable("PHANTOM_VISUAL_CAPTURES");
+        if (!captureDir.isEmpty()) {
+            QApplication::setStyle("Fusion");
+            QApplication::setPalette(DarkTheme().colorScheme());
+        }
         PhantomHome home(new QWidget, {});
+        auto* tools = new QMenu(&home);
+        tools->addAction("Fullscreen")->setObjectName("phantomFullScreen");
+        home.setUtilitiesMenu(tools);
         home.setAnimationsEnabled(false);
         home.resize(size);
         home.show();
@@ -76,7 +87,6 @@ class PhantomHomeTest : public QObject {
         QVERIFY(home.rect().contains(QRect(banner->mapTo(&home, QPoint()), banner->size())));
 
         QVERIFY(home.discover()->isVisible());
-        const auto captureDir = qEnvironmentVariable("PHANTOM_VISUAL_CAPTURES");
         if (!captureDir.isEmpty()) {
             QVERIFY(QDir().mkpath(captureDir));
             const auto target = QDir(captureDir).filePath(QString("qt-%1x%2.png").arg(size.width()).arg(size.height()));

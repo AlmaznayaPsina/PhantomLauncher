@@ -176,6 +176,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     presentation->setContentsMargins(0, 0, 0, 0);
     presentation->setSpacing(12);
     m_banner = new PhantomVisuals::Banner;
+    m_banner->setProperty("discoverBanner", true);
     presentation->addWidget(m_banner);
     m_hardware = panel();
     auto* hardware = new QVBoxLayout(m_hardware);
@@ -376,6 +377,13 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
             emit installRequested(result);
         }
     });
+    m_searchColumn = new QWidget;
+    auto* column = new QVBoxLayout(m_searchColumn);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(12);
+    column->addWidget(m_modes);
+    column->addWidget(m_filters);
+    column->addWidget(m_resultsPanel);
     updateLayout();
 }
 
@@ -406,7 +414,7 @@ void DiscoverPage::updateLayout()
     m_compact = compact;
     m_layoutInitialized = true;
     setProperty("compactLayout", compact);
-    for (auto* child : { m_presentation, m_modes, static_cast<QWidget*>(m_filters), static_cast<QWidget*>(m_resultsPanel) })
+    for (auto* child : { m_presentation, m_searchColumn })
         m_grid->removeWidget(child);
 
     const int padding = compact ? 16 : 24;
@@ -421,19 +429,13 @@ void DiscoverPage::updateLayout()
     m_grid->setColumnStretch(0, compact ? 1 : 75);
     m_grid->setColumnStretch(1, compact ? 0 : 140);
     m_grid->setRowStretch(4, 1);
-    if (compact) {
-        m_grid->addWidget(m_presentation, 0, 0, 1, 2);
-        m_grid->addWidget(m_modes, 1, 0, 1, 2);
-        m_grid->addWidget(m_filters, 2, 0, 1, 2);
-        m_grid->addWidget(m_resultsPanel, 3, 0, 1, 2);
-    } else {
-        m_grid->addWidget(m_presentation, 0, 0, 3, 1, Qt::AlignTop);
-        m_grid->addWidget(m_modes, 0, 1);
-        m_grid->addWidget(m_filters, 1, 1);
-        m_grid->addWidget(m_resultsPanel, 2, 1);
-    }
-    if (!m_explicitMode)
-        setAdvanced(false);
+    m_searchColumn->layout()->setSpacing(compact ? 6 : 12);
+    m_filters->layout()->setContentsMargins(compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16);
+    m_grid->addWidget(m_presentation, 0, 0, 1, compact ? 2 : 1, Qt::AlignTop);
+    m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1, Qt::AlignTop);
+    setAdvanced(m_explicitMode && m_advanced->isChecked());
+    setStyleSheet(styleSheet());
+
 }
 
 void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
@@ -442,10 +444,11 @@ void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
     m_quick->setChecked(!advanced);
     m_advanced->setChecked(advanced);
     m_requirements->setVisible(advanced);
-    if (advanced)
+    if (advanced || m_compact)
         static_cast<QVBoxLayout*>(layout())->addWidget(m_actions);
     else
         static_cast<QVBoxLayout*>(m_filters->layout())->addWidget(m_actions);
+    m_actions->layout()->setContentsMargins(m_compact ? 26 : 0, 4, m_compact ? 26 : 0, m_compact ? 8 : 0);
     m_actions->show();
 }
 
