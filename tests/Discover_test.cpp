@@ -112,6 +112,11 @@ class DiscoverTest : public QObject {
         QVERIFY(withExperience.relevance.score() > genreOnly.relevance.score());
         QCOMPARE(Discover::searchPlan(query).front().query, QString("rpg progression"));
         QVERIFY(Discover::searchPlan(query).back().recentlyUpdated);
+        QList<Discover::Recommendation> mixed(10, genreOnly);
+        mixed.append(withExperience);
+        Discover::sortRecommendations(mixed);
+        QCOMPARE(mixed.size(), 6);
+        QCOMPARE(mixed.front().relevance.tier, Discover::RelevanceTier::Recommended);
 
         const Discover::Filters tech{ {}, {}, { "technology" } };
         candidate.categoryIds = { "technology" };

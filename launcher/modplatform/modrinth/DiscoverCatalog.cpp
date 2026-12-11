@@ -509,6 +509,11 @@ void sortRecommendations(QList<Recommendation>& results)
             return a.relevance.score() > b.relevance.score();
         return a.relevance.tier != RelevanceTier::Browse && a.file.date > b.file.date;
     });
+    constexpr int partialLimit = 5;
+    int partial = 0;
+    results.removeIf([&](const auto& result) {
+        return result.relevance.tier == RelevanceTier::Partial && ++partial > partialLimit;
+    });
 }
 
 namespace {
