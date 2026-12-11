@@ -41,7 +41,8 @@ class ShortcutCheckBox final : public QCheckBox {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(Qt::white, 1.5, Qt::SolidLine, Qt::RoundCap));
-        painter.drawPolyline(QPolygon{ center + QPoint(-4, 0), center + QPoint(-1, 3), center + QPoint(4, -3) });
+        const QPoint check[]{ center + QPoint(-4, 0), center + QPoint(-1, 3), center + QPoint(4, -3) };
+        painter.drawPolyline(check, 3);
     }
 };
 
