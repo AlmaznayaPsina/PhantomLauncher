@@ -24,6 +24,7 @@
 #include <QApplication>
 #include <QFontDatabase>
 #include "ui/PhantomHome.h"
+#include "ui/PhantomVisuals.h"
 
 namespace {
 
@@ -110,6 +111,29 @@ class PhantomHomeTest : public QObject {
         image.close();
         QCOMPARE(PhantomHome::bannerPath(root.path(), "mods", "magic"), image.fileName());
         QVERIFY(PhantomHome::bannerPath(root.path(), "mods", "technology").isEmpty());
+        const auto folder = directory.filePath("banners/mods");
+        QFile windowed(QDir(folder).filePath("magic-windowed.png"));
+        QFile fullScreen(QDir(folder).filePath("minecraft-fullscreen.webp"));
+        QVERIFY(windowed.open(QIODevice::WriteOnly));
+        QVERIFY(fullScreen.open(QIODevice::WriteOnly));
+        QCOMPARE(PhantomVisuals::Banner::bannerPath(folder, "magic", false, false), windowed.fileName());
+        QCOMPARE(PhantomVisuals::Banner::bannerPath(folder, "magic", true, true), image.fileName());
+        QCOMPARE(PhantomVisuals::Banner::bannerPath(folder, "technology", true, true), fullScreen.fileName());
+    }
+
+    void popupShape()
+    {
+        QMenu popup;
+        popup.addAction("Test");
+        PhantomVisuals::prepareMenu(&popup);
+        popup.show();
+        QCoreApplication::processEvents();
+        QVERIFY(!popup.mask().contains(QPoint(0, 0)));
+        QVERIFY(popup.mask().contains(popup.rect().center()));
+        popup.resize(popup.width() + 40, popup.height() + 10);
+        QCoreApplication::processEvents();
+        QVERIFY(!popup.mask().contains(popup.rect().bottomRight()));
+        QVERIFY(popup.mask().contains(QPoint(popup.width() - 3, popup.height() / 2)));
     }
 
     void layout_data()

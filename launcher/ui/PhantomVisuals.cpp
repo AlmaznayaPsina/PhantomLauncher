@@ -3,6 +3,7 @@
 #include "PhantomVisuals.h"
 
 #include <QDir>
+#include <QEvent>
 #include <QIconEngine>
 #include <QMenu>
 #include <QFile>
@@ -12,6 +13,7 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRegion>
 #include <algorithm>
 
 namespace PhantomVisuals {
@@ -26,6 +28,32 @@ QLabel* label(const QString& text, const QString& name)
 }
 
 namespace {
+
+class PopupShape final : public QObject {
+   public:
+    PopupShape(QWidget* popup, int cornerRadius) : QObject(popup), m_cornerRadius(cornerRadius)
+    {
+        popup->installEventFilter(this);
+        updateShape(popup);
+    }
+
+   protected:
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() == QEvent::Resize || event->type() == QEvent::Show)
+            updateShape(static_cast<QWidget*>(object));
+        return false;
+    }
+
+   private:
+    void updateShape(QWidget* popup) const
+    {
+        QPainterPath outline;
+        outline.addRoundedRect(QRectF(popup->rect()), m_cornerRadius, m_cornerRadius);
+        popup->setMask(QRegion(outline.toFillPolygon().toPolygon()));
+    }
+    int m_cornerRadius;
+};
 
 void drawIcon(QPainter& painter, Icon shape, const QRectF& rect, const QColor& color)
 {
@@ -143,6 +171,11 @@ QIcon icon(Icon shape)
     return QIcon(new PhantomIconEngine(shape));
 }
 
+void roundPopup(QWidget* popup, int cornerRadius)
+{
+    new PopupShape(popup, cornerRadius);
+}
+
 void prepareMenu(QMenu* menu)
 {
     if (!menu || menu->property("phantomMenu").toBool())
@@ -150,6 +183,7 @@ void prepareMenu(QMenu* menu)
     menu->setProperty("phantomMenu", true);
     menu->setAttribute(Qt::WA_TranslucentBackground);
     menu->setWindowFlag(Qt::NoDropShadowWindowHint);
+    roundPopup(menu, 12);
     menu->setStyleSheet(QStringLiteral(R"(
         QMenu { background: %1; color: %2; border: 1px solid #30303A; border-radius: 12px; padding: 6px; font-size: 14px; }
         QMenu::item { background: transparent; padding: 9px 26px 9px 36px; border-radius: 7px; }
@@ -191,6 +225,7 @@ void Chip::leaveEvent(QEvent* event)
 void Chip::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    painter.fillRect(rect(), QColor(surface));
     painter.setRenderHint(QPainter::Antialiasing);
     QColor fill("#24242F");
     QColor fore(textColor);
@@ -207,7 +242,7 @@ void Chip::paintEvent(QPaintEvent*)
     }
     const QRectF bounds = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
     painter.setBrush(fill);
-    painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(focusColor), 2) : QPen(Qt::NoPen));
+    painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(focusColor), 1) : QPen(Qt::NoPen));
     painter.drawRoundedRect(bounds, radius, radius);
     painter.setPen(fore);
     painter.drawText(rect().adjusted(13, 0, -30, 0), Qt::AlignVCenter | Qt::AlignLeft, text());
@@ -346,19 +381,38 @@ QString Banner::imagePath(const QString& folder, const QString& name)
     return {};
 }
 
-void Banner::setSource(const QString& folder, const QString& name, bool compact)
+QString Banner::bannerPath(const QString& folder, const QString& name, bool compact, bool fullScreen)
 {
-    const auto variant = name + (compact ? "-compact" : "-wide");
-    auto path = imagePath(folder, variant);
-    if (path.isEmpty())
-        path = imagePath(folder, name);
+    const QString display = fullScreen ? "-fullscreen" : "-windowed";
+    const QString layout = compact ? "-compact" : "-wide";
+    for (const auto& base : { name, QStringLiteral("minecraft") }) {
+        for (const auto& candidate : { base + display, base + layout, base }) {
+            const auto path = imagePath(folder, candidate);
+            if (!path.isEmpty())
+                return path;
+        }
+        if (base == "minecraft")
+            break;
+    }
+    return {};
+}
+
+void Banner::setSource(const QString& folder, const QString& name, bool compact, bool fullScreen)
+{
+    const auto path = bannerPath(folder, name, compact, fullScreen);
     m_focus = { 0.5, 0.5 };
-    QFile config(QDir(folder).filePath(name + ".json"));
+    QString frame = name;
+    const auto basename = QFileInfo(path).completeBaseName();
+    if (name != "minecraft" && basename != name && !basename.startsWith(name + '-'))
+        frame = "minecraft";
+    QFile config(QDir(folder).filePath(frame + ".json"));
     if (config.open(QIODevice::ReadOnly) && config.size() <= 4096) {
         const auto settings = QJsonDocument::fromJson(config.readAll()).object();
-        const auto focus = settings.value(compact ? "compact" : "wide").toObject();
-        m_focus = { std::clamp(focus.value("x").toDouble(0.5), 0.0, 1.0),
-                    std::clamp(focus.value("y").toDouble(0.5), 0.0, 1.0) };
+        auto point = settings.value(fullScreen ? "fullscreen" : "windowed").toObject();
+        if (point.isEmpty())
+            point = settings.value(compact ? "compact" : "wide").toObject();
+        m_focus = { std::clamp(point.value("x").toDouble(0.5), 0.0, 1.0),
+                    std::clamp(point.value("y").toDouble(0.5), 0.0, 1.0) };
     }
     if (m_path != path) {
         m_path = path;

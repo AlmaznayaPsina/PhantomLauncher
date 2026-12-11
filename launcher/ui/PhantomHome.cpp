@@ -410,6 +410,9 @@ void PhantomHome::setUtilitiesMenu(QMenu* menu)
             connect(m_windowMode, &QToolButton::clicked, action, &QAction::trigger);
             connect(action, &QAction::toggled, m_windowMode, [this](bool full) {
                 m_windowMode->setText(full ? tr("Оконный режим") : tr("Полноэкранный режим"));
+                m_fullScreenBanner = full;
+                m_discoverPage->setFullScreenBanner(full);
+                refreshCategoryBanner();
             });
             break;
         }
@@ -471,7 +474,7 @@ void PhantomHome::selectCategory(Section section, int index)
     if (section == Servers)
         refreshServers();
     const auto& category = categories[section][index];
-    static_cast<Banner*>(m_banner)->setSource(QDir(m_dataRoot).filePath("banners/" + sectionIds[section]), category.id, width() < 1160);
+    refreshCategoryBanner();
     m_title->setText(category.title);
     m_description->setText(category.description);
     if (m_animations->isChecked()) {
@@ -480,6 +483,20 @@ void PhantomHome::selectCategory(Section section, int index)
     }
     if (wasLibrary)
         emit libraryVisibilityChanged(false);
+}
+
+void PhantomHome::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    if (m_pages->currentWidget() == m_categoriesPage && m_compactBanner != (width() < 1160))
+        refreshCategoryBanner();
+}
+
+void PhantomHome::refreshCategoryBanner()
+{
+    m_compactBanner = width() < 1160;
+    static_cast<Banner*>(m_banner)->setSource(QDir(m_dataRoot).filePath("banners/" + sectionIds[m_section]),
+                                            categories[m_section][m_category].id, m_compactBanner, m_fullScreenBanner);
 }
 
 void PhantomHome::showDiscover()

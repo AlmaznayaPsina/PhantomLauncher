@@ -71,7 +71,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --install build --config $env:BUILD_TYPE --prefix $destination --component portable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item LICENSE,COPYING.md $destination
+          Copy-Item LICENSE,COPYING.md,ASSET_CREDITS.md $destination
           Copy-Item -Recurse program_info/phantom-banners (Join-Path $destination 'banners-example')
           foreach ($file in 'PhantomLauncher.exe','portable.txt','platforms/qwindows.dll') {
             if (!(Test-Path -LiteralPath (Join-Path $destination $file) -PathType Leaf)) {

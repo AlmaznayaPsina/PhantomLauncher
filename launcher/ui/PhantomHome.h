@@ -60,8 +60,12 @@ class PhantomHome : public QWidget {
     void settingsRequested();
     void libraryVisibilityChanged(bool visible);
 
+   protected:
+    void resizeEvent(QResizeEvent* event) override;
+
    private:
     void selectCategory(Section section, int index);
+    void refreshCategoryBanner();
     void refreshVersions();
     void refreshServers();
     void addServer();
@@ -101,5 +105,7 @@ class PhantomHome : public QWidget {
     QJsonArray m_serverEntries;
     QList<QPair<QString, QString>> m_versions;
     Section m_section = Vanilla;
+    bool m_compactBanner = false;
+    bool m_fullScreenBanner = false;
     int m_category = 0;
 };

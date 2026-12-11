@@ -30,6 +30,7 @@ class DiscoverPage final : public QWidget {
     explicit DiscoverPage(const QString& dataRoot, QWidget* parent = nullptr, Discover::Catalog* catalog = nullptr);
 
     void setVersions(const QList<QPair<QString, QString>>& versions);
+    void setFullScreenBanner(bool fullScreen);
     void restoreFilters(const QJsonObject& saved);
     QJsonObject savedFilters() const;
     static bool usesCompactLayout(const QSize& size);
@@ -44,6 +45,7 @@ class DiscoverPage final : public QWidget {
 
    private:
     void updateLayout();
+    void refreshBanner();
     void setAdvanced(bool advanced, bool explicitChoice = false);
     void updateFilterSummary();
     Discover::Filters currentFilters() const;
@@ -88,6 +90,7 @@ class DiscoverPage final : public QWidget {
     QPushButton* m_more;
     QPushButton* m_install;
     bool m_showResults = false;
+    bool m_fullScreenBanner = false;
     bool m_resultsLayout = false;
     bool m_explicitMode = false;
     bool m_compact = false;

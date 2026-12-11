@@ -3,6 +3,7 @@
 #include "DiscoverPage.h"
 
 #include <QButtonGroup>
+#include <QAbstractItemView>
 #include <QJsonArray>
 #include <QComboBox>
 #include <QCryptographicHash>
@@ -26,6 +27,7 @@
 #include <QVBoxLayout>
 
 #include "Application.h"
+#include "HardwareInfo.h"
 #include "PhantomVisuals.h"
 
 using PhantomVisuals::label;
@@ -49,7 +51,7 @@ class ResultCard final : public QStyledItemDelegate {
         const bool active = option.state.testFlag(QStyle::State_Selected);
         const bool focused = option.state.testFlag(QStyle::State_HasFocus);
         painter->setBrush(QColor(active ? "#30243F" : "#24242E"));
-        painter->setPen(focused ? QPen(QColor(PhantomVisuals::focusColor), 1.5) : QPen(Qt::NoPen));
+        painter->setPen(focused ? QPen(QColor(PhantomVisuals::focusColor), 1) : QPen(Qt::NoPen));
         painter->drawRoundedRect(card, PhantomVisuals::radius, PhantomVisuals::radius);
 
         const auto icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
@@ -68,7 +70,7 @@ class ResultCard final : public QStyledItemDelegate {
         painter->setPen(QColor(PhantomVisuals::muted));
         painter->drawText(QRect(x, card.y() + 35, width, 19), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data(matchRole).toString(), Qt::ElideRight, width));
-        const auto version = index.data(versionRole).toString() + QObject::tr(" · Требования к ПК: данных нет");
+        const auto version = index.data(versionRole).toString();
         painter->drawText(QRect(x, card.y() + 58, width, 18), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(version, Qt::ElideRight, width));
         const auto details = QObject::tr("Подробнее");
@@ -101,6 +103,7 @@ QComboBox* field(QVBoxLayout* layout, const QString& caption)
     auto* control = new QComboBox;
     control->setObjectName("phantomField");
     control->setAccessibleName(caption);
+    PhantomVisuals::roundPopup(control->view()->window(), 8);
     auto* captionWidget = label(caption);
     captionWidget->setBuddy(control);
     layout->addWidget(captionWidget);
@@ -185,7 +188,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     auto* hardwareCopy = new QVBoxLayout;
     hardwareCopy->setSpacing(3);
     hardwareCopy->addWidget(label(tr("Твой компьютер"), "discoverPanelTitle"));
-    hardwareCopy->addWidget(label(tr("Modrinth не указывает требования к ПК."), "phantomMuted"));
+    const auto ram = HardwareInfo::totalRamMiB();
+    hardwareCopy->addWidget(label(ram ? tr("ОЗУ: %1 ГиБ").arg(locale().toString(static_cast<double>(ram) / 1024.0, 'f', 1))
+                                      : tr("Не удалось определить объём ОЗУ."), "phantomMuted"));
     hardware->addLayout(hardwareCopy, 1);
     presentation->addWidget(m_hardware);
     auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
@@ -275,7 +280,6 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_loader->addItem(tr("Любой"), 0);
     for (const auto loader : { ModPlatform::Forge, ModPlatform::Fabric, ModPlatform::NeoForge, ModPlatform::Quilt })
         m_loader->addItem(ModPlatform::getModLoaderAsString(loader), static_cast<int>(loader));
-    criteria->addWidget(label(tr("Требования к ПК: каталожные данные о памяти и производительности отсутствуют."), "phantomMuted"));
     filters->addWidget(m_requirements);
     filters->addWidget(label(tr("Все параметры необязательны."), "phantomMuted"));
 
@@ -432,7 +436,7 @@ void DiscoverPage::updateLayout()
     m_bannerLayout->setContentsMargins(compact ? 14 : 24, 14, compact ? 14 : 24, compact ? 14 : 24);
     m_banner->setFixedHeight(compact ? 94 : 430);
     m_presentation->layout()->setSpacing(compact ? 8 : 12);
-    m_banner->setSource(QDir(m_dataRoot).filePath("banners/discover"), "minecraft", compact);
+    refreshBanner();
     m_grid->setColumnStretch(0, compact ? 1 : 75);
     m_grid->setColumnStretch(1, compact ? 0 : 140);
     m_grid->setRowStretch(0, m_resultsLayout && !compact ? 1 : 0);
@@ -467,6 +471,17 @@ void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
     m_actions->layout()->setContentsMargins(padding, 4, padding, stickyActions ? 8 : 0);
     m_search->setVisible(!m_resultsLayout);
     m_actions->setVisible(!m_resultsLayout || m_busy);
+}
+
+void DiscoverPage::setFullScreenBanner(bool fullScreen)
+{
+    m_fullScreenBanner = fullScreen;
+    refreshBanner();
+}
+
+void DiscoverPage::refreshBanner()
+{
+    m_banner->setSource(QDir(m_dataRoot).filePath("banners/discover"), "minecraft", m_compact, m_fullScreenBanner);
 }
 
 void DiscoverPage::updateFilterSummary()
@@ -612,7 +627,7 @@ void DiscoverPage::updateSelection()
     if (!selected)
         return;
     const auto& item = m_results.at(row);
-    m_details->setText(tr("%1\n%2\n%3\nФайл: %4\nТребования к ПК: данных нет")
+    m_details->setText(tr("%1\n%2\n%3\nФайл: %4")
                            .arg(item.project.name, item.project.description, versionDetails(item), item.file.fileName));
 }
 

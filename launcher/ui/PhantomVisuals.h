@@ -25,12 +25,13 @@ inline constexpr auto accent = "#9855ED";
 inline constexpr auto primary = "#8544D0";
 inline constexpr auto textColor = "#E0E0E8";
 inline constexpr auto muted = "#A5A5B6";
-inline constexpr auto focusColor = "#DBC3FF";
+inline constexpr auto focusColor = "#AD91CD";
 
 enum class Icon { Library, Skin, Download, Appearance, Settings, Profile, Menu, Fullscreen, Chevron, Check, Item };
 
 QIcon icon(Icon shape);
 void prepareMenu(QMenu* menu);
+void roundPopup(QWidget* popup, int cornerRadius);
 
 class Chip final : public QPushButton {
    public:
@@ -69,8 +70,9 @@ QString styleSheet();
 class Banner final : public QWidget {
    public:
     using QWidget::QWidget;
-    void setSource(const QString& folder, const QString& name, bool compact = false);
+    void setSource(const QString& folder, const QString& name, bool compact = false, bool fullScreen = false);
     static QString imagePath(const QString& folder, const QString& name);
+    static QString bannerPath(const QString& folder, const QString& name, bool compact, bool fullScreen);
     static QRectF sourceRect(const QSize& image, const QSize& target, QPointF focus);
 
    protected:
