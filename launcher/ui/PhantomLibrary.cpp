@@ -22,6 +22,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QProgressBar>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -72,6 +73,13 @@ QString installationStage(Task* task)
         status == QCoreApplication::translate("FlameCreationTask", "Downloading mods..."))
         return caption("Загрузка модов", "Downloading mods");
     return caption("Подготовка установки", "Preparing the installation");
+}
+
+QString archiveSpeed(const QString& details)
+{
+    const auto speed = details.section(u'\n', 1, 1).section(QStringLiteral(" ("), 0, 0).simplified();
+    static const QRegularExpression pattern(QStringLiteral(R"(\A[0-9]+(?:[.,][0-9]+)? [\p{L}]{1,4} */ *[\p{L}]{1,4}\z)"));
+    return pattern.match(speed).hasMatch() ? speed : QString();
 }
 
 QString playTime(qint64 seconds)
@@ -559,7 +567,7 @@ void PhantomLibrary::setProgressTask(Task* task)
     m_progress->setVisible(task != nullptr);
     if (task) {
         if (task == m_installTask) {
-            const auto update = [this, task](qint64 completed, qint64 total, bool bytes) {
+            const auto update = [this, task](qint64 completed, qint64 total, bool bytes, const QString& speed) {
                 m_progressStatus = installationStage(task);
                 if (total > 0) {
                     const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
@@ -573,27 +581,29 @@ void PhantomLibrary::setProgressTask(Task* task)
                 } else {
                     m_progress->setRange(0, 0);
                 }
+                if (!speed.isEmpty())
+                    m_progressStatus += QStringLiteral(" · ") + speed;
                 refreshLaunch();
             };
             const auto describe = [this, task, update] {
                 if (!m_progressStatus.startsWith(installationStage(task))) {
                     m_stepProgress = false;
-                    update(0, 0, false);
+                    update(0, 0, false, {});
                 }
             };
             connect(task, &Task::status, this, describe);
             connect(task, &Task::details, this, describe);
             connect(task, &Task::progress, this, [this, update](qint64 completed, qint64 total) {
                 if (!m_stepProgress)
-                    update(completed, total, false);
+                    update(completed, total, false, {});
             });
             connect(task, &Task::stepProgress, this, [this, task, update](const TaskStepProgress& step) {
                 if (step.state == TaskStepState::Running && downloadingArchive(task->getStatus())) {
                     m_stepProgress = true;
-                    update(step.current, step.total, true);
+                    update(step.current, step.total, true, archiveSpeed(step.details));
                 }
             });
-            update(0, 0, false);
+            update(0, 0, false, {});
             return;
         }
         const auto update = [this](qint64 completed, qint64 total) {

@@ -417,10 +417,12 @@ class PhantomHomeTest : public QObject {
         install->setStatus(QStringLiteral("Downloading modpack:\nhttps://example.invalid/pack.mrpack"));
         TaskStepProgress transfer;
         transfer.status = QStringLiteral("pack.mrpack");
+        transfer.details = QStringLiteral("512 KiB / 1 MiB\n128 KiB /s (4s)");
         transfer.update(524288, 1048576);
         emit install->stepProgress(transfer);
         QCOMPARE(progressBar->value(), 500);
         QVERIFY(launchStatus->toolTip().startsWith(QStringLiteral("Загрузка архива сборки · 50% · ")));
+        QVERIFY(launchStatus->toolTip().endsWith(QStringLiteral("128 KiB /s")));
         QVERIFY(!launchStatus->toolTip().contains(QStringLiteral("example.invalid")));
         QVERIFY(!launchStatus->toolTip().contains(QStringLiteral(".mrpack")));
         if (!captureDir.isEmpty() && size.width() == 1280)
