@@ -22,6 +22,7 @@ inline constexpr int controlHeight = 38;
 inline constexpr auto canvas = "#101014";
 inline constexpr auto surface = "#1B1B23";
 inline constexpr auto accent = "#9855ED";
+inline constexpr auto primary = "#8544D0";
 inline constexpr auto textColor = "#E0E0E8";
 inline constexpr auto muted = "#A5A5B6";
 inline constexpr auto focusColor = "#DBC3FF";

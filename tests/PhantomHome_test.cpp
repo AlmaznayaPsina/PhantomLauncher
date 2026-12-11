@@ -168,8 +168,8 @@ class PhantomHomeTest : public QObject {
                 return pixels.save(QDir(captureDir).filePath(name + "-" + suffix));
             };
 
-            home.setVersions({ { "1.20.1", "release" } });
             auto* discover = home.discover();
+            discover->setVersions({ { "1.20.1", "release" } });
             discover->restoreFilters({ { "preferences", snapshot.value("preferences").toArray() },
                                        { "version", snapshot.value("minecraft").toString() },
                                        { "loader", static_cast<int>(ModPlatform::Forge) } });

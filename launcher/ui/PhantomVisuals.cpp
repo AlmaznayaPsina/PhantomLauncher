@@ -303,9 +303,9 @@ QString styleSheet()
         QToolButton#phantomHeaderAction:pressed, QToolButton[phantomTab="true"]:pressed, QToolButton[phantomNav="true"]:pressed {
             background: #37284B;
         }
-        QPushButton#phantomPrimary { background: #7337BB; color: white; border: 1px solid transparent; border-radius: 9px;
+        QPushButton#phantomPrimary { background: @primary@; color: white; border: 1px solid transparent; border-radius: 9px;
                                     padding: 10px 16px; font-weight: bold; }
-        QPushButton#phantomPrimary:hover { background: #8143CB; }
+        QPushButton#phantomPrimary:hover { background: #8C48DA; }
         QPushButton#phantomPrimary:pressed { background: #6031A2; }
         QPushButton#phantomPrimary:disabled, QPushButton#phantomSecondary:disabled { background: #24242C; color: #8A8A9B; }
         QPushButton#phantomPrimary:focus, QPushButton#phantomSecondary:focus, QPushButton#phantomMode:focus,
@@ -321,7 +321,7 @@ QString styleSheet()
         QWidget#phantomDiscover QScrollBar::add-page:vertical, QWidget#phantomDiscover QScrollBar::sub-page:vertical { background: transparent; }
         QProgressBar#phantomProgress { border: 0; border-radius: 2px; background: #282833; }
         QProgressBar#phantomProgress::chunk { background: @accent@; }
-    )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent)
+    )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent).replace("@primary@", primary)
       .replace("@text@", textColor).replace("@muted@", muted).replace("@focus@", focusColor);
 }
 
