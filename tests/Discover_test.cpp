@@ -116,6 +116,14 @@ class DiscoverTest : public QObject {
         QCOMPARE(right.right(), 1920.0);
     }
 
+    void vectorIconTransparency()
+    {
+        const auto image = PhantomVisuals::icon(PhantomVisuals::Icon::Download).pixmap(32, 32).toImage();
+        QVERIFY(image.hasAlphaChannel());
+        QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
+        QVERIFY(image.pixelColor(16, 16).alpha() > 0);
+    }
+
     void chipSelectionAndResultSummary()
     {
         auto* catalog = new FakeCatalog;

@@ -218,6 +218,10 @@ class PhantomHomeTest : public QObject {
                         results->model()->setData(results->model()->index(row, 0), QIcon(QPixmap::fromImage(cover)), Qt::DecorationRole);
                 }
                 QCoreApplication::processEvents();
+                const QRect firstCard = results->visualRect(results->model()->index(0, 0));
+                QVERIFY(firstCard.isValid());
+                QVERIFY(home.rect().contains(QRect(results->viewport()->mapTo(&home, firstCard.topLeft()), firstCard.size())));
+                QCOMPARE(banner->isVisible(), !compact);
                 QVERIFY(capture("modrinth", home.grab()));
             }
         }

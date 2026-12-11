@@ -106,6 +106,16 @@ class PhantomIconEngine final : public QIconEngine {
    public:
     explicit PhantomIconEngine(Icon shape) : m_shape(shape) {}
     QIconEngine* clone() const override { return new PhantomIconEngine(m_shape); }
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override
+    {
+        QPixmap pixels(size);
+        pixels.fill(Qt::transparent);
+        QPainter painter(&pixels);
+        paint(&painter, QRect(QPoint(), size), mode, state);
+        painter.end();
+        return pixels;
+    }
+
     void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
     {
         drawIcon(*painter, m_shape, rect, QColor(mode == QIcon::Disabled ? "#606070" :
@@ -392,9 +402,6 @@ void Banner::paintEvent(QPaintEvent*)
         painter.fillRect(rect(), shade);
     } else if (property("discoverBanner").toBool()) {
         painter.fillRect(rect(), QColor("#20212A"));
-        painter.setPen(QPen(QColor("#464653"), 1, Qt::DashLine));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 9, 9);
     } else {
         painter.setPen(QPen(QColor("#30303B"), 1));
         for (const int offset : { 0, 24, 48 })

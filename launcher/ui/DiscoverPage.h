@@ -88,7 +88,7 @@ class DiscoverPage final : public QWidget {
     QPushButton* m_more;
     QPushButton* m_install;
     bool m_showResults = false;
-    bool m_compactResults = false;
+    bool m_resultsLayout = false;
     bool m_explicitMode = false;
     bool m_compact = false;
     bool m_layoutInitialized = false;

@@ -178,7 +178,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     presentation->addWidget(m_banner);
     m_hardware = panel();
     auto* hardware = new QHBoxLayout(m_hardware);
-    hardware->setContentsMargins(15, 11, 15, 11);
+    hardware->setContentsMargins(15, 8, 15, 8);
     auto* hardwareIcon = new QLabel;
     hardwareIcon->setPixmap(PhantomVisuals::icon(PhantomVisuals::Icon::Settings).pixmap(20, 20));
     hardware->addWidget(hardwareIcon);
@@ -190,7 +190,6 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     presentation->addWidget(m_hardware);
     auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
     bannerLayout->setContentsMargins(24, 24, 24, 18);
-    bannerLayout->addWidget(label(tr("Оригинальный скриншот Minecraft — ожидается"), "phantomMuted"));
     bannerLayout->addStretch();
     bannerLayout->addWidget(label(tr("Phantom Discover"), "phantomTitle"));
     auto* tagline = label(tr("Подбор сборок под ваш стиль игры"));
@@ -215,10 +214,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     }
     modes->addStretch();
     filters->setContentsMargins(16, 16, 16, 16);
-    filters->setSpacing(8);
+    filters->setSpacing(6);
     auto chips = [this](QVBoxLayout* layout, const QString& heading,
                         std::initializer_list<std::pair<QString, QString>> options) {
-        layout->addSpacing(8);
+        layout->addSpacing(5);
         layout->addWidget(label(heading, "discoverGroupTitle"));
         auto* row = new PhantomVisuals::ChipLayout;
         for (const auto& [caption, id] : options) {
@@ -350,7 +349,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         m_showResults = false;
         updateLayout();
         m_scroll->ensureWidgetVisible(m_filters);
-        m_quick->setFocus();
+        (m_advanced->isChecked() ? m_advanced : m_quick)->setFocus();
     });
     connect(m_search, &QPushButton::clicked, this, [this] {
         m_showResults = false;
@@ -416,39 +415,39 @@ void DiscoverPage::showEvent(QShowEvent* event)
 void DiscoverPage::updateLayout()
 {
     const bool compact = usesCompactLayout(size());
-    const bool compactResults = compact && m_showResults;
-    if (m_layoutInitialized && m_compact == compact && m_compactResults == compactResults)
+    if (m_layoutInitialized && m_compact == compact && m_resultsLayout == m_showResults)
         return;
 
     m_compact = compact;
-    m_compactResults = compactResults;
+    m_resultsLayout = m_showResults;
     m_layoutInitialized = true;
     setProperty("compactLayout", compact);
     for (auto* child : { m_presentation, m_searchColumn })
         m_grid->removeWidget(child);
 
-    const int padding = compact ? 16 : 24;
+    const int padding = compact ? 12 : 24;
     m_grid->setContentsMargins(padding, padding, padding, padding);
     m_grid->setHorizontalSpacing(compact ? 8 : 20);
     m_grid->setVerticalSpacing(compact ? 8 : 12);
     m_bannerLayout->setContentsMargins(compact ? 14 : 24, 14, compact ? 14 : 24, compact ? 14 : 24);
-    m_banner->setFixedHeight(compact ? 132 : 400);
+    m_banner->setFixedHeight(compact ? 94 : 430);
     m_presentation->layout()->setSpacing(compact ? 8 : 12);
     m_banner->setSource(QDir(m_dataRoot).filePath("banners/discover"), "minecraft", compact);
     m_grid->setColumnStretch(0, compact ? 1 : 75);
     m_grid->setColumnStretch(1, compact ? 0 : 140);
-    m_grid->setRowStretch(1, compactResults ? 1 : 0);
-    m_grid->setRowStretch(4, compactResults ? 0 : 1);
-    m_searchColumn->layout()->setSpacing(compact ? 8 : 12);
-    m_searchColumn->layout()->setAlignment(compactResults ? Qt::Alignment{} : Qt::AlignTop);
+    m_grid->setRowStretch(0, m_resultsLayout && !compact ? 1 : 0);
+    m_grid->setRowStretch(1, m_resultsLayout && compact ? 1 : 0);
+    m_grid->setRowStretch(4, m_resultsLayout ? 0 : 1);
+    m_searchColumn->layout()->setSpacing(compact ? 6 : 12);
+    m_searchColumn->layout()->setAlignment(m_resultsLayout ? Qt::Alignment{} : Qt::AlignTop);
     m_filters->layout()->setContentsMargins(compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16);
     m_grid->addWidget(m_presentation, 0, 0, 1, compact ? 2 : 1, Qt::AlignTop);
     m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1);
-    m_presentation->setVisible(!compactResults);
-    m_modes->setVisible(!compactResults);
-    m_filters->setVisible(!compactResults);
-    m_filterSummary->setVisible(compactResults);
-    if (compactResults)
+    m_presentation->setVisible(!compact || !m_resultsLayout);
+    m_modes->setVisible(!m_resultsLayout);
+    m_filters->setVisible(!m_resultsLayout);
+    m_filterSummary->setVisible(m_resultsLayout);
+    if (m_resultsLayout)
         updateFilterSummary();
     setAdvanced(m_explicitMode && m_advanced->isChecked());
 }
@@ -459,12 +458,15 @@ void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
     m_quick->setChecked(!advanced);
     m_advanced->setChecked(advanced);
     m_requirements->setVisible(advanced);
-    if (advanced || m_compact)
+    const bool stickyActions = advanced || m_compact || m_resultsLayout;
+    if (stickyActions)
         static_cast<QVBoxLayout*>(layout())->addWidget(m_actions);
     else
         static_cast<QVBoxLayout*>(m_filters->layout())->addWidget(m_actions);
-    m_actions->layout()->setContentsMargins(m_compact ? 26 : 0, 4, m_compact ? 26 : 0, m_compact ? 8 : 0);
-    m_actions->setVisible(!m_compactResults);
+    const int padding = stickyActions ? 24 : 0;
+    m_actions->layout()->setContentsMargins(padding, 4, padding, stickyActions ? 8 : 0);
+    m_search->setVisible(!m_resultsLayout);
+    m_actions->setVisible(!m_resultsLayout || m_busy);
 }
 
 void DiscoverPage::updateFilterSummary()
@@ -552,6 +554,7 @@ void DiscoverPage::setBusy(bool busy)
     m_more->setEnabled(!busy);
     m_cancel->setVisible(busy);
     m_progress->setVisible(busy);
+    m_actions->setVisible(!m_resultsLayout || busy);
     updateSelection();
 }
 
@@ -591,7 +594,10 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
     m_showResults = !m_results.isEmpty();
     updateLayout();
     if (isVisible()) {
-        m_scroll->ensureWidgetVisible(m_status);
+        if (m_resultsLayout)
+            m_scroll->verticalScrollBar()->setValue(0);
+        else
+            m_scroll->ensureWidgetVisible(m_status);
         m_list->setFocus();
     }
     QTimer::singleShot(0, this, &DiscoverPage::loadVisibleCovers);
