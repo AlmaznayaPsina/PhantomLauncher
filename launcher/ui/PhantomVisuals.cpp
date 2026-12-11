@@ -2,7 +2,9 @@
 // Modified by Phantom Launcher on 2026-12-11.
 #include "PhantomVisuals.h"
 
+#include <QApplication>
 #include <QDir>
+#include <QHash>
 #include <QEvent>
 #include <QIconEngine>
 #include <QMenu>
@@ -100,7 +102,7 @@ void drawIcon(QPainter& painter, Icon shape, const QRectF& rect, const QColor& c
         case Icon::Settings:
             for (const int y : { 6, 12, 18 })
                 painter.drawLine(QPointF(4, y), QPointF(20, y));
-            painter.setBrush(QColor(surface));
+            painter.setBrush(QColor(tone(surface)));
             painter.drawEllipse(QPointF(9, 6), 2, 2);
             painter.drawEllipse(QPointF(15, 12), 2, 2);
             painter.drawEllipse(QPointF(10, 18), 2, 2);
@@ -146,8 +148,8 @@ class PhantomIconEngine final : public QIconEngine {
 
     void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
     {
-        drawIcon(*painter, m_shape, rect, QColor(mode == QIcon::Disabled ? "#606070" :
-                                                state == QIcon::On ? focusColor : textColor));
+        drawIcon(*painter, m_shape, rect, QColor(mode == QIcon::Disabled ? QStringLiteral("#606070") :
+                                                state == QIcon::On ? tone(focusColor) : tone(textColor)));
     }
 
    private:
@@ -191,7 +193,8 @@ void prepareMenu(QMenu* menu)
         QMenu::item:disabled { color: #777787; }
         QMenu::icon { left: 10px; }
         QMenu::separator { height: 1px; background: #30303A; margin: 4px 8px; }
-    )").arg(surface, textColor));
+    )").arg(tone(surface), tone(textColor)).replace("#30303A", tone("#30303A")).replace("#30243F", tone("#30243F"))
+        .replace("#F1E8FF", tone("#F1E8FF")).replace("#777787", tone("#777787")));
     prepareMenuActions(menu);
     QObject::connect(menu, &QMenu::aboutToShow, menu, [menu] { prepareMenuActions(menu); });
 }
@@ -225,24 +228,24 @@ void Chip::leaveEvent(QEvent* event)
 void Chip::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(surface));
+    painter.fillRect(rect(), QColor(tone(surface)));
     painter.setRenderHint(QPainter::Antialiasing);
-    QColor fill("#24242F");
-    QColor fore(textColor);
+    QColor fill(tone("#24242F"));
+    QColor fore(tone(textColor));
     if (!isEnabled()) {
-        fill = QColor("#202028");
-        fore = QColor("#88889A");
+        fill = QColor(tone("#202028"));
+        fore = QColor(tone("#88889A"));
     } else if (isDown()) {
-        fill = QColor(isChecked() ? "#6031A2" : "#343443");
+        fill = QColor(tone(isChecked() ? "#6031A2" : "#343443"));
     } else if (isChecked()) {
         fill = QColor(underMouse() ? "#8143CB" : "#7337BB");
         fore = QColor("#FFFFFF");
     } else if (underMouse()) {
-        fill = QColor("#2D2D3B");
+        fill = QColor(tone("#2D2D3B"));
     }
     const QRectF bounds = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
     painter.setBrush(fill);
-    painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(focusColor), 1) : QPen(Qt::NoPen));
+    painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(tone(focusColor)), 1) : QPen(Qt::NoPen));
     painter.drawRoundedRect(bounds, radius, radius);
     painter.setPen(fore);
     painter.drawText(rect().adjusted(13, 0, -30, 0), Qt::AlignVCenter | Qt::AlignLeft, text());
@@ -319,12 +322,45 @@ int ChipLayout::layoutItems(const QRect& rect, bool apply) const
     return y + rowHeight - rect.y();
 }
 
-QString styleSheet()
+namespace {
+
+const QHash<QString, QString>& lightColors()
 {
-    return QStringLiteral(R"(
-        QWidget#phantomHome, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll {
+    static const QHash<QString, QString> colors{
+        { "#101014", "#F2F2F6" }, { "#1b1b23", "#FFFFFF" }, { "#e0e0e8", "#242430" },
+        { "#a5a5b6", "#626271" }, { "#ad91cd", "#723AA6" }, { "#343440", "#D6D1DF" },
+        { "#252531", "#EAE8F0" }, { "#2c2c38", "#E3DDEE" }, { "#30213f", "#E9D9F9" },
+        { "#e5ccff", "#532686" }, { "#37284b", "#DFCCF2" }, { "#30303a", "#D6D1DF" },
+        { "#30243f", "#EADDF6" }, { "#f1e8ff", "#532686" }, { "#777787", "#676576" },
+        { "#24242c", "#ECE9F1" }, { "#8a8a9b", "#696779" }, { "#454454", "#B6AEC3" },
+        { "#656279", "#9387A4" }, { "#282833", "#E2DCEB" }, { "#24242f", "#ECE9F3" },
+        { "#202028", "#F2F0F6" }, { "#88889a", "#686677" }, { "#343443", "#DBD2E8" },
+        { "#2d2d3b", "#E2DAEF" }, { "#24242e", "#F6F2F9" }, { "#3b2e4c", "#DCC8EE" },
+        { "#30303b", "#E7E0EE" },
+    };
+    return colors;
+}
+
+}  // namespace
+
+bool isLight()
+{
+    return qApp->palette().color(QPalette::Window) == QColor("#F2F2F6");
+}
+
+QString tone(const char* dark, bool light)
+{
+    const auto color = QString::fromLatin1(dark);
+    return light ? lightColors().value(color.toLower(), color) : color;
+}
+
+QString styleSheet(bool light)
+{
+    auto sheet = QStringLiteral(R"(
+        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll {
             background: @canvas@; color: @text@; font-family: "Segoe UI"; font-size: 15px;
         }
+        QDialog#phantomWelcome QLabel { color: @text@; }
         QFrame#phantomTop, QFrame#phantomBottom, QFrame#discoverActions { background: @canvas@; }
         QFrame#phantomPanel { background: @surface@; border: 0; border-radius: %1px; }
         QLabel#phantomBrand, QLabel#phantomHeading, QLabel#discoverPanelTitle, QLabel#discoverGroupTitle { color: @text@; font-weight: bold; }
@@ -368,6 +404,12 @@ QString styleSheet()
         QProgressBar#phantomProgress::chunk { background: @accent@; }
     )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent).replace("@primary@", primary)
       .replace("@text@", textColor).replace("@muted@", muted).replace("@focus@", focusColor);
+    if (light) {
+        const auto& colors = lightColors();
+        for (auto it = colors.cbegin(); it != colors.cend(); ++it)
+            sheet.replace(it.key(), it.value(), Qt::CaseInsensitive);
+    }
+    return sheet;
 }
 
 QString Banner::imagePath(const QString& folder, const QString& name)

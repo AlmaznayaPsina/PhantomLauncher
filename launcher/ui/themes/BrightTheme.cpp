@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -43,25 +44,25 @@ QString BrightTheme::id()
 
 QString BrightTheme::name()
 {
-    return QObject::tr("Bright");
+    return QObject::tr("Phantom Light");
 }
 
 QPalette BrightTheme::colorScheme()
 {
     QPalette brightPalette;
-    brightPalette.setColor(QPalette::Window, QColor(255, 255, 255));
-    brightPalette.setColor(QPalette::WindowText, QColor(17, 17, 17));
+    brightPalette.setColor(QPalette::Window, QColor("#F2F2F6"));
+    brightPalette.setColor(QPalette::WindowText, QColor("#242430"));
     brightPalette.setColor(QPalette::Base, QColor(250, 250, 250));
     brightPalette.setColor(QPalette::AlternateBase, QColor(240, 240, 240));
     brightPalette.setColor(QPalette::ToolTipBase, QColor(17, 17, 17));
     brightPalette.setColor(QPalette::ToolTipText, QColor(255, 255, 255));
     brightPalette.setColor(QPalette::Text, Qt::black);
-    brightPalette.setColor(QPalette::Button, QColor(249, 249, 249));
+    brightPalette.setColor(QPalette::Button, QColor("#FFFFFF"));
     brightPalette.setColor(QPalette::ButtonText, Qt::black);
     brightPalette.setColor(QPalette::BrightText, Qt::red);
-    brightPalette.setColor(QPalette::Link, QColor(37, 137, 164));
-    brightPalette.setColor(QPalette::Highlight, QColor(137, 207, 84));
-    brightPalette.setColor(QPalette::HighlightedText, Qt::black);
+    brightPalette.setColor(QPalette::Link, QColor("#7337BB"));
+    brightPalette.setColor(QPalette::Highlight, QColor("#8544D0"));
+    brightPalette.setColor(QPalette::HighlightedText, Qt::white);
     return fadeInactive(brightPalette, fadeAmount(), fadeColor());
 }
 

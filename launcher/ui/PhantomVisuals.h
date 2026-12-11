@@ -65,7 +65,9 @@ class ChipLayout final : public QLayout {
 };
 
 QLabel* label(const QString& text, const QString& name = {});
-QString styleSheet();
+bool isLight();
+QString tone(const char* dark, bool light = isLight());
+QString styleSheet(bool light = isLight());
 
 class Banner final : public QWidget {
    public:

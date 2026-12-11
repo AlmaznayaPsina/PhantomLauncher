@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -206,7 +207,10 @@ void TranslationsModel::indexReceived()
     d->m_indexJob.reset();
     reloadLocalFiles();
 
-    if (d->m_noLanguageSet) {
+    const auto configured = APPLICATION->settings()->get("Language").toString();
+    if (!configured.isEmpty() && configured != selectedLanguage() && findLanguageAsOptional(configured).has_value()) {
+        selectLanguage(configured);
+    } else if (d->m_noLanguageSet) {
         auto language = getSystemLocaleName();
         if (!findLanguageAsOptional(language).has_value()) {
             language = getSystemLanguage();
@@ -443,9 +447,7 @@ bool TranslationsModel::selectLanguage(QString key) const
     QString& langCode = key;
     auto langPtr = findLanguageAsOptional(key);
 
-    if (langCode.isEmpty()) {
-        d->m_noLanguageSet = true;
-    }
+    d->m_noLanguageSet = langCode.isEmpty();
 
     if (!langPtr.has_value()) {
         qWarning() << "Selected invalid language" << key << ", defaulting to" << g_defaultLangCode;

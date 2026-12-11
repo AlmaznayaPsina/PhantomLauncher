@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2022 Sefa Eyeoglu <contact@scrumplex.net>
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 //
 // SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
 
@@ -69,13 +69,7 @@
 #include "ui/pages/global/MinecraftPage.h"
 #include "ui/pages/global/ProxyPage.h"
 
-#include "ui/setupwizard/AutoJavaWizardPage.h"
-#include "ui/setupwizard/JavaWizardPage.h"
-#include "ui/setupwizard/LanguageWizardPage.h"
-#include "ui/setupwizard/LoginWizardPage.h"
-#include "ui/setupwizard/PasteWizardPage.h"
-#include "ui/setupwizard/SetupWizard.h"
-#include "ui/setupwizard/ThemeWizardPage.h"
+#include "ui/PhantomWelcome.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
 
@@ -713,6 +707,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         // Language
         m_settings->registerSetting("Language", QString());
+        m_settings->registerSetting("PhantomWelcomeState", QString());
+        m_settings->registerSetting("PhantomDesktopShortcut", true);
+        if (m_settings->get("PhantomWelcomeState").toString().isEmpty()) {
+            const bool configured = !m_settings->get("Language").toString().isEmpty();
+            m_settings->set("PhantomWelcomeState", configured ? "complete" : "pending");
+        }
         m_settings->registerSetting("UseSystemLocale", false);
 
         // Console
@@ -1218,91 +1218,15 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         installEventFilter(new ToolTipFilter);
     }
 
-    // the setup wizard applies the selected theme itself before it is shown
-    if (!createSetupWizard()) {
-        m_themeManager->applyCurrentlySelectedTheme(true);
+    m_themeManager->applyCurrentlySelectedTheme(true);
+    if (settings()->get("PhantomWelcomeState").toString() == "pending") {
+        if (!showPhantomWelcome(*this)) {
+            exit(0);
+            return;
+        }
+        m_themeManager->applyCurrentlySelectedTheme(false);
     }
     performMainStartupAction();
-}
-
-bool Application::createSetupWizard()
-{
-    bool javaRequired = [this]() {
-        if (BuildConfig.JAVA_DOWNLOADER_ENABLED && settings()->get("AutomaticJavaDownload").toBool()) {
-            return false;
-        }
-        bool ignoreJavaWizard = settings()->get("IgnoreJavaWizard").toBool();
-        if (ignoreJavaWizard) {
-            return false;
-        }
-        QString currentHostName = QHostInfo::localHostName();
-        QString oldHostName = settings()->get("LastHostname").toString();
-        if (currentHostName != oldHostName) {
-            settings()->set("LastHostname", currentHostName);
-            return true;
-        }
-        QString currentJavaPath = settings()->get("JavaPath").toString();
-        QString actualPath = FS::ResolveExecutable(currentJavaPath);
-        return actualPath.isNull();
-    }();
-    bool askjava = BuildConfig.JAVA_DOWNLOADER_ENABLED && !javaRequired && !settings()->get("AutomaticJavaDownload").toBool() &&
-                   !settings()->get("AutomaticJavaSwitch").toBool() && !settings()->get("UserAskedAboutAutomaticJavaDownload").toBool();
-    bool languageRequired = settings()->get("Language").toString().isEmpty();
-    bool pasteInterventionRequired = settings()->get("PastebinURL") != "";
-    const auto widgetTheme = settings()->get("ApplicationTheme").toString();
-    bool validWidgets = m_themeManager->isValidApplicationTheme(widgetTheme);
-    bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
-    bool login = !m_accounts->anyAccountIsValid() && (capabilities().testAnyFlags(Application::SupportsMSA));
-    bool themeInterventionRequired = !validWidgets || !validIcons;
-    bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava || login;
-    if (wizardRequired) {
-        const bool darkMode = !validWidgets || widgetTheme == QStringLiteral("dark") ||
-                              QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-        // set default theme after going into theme wizard
-        if (!validIcons) {
-            QString defaultIconTheme;
-            if (QApplication::style()->name() == "breeze") {
-                defaultIconTheme = darkMode ? "breeze_dark" : "breeze_light";
-            } else {
-                defaultIconTheme = darkMode ? "flat_white" : "flat";
-            }
-
-            settings()->set("IconTheme", defaultIconTheme);
-        }
-        if (!validWidgets) {
-            settings()->set("ApplicationTheme", QStringLiteral("dark"));
-        }
-
-        m_themeManager->applyCurrentlySelectedTheme(true);
-
-        SetupWizard setupWizard;
-        if (languageRequired) {
-            setupWizard.addPage(new LanguageWizardPage(&setupWizard));
-        }
-
-        if (javaRequired) {
-            setupWizard.addPage(new JavaWizardPage(&setupWizard));
-        } else if (askjava) {
-            setupWizard.addPage(new AutoJavaWizardPage(&setupWizard));
-        }
-
-        if (pasteInterventionRequired) {
-            setupWizard.addPage(new PasteWizardPage(&setupWizard));
-        }
-
-        if (themeInterventionRequired) {
-            setupWizard.addPage(new ThemeWizardPage(&setupWizard));
-        }
-
-        if (login) {
-            setupWizard.addPage(new LoginWizardPage(&setupWizard));
-        }
-        if (setupWizard.exec() != QDialog::Accepted) {
-            qWarning() << "Setup wizard was not completed; continuing with the current settings";
-        }
-    }
-
-    return wizardRequired;
 }
 
 bool Application::updaterEnabled()

@@ -52,8 +52,8 @@ class ResultCard final : public QStyledItemDelegate {
         const QRect card = option.rect.adjusted(0, 3, -1, -3);
         const bool active = option.state.testFlag(QStyle::State_Selected);
         const bool focused = option.state.testFlag(QStyle::State_HasFocus);
-        painter->setBrush(QColor(active ? "#30243F" : "#24242E"));
-        painter->setPen(focused ? QPen(QColor(PhantomVisuals::focusColor), 1) : QPen(Qt::NoPen));
+        painter->setBrush(QColor(PhantomVisuals::tone(active ? "#30243F" : "#24242E")));
+        painter->setPen(focused ? QPen(QColor(PhantomVisuals::tone(PhantomVisuals::focusColor)), 1) : QPen(Qt::NoPen));
         painter->drawRoundedRect(card, PhantomVisuals::radius, PhantomVisuals::radius);
 
         const auto icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
@@ -65,11 +65,11 @@ class ResultCard final : public QStyledItemDelegate {
         QFont font = option.font;
         font.setBold(true);
         painter->setFont(font);
-        painter->setPen(QColor(PhantomVisuals::textColor));
+        painter->setPen(QColor(PhantomVisuals::tone(PhantomVisuals::textColor)));
         painter->drawText(QRect(x, card.y() + 9, width, 23), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
         painter->setFont(option.font);
-        painter->setPen(QColor(PhantomVisuals::muted));
+        painter->setPen(QColor(PhantomVisuals::tone(PhantomVisuals::muted)));
         painter->drawText(QRect(x, card.y() + 35, width, 19), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data(matchRole).toString(), Qt::ElideRight, width));
         const auto version = index.data(versionRole).toString();
@@ -78,9 +78,9 @@ class ResultCard final : public QStyledItemDelegate {
         const auto details = QObject::tr("Подробнее");
         const QRect detailButton(x, card.y() + 82, painter->fontMetrics().horizontalAdvance(details) + 28, 29);
         painter->setPen(Qt::NoPen);
-        painter->setBrush(QColor(active ? "#3B2E4C" : "#30303B"));
+        painter->setBrush(QColor(PhantomVisuals::tone(active ? "#3B2E4C" : "#30303B")));
         painter->drawRoundedRect(detailButton, 6, 6);
-        painter->setPen(QColor(PhantomVisuals::textColor));
+        painter->setPen(QColor(PhantomVisuals::tone(PhantomVisuals::textColor)));
         painter->drawText(detailButton, Qt::AlignCenter, details);
         painter->restore();
     }
@@ -241,7 +241,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
     bannerLayout->setContentsMargins(24, 24, 24, 18);
     bannerLayout->addStretch();
-    bannerLayout->addWidget(label(tr("Phantom Discover"), "phantomTitle"));
+    auto* bannerTitle = label(tr("Phantom Discover"), "phantomTitle");
+    bannerTitle->setStyleSheet("color: #E0E0E8;");
+    bannerLayout->addWidget(bannerTitle);
     auto* tagline = label(tr("Подбор сборок под ваш стиль игры"));
     tagline->setStyleSheet("color: #E0E0E8;");
     bannerLayout->addWidget(tagline);
