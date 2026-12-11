@@ -17,6 +17,7 @@ ModPlatform::IndexedPack project()
     ModPlatform::IndexedPack item{};
     item.addonId = QStringLiteral("project");
     item.name = "Example";
+    item.description = "Author recommendation: 6 GiB RAM";
     item.categoryIds = { "magic", "quests" };
     return item;
 }
@@ -208,6 +209,10 @@ class DiscoverTest : public QObject {
         QVERIFY(recommendation.has_value());
         emit catalog->pageReady({ *recommendation }, true, false);
         QVERIFY(install->isEnabled());
+        bool authorCopyVisible = false;
+        for (const auto* label : page.findChildren<QLabel*>())
+            authorCopyVisible |= label->text().contains("Author recommendation: 6 GiB RAM");
+        QVERIFY(authorCopyVisible);
         install->click();
         QCOMPARE(installRequests, 1);
         QCOMPARE(selectedFile, QString("pinned"));

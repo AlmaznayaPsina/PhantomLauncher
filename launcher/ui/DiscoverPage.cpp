@@ -12,6 +12,7 @@
 #include <QGridLayout>
 #include <QImageReader>
 #include <QListView>
+#include <QLocale>
 #include <QPainter>
 #include <QIcon>
 #include <QPixmap>
