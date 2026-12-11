@@ -277,7 +277,12 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
             refreshDetails();
         }
     });
-    connect(m_cancel, &QPushButton::clicked, this, [this] { emit cancelRequested(m_inFlightId); });
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        if (m_installTask)
+            m_installTask->abort();
+        else
+            emit cancelRequested(m_inFlightId);
+    });
     connect(m_favorite, &QPushButton::clicked, this, [this](bool checked) {
         if (!selected())
             return;
@@ -312,7 +317,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     }
     auto* timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this] {
-        if (isVisible() && !m_inFlightId.isEmpty())
+        if (isVisible() && (!m_inFlightId.isEmpty() || m_installTask))
             refreshLaunch();
     });
     timer->start(1000);
@@ -422,8 +427,9 @@ void PhantomLibrary::refreshLaunch()
     auto* instance = selected();
     auto* active = m_instances->getInstanceById(m_inFlightId);
     auto* controller = active ? active->launchController() : nullptr;
-    m_cancel->setVisible(controller != nullptr);
-    m_cancel->setEnabled(controller && controller->canAbort());
+    m_cancel->setVisible(controller != nullptr || m_installTask);
+    m_cancel->setEnabled(m_installTask ? m_installTask->canAbort() : controller && controller->canAbort());
+    m_cancel->setText(m_installTask ? m_installAction : caption("Остановить", "Stop"));
     bool verifyLicense = false;
     bool firstOfflineLaunch = false;
     if (instance && APPLICATION_DYN) {
@@ -441,13 +447,16 @@ void PhantomLibrary::refreshLaunch()
     else if (firstOfflineLaunch)
         m_license->setText(caption("Если файлы этой установки ещё не загружены, сначала запустите её с аккаунтом Microsoft.",
                                    "If this installation still needs game files, launch it with your Microsoft account first."));
-    m_play->setEnabled(instance && instance->canLaunch() && APPLICATION_DYN && APPLICATION->updatesAreAllowed() && !verifyLicense);
+    m_play->setEnabled(instance && instance->canLaunch() && APPLICATION_DYN && APPLICATION->updatesAreAllowed() && !verifyLicense &&
+                       !m_installTask);
     if (!controller)
         m_inFlightId.clear();
     auto* task = active ? active->getLaunchTask() : (instance ? instance->getLaunchTask() : nullptr);
     auto state = controller ? controller->getStatus() : m_launchMessage;
     if (m_progressTask && !m_progressStatus.isEmpty())
         state = m_progressStatus;
+    else if (m_installTask)
+        state = caption("Подготовка установки…", "Preparing installation…");
     else if (task && task->pid() > 0)
         state = caption("Игра запущена", "Game running");
     else if (state.isEmpty() && (controller || (instance && instance->isRunning())))
@@ -457,8 +466,44 @@ void PhantomLibrary::refreshLaunch()
     m_status->setText(m_status->fontMetrics().elidedText(state, Qt::ElideRight, qMax(240, m_status->width())));
 }
 
+bool PhantomLibrary::installationActive() const
+{
+    return !m_installTask.isNull();
+}
+
+void PhantomLibrary::startInstallation(Task* task)
+{
+    m_installTask = task;
+    task->setParent(this);
+    m_launchMessage.clear();
+    m_installAction = caption("Отменить", "Cancel");
+    connect(task, &Task::abortButtonTextChanged, this, [this](const QString& text) {
+        m_installAction = text;
+        refreshLaunch();
+    });
+    connect(task, &Task::abortStatusChanged, this, &PhantomLibrary::refreshLaunch);
+    connect(task, &Task::finished, this, [this, task] {
+        if (task->wasSuccessful()) {
+            const auto warnings = task->warnings();
+            m_launchMessage = warnings.isEmpty() ? caption("Установка завершена", "Installation complete") : warnings.join('\n');
+        } else if (task->getState() == Task::State::AbortedByUser) {
+            m_launchMessage = caption("Установка отменена", "Installation cancelled");
+        } else {
+            m_launchMessage = caption("Ошибка установки: %1", "Installation error: %1").arg(task->failReason());
+        }
+        m_installTask.clear();
+        setProgressTask(nullptr);
+        task->deleteLater();
+    });
+    setProgressTask(task);
+    QMetaObject::invokeMethod(task, &Task::start, Qt::QueuedConnection);
+}
+
 void PhantomLibrary::watchLaunch(LaunchController* controller)
 {
+    if (controller->instance())
+        m_inFlightId = controller->id();
+    m_launchMessage.clear();
     connect(controller, &LaunchController::progressTaskChanged, this, &PhantomLibrary::setProgressTask);
     connect(controller, &Task::failed, this, [this](const QString& reason) {
         m_launchMessage = caption("Ошибка запуска: %1", "Launch error: %1").arg(reason);
@@ -472,6 +517,7 @@ void PhantomLibrary::watchLaunch(LaunchController* controller)
     });
     connect(controller, &Task::status, this, &PhantomLibrary::refreshLaunch);
     connect(controller, &Task::abortStatusChanged, this, &PhantomLibrary::refreshLaunch);
+    refreshLaunch();
 }
 
 void PhantomLibrary::setProgressTask(Task* task)

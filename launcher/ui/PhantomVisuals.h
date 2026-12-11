@@ -35,7 +35,7 @@ void prepareMenu(QMenu* menu);
 void roundPopup(QWidget* popup, int cornerRadius);
 void prepareComboBox(QComboBox* combo);
 bool russian();
-bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel);
+bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel, bool showCancel = true);
 
 class Chip final : public QPushButton {
    public:

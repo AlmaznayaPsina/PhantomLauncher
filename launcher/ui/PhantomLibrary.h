@@ -28,6 +28,8 @@ class PhantomLibrary final : public QWidget {
     void addInstanceActions(const QList<QAction*>& actions);
     void setSelectedInstance(const QString& id);
     void watchLaunch(LaunchController* controller);
+    bool installationActive() const;
+    void startInstallation(Task* task);
 
    signals:
     void instanceSelected(const QString& id);
@@ -65,6 +67,8 @@ class PhantomLibrary final : public QWidget {
     QProgressBar* m_progress;
     QTabWidget* m_tabs;
     QPointer<Task> m_progressTask;
+    QPointer<Task> m_installTask;
+    QString m_installAction;
     QString m_launchMessage;
     QString m_progressStatus;
     QPushButton* m_play;

@@ -210,7 +210,7 @@ bool russian()
                            : QLocale().language() == QLocale::Russian;
 }
 
-bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel)
+bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel, bool showCancel)
 {
     QDialog panel(parent);
     panel.setObjectName("phantomWelcome");
@@ -221,7 +221,9 @@ bool confirm(QWidget* parent, const QString& heading, const QString& message, co
     content->setContentsMargins(22, 18, 22, 18);
     content->setSpacing(12);
     content->addWidget(label(heading, "phantomHeading"));
-    content->addWidget(label(message));
+    auto* body = label(message);
+    body->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    content->addWidget(body);
     auto* actions = new QHBoxLayout;
     actions->addStretch();
     auto* cancel = new QPushButton(russian() ? QStringLiteral("Отмена") : QStringLiteral("Cancel"));
@@ -229,11 +231,12 @@ bool confirm(QWidget* parent, const QString& heading, const QString& message, co
     auto* accept = new QPushButton(acceptLabel);
     accept->setObjectName("phantomPrimary");
     actions->addWidget(cancel);
+    cancel->setVisible(showCancel);
     actions->addWidget(accept);
     content->addLayout(actions);
     QObject::connect(cancel, &QPushButton::clicked, &panel, &QDialog::reject);
     QObject::connect(accept, &QPushButton::clicked, &panel, &QDialog::accept);
-    cancel->setDefault(true);
+    (showCancel ? cancel : accept)->setDefault(true);
     return panel.exec() == QDialog::Accepted;
 }
 

@@ -527,6 +527,10 @@ void LaunchController::onSucceeded()
 
 void LaunchController::onFailed(QString reason)
 {
+    if (m_cancelRequested) {
+        emitAborted();
+        return;
+    }
     if (!m_inlineProgress && m_instance->settings()->get("ShowConsoleOnError").toBool()) {
         APPLICATION->showInstanceWindow(m_instance, "console");
     }
@@ -563,16 +567,20 @@ bool LaunchController::abort()
     if (!m_launcher->canAbort()) {
         return false;
     }
-    if (m_inlineProgress && m_launcher->pid() <= 0)
-        return m_launcher->abort();
     if (m_inlineProgress) {
         const bool ru = PhantomVisuals::russian();
-        return PhantomVisuals::confirm(
+        if (m_launcher->pid() > 0 && !PhantomVisuals::confirm(
                    m_parentWidget,
                    ru ? QStringLiteral("Остановить Minecraft?") : QStringLiteral("Stop Minecraft?"),
                    ru ? QStringLiteral("При принудительной остановке несохранённый прогресс может потеряться.")
                       : QStringLiteral("Forcing Minecraft to stop may lose unsaved progress."),
-                   ru ? QStringLiteral("Остановить") : QStringLiteral("Stop")) && m_launcher->abort();
+                   ru ? QStringLiteral("Остановить") : QStringLiteral("Stop")))
+            return false;
+        m_cancelRequested = true;
+        if (m_launcher->abort())
+            return true;
+        m_cancelRequested = false;
+        return false;
     }
     auto response = CustomMessageBox::selectable(m_parentWidget, tr("Kill Minecraft?"),
                                                  tr("This can cause the instance to get corrupted and should only be used if Minecraft "

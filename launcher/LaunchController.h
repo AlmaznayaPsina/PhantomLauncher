@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -113,4 +114,5 @@ class LaunchController : public Task {
     shared_qobject_ptr<AuthFlow> m_inlineAuth;
     Task* m_inlineTask = nullptr;
     bool m_inlineProgress = false;
+    bool m_cancelRequested = false;
 };

@@ -39,6 +39,10 @@
 namespace {
 
 class SampleProgressTask final : public Task {
+   public:
+    void complete() { emitSucceeded(); }
+
+   private:
     void executeTask() override {}
 };
 
@@ -377,12 +381,32 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(progressBar->value(), 750);
         emit progressController.progressTaskChanged(nullptr);
         QVERIFY(!progressBar->isVisible());
+        auto* install = new SampleProgressTask;
+        library->startInstallation(install);
+        QTRY_VERIFY(install->isRunning());
+        QVERIFY(library->installationActive());
+        install->setProgress(20, 40);
+        QCOMPARE(progressBar->value(), 500);
+        install->complete();
+        QVERIFY(!library->installationActive());
+        QVERIFY(!progressBar->isVisible());
         QVERIFY(list->mapTo(library, QPoint()).x() < details->mapTo(library, QPoint()).x());
         if (!captureDir.isEmpty()) {
             const bool compact = DiscoverPage::usesCompactLayout(home.discover()->size());
             const auto shotName = QString("library-%1x%2-%3.png").arg(size.width()).arg(size.height())
                                       .arg(compact ? "windowed" : "wide");
             QVERIFY(home.grab().save(QDir(captureDir).filePath(shotName)));
+            if (compact) {
+                auto* filter = library->findChild<QComboBox*>("phantomField");
+                QVERIFY(filter);
+                filter->showPopup();
+                QCoreApplication::processEvents();
+                auto* popup = filter->view()->window();
+                QVERIFY(popup->isVisible());
+                QVERIFY(!popup->mask().contains(QPoint(0, 0)));
+                QVERIFY(popup->grab().save(QDir(captureDir).filePath("library-filter-popup.png")));
+                filter->hidePopup();
+            }
         }
         auto* modTab = home.findChild<QToolButton*>("phantomTab_mods");
         QVERIFY(modTab && modTab->menu());

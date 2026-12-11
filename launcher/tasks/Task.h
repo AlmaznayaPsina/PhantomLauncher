@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  PrismLauncher - Minecraft Launcher

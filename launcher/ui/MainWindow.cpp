@@ -46,6 +46,7 @@
 #include "MainWindow.h"
 #include "PhantomHome.h"
 #include "PhantomLibrary.h"
+#include "PhantomVisuals.h"
 #include "DiscoverPage.h"
 #include "InstanceImportTask.h"
 #include "LaunchController.h"
@@ -892,7 +893,30 @@ void MainWindow::runModalTask(Task* task)
 void MainWindow::instanceFromInstanceTask(InstanceTask* rawTask)
 {
     unique_qobject_ptr<Task> task(APPLICATION->instances()->wrapInstanceTask(rawTask));
-    runModalTask(task.get());
+    if (!m_phantomLibrary) {
+        runModalTask(task.get());
+        return;
+    }
+    m_phantomHome->showLibrary();
+    if (!m_phantomLibrary->installationActive() && APPLICATION->updatesAreAllowed())
+        m_phantomLibrary->startInstallation(task.release());
+}
+
+void MainWindow::playLibraryInstance(MinecraftInstance* instance)
+{
+    if (!instance || m_phantomLibrary->installationActive())
+        return;
+    const auto* accounts = APPLICATION->accounts();
+    const auto account = LaunchController::selectedAccount(APPLICATION->accounts(), instance);
+    if (!account)
+        return;
+    const bool local = account->accountType() == AccountType::Offline;
+    if (local ? !LaunchController::hasOfflineEntitlement(accounts) : !account->ownsMinecraft())
+        return;
+    if (APPLICATION->launch(instance, local ? LaunchMode::Offline : LaunchMode::Normal, nullptr, account) && instance->launchController()) {
+        instance->launchController()->setInlineProgress();
+        m_phantomLibrary->watchLaunch(instance->launchController());
+    }
 }
 
 void MainWindow::on_actionCopyInstance_triggered()
@@ -914,6 +938,10 @@ void MainWindow::on_actionCopyInstance_triggered()
 
 void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& extra_info, const QString& packSearch)
 {
+    if (m_phantomLibrary && (m_phantomLibrary->installationActive() || !APPLICATION->updatesAreAllowed())) {
+        m_phantomHome->showLibrary();
+        return;
+    }
     QString groupName;
     do {
         QObject* obj = sender();
@@ -1643,6 +1671,11 @@ void MainWindow::on_actionViewSelectedInstFolder_triggered()
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    if (m_phantomLibrary && m_phantomLibrary->installationActive()) {
+        m_phantomHome->showLibrary();
+        event->ignore();
+        return;
+    }
     // Save the window state and geometry.
     APPLICATION->settings()->set("MainWindowState", QString::fromUtf8(saveState().toBase64()));
     APPLICATION->settings()->set("MainWindowGeometry", QString::fromUtf8(saveGeometry().toBase64()));
@@ -1952,14 +1985,7 @@ void MainWindow::setupPhantomHome()
             APPLICATION->showInstanceWindow(instance, page);
     });
     connect(m_phantomLibrary, &PhantomLibrary::playRequested, this, [this](const QString& id) {
-        if (auto* instance = APPLICATION->instances()->getInstanceById(id)) {
-            const auto account = LaunchController::selectedAccount(APPLICATION->accounts(), instance);
-            auto mode = account && account->accountType() == AccountType::Offline ? LaunchMode::Offline : LaunchMode::Normal;
-            if (APPLICATION->launch(instance, mode, nullptr, account) && instance->launchController()) {
-                instance->launchController()->setInlineProgress();
-                m_phantomLibrary->watchLaunch(instance->launchController());
-            }
-        }
+        playLibraryInstance(APPLICATION->instances()->getInstanceById(id));
     });
     connect(m_phantomLibrary, &PhantomLibrary::licenseRequested, this, &MainWindow::on_actionManageAccounts_triggered);
     connect(m_phantomLibrary, &PhantomLibrary::cancelRequested, this, [](const QString& id) {
@@ -2007,9 +2033,18 @@ void MainWindow::setupPhantomHome()
         settings->set("PhantomDiscoverFilters", QString::fromUtf8(QJsonDocument(filters).toJson(QJsonDocument::Compact)));
     });
     connect(discover, &DiscoverPage::installRequested, this, [this](const Discover::Recommendation& result) {
+        if (m_phantomLibrary->installationActive()) {
+            m_phantomHome->showLibrary();
+            return;
+        }
+        if (!APPLICATION->updatesAreAllowed())
+            return;
         const auto& file = result.file;
-        const auto prompt = tr("Установить «%1» из Modrinth?\n\nФайл: %2").arg(result.project.name, file.fileName);
-        if (QMessageBox::question(this, tr("Установка сборки"), prompt) != QMessageBox::Yes)
+        const bool ru = PhantomVisuals::russian();
+        const auto prompt = (ru ? QStringLiteral("Установить «%1» из Modrinth?\n\nФайл: %2")
+                                : QStringLiteral("Install “%1” from Modrinth?\n\nFile: %2")).arg(result.project.name, file.fileName);
+        if (!PhantomVisuals::confirm(this, ru ? QStringLiteral("Установка сборки") : QStringLiteral("Install modpack"), prompt,
+                                    ru ? QStringLiteral("Установить") : QStringLiteral("Install")))
             return;
 
         QMap<QString, QString> metadata{
@@ -2024,10 +2059,7 @@ void MainWindow::setupPhantomHome()
         import->setOriginalName(result.project.name, file.version);
         import->setGroup(QStringLiteral("Discover"));
         import->setIcon(QStringLiteral("default"));
-        unique_qobject_ptr<Task> task(APPLICATION->instances()->wrapInstanceTask(import));
-        runModalTask(task.get());
-        if (task->wasSuccessful())
-            m_phantomHome->showLibrary();
+        instanceFromInstanceTask(import);
     });
     QTimer::singleShot(0, this, &MainWindow::loadPhantomVersions);
 }
@@ -2077,6 +2109,10 @@ void MainWindow::playVanilla(const QString& id)
 {
     if (id.isEmpty())
         return;
+    if (m_phantomLibrary->installationActive() || !APPLICATION->updatesAreAllowed()) {
+        m_phantomHome->showLibrary();
+        return;
+    }
     const auto versions = APPLICATION->metadataIndex()->get("net.minecraft");
     if (!versions->hasVersion(id))
         return;
@@ -2091,7 +2127,8 @@ void MainWindow::playVanilla(const QString& id)
         auto* profile = instance->getPackProfile();
         if (profile->getComponentVersion("net.minecraft") == id && !profile->getModLoaders().has_value()) {
             setSelectedInstanceById(instanceId);
-            APPLICATION->launch(instance);
+            m_phantomHome->showLibrary();
+            playLibraryInstance(instance);
             return;
         }
     }
@@ -2099,8 +2136,13 @@ void MainWindow::playVanilla(const QString& id)
     creation->setName(name);
     creation->setGroup(QStringLiteral("Vanilla"));
     creation->setIcon(QStringLiteral("default"));
-    unique_qobject_ptr<Task> task(instances->wrapInstanceTask(creation));
-    runModalTask(task.get());
-    if (task->wasSuccessful() && m_selectedInstance && m_selectedInstance->name() == name)
-        APPLICATION->launch(m_selectedInstance);
+    auto* task = instances->wrapInstanceTask(creation);
+    connect(task, &Task::succeeded, this, [this, name] {
+        QTimer::singleShot(0, this, [this, name] {
+            if (m_selectedInstance && m_selectedInstance->name() == name)
+                playLibraryInstance(m_selectedInstance);
+        });
+    });
+    m_phantomHome->showLibrary();
+    m_phantomLibrary->startInstallation(task);
 }

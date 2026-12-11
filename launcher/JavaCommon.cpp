@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -38,6 +39,7 @@
 #include "ui/dialogs/CustomMessageBox.h"
 
 #include <QRegularExpression>
+#include "ui/PhantomVisuals.h"
 
 bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
 {
@@ -50,7 +52,8 @@ bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
             "or \"-Xms\").\n"
             "There are dedicated boxes for these in the settings (Java tab, in the Memory group at the top).\n"
             "This message will be displayed until you remove them from the JVM arguments.");
-        CustomMessageBox::selectable(parent, QObject::tr("JVM arguments warning"), warnStr, QMessageBox::Warning)->exec();
+        PhantomVisuals::confirm(parent, QObject::tr("JVM arguments warning"), warnStr,
+                                PhantomVisuals::russian() ? QStringLiteral("Понятно") : QStringLiteral("OK"), false);
         return false;
     }
     // block lunacy with passing required version to the JVM
@@ -59,7 +62,8 @@ bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
             "You tried to pass required Java version argument to the JVM (using \"-version:xxx\"). This is not safe and will not be "
             "allowed.\n"
             "This message will be displayed until you remove this from the JVM arguments.");
-        CustomMessageBox::selectable(parent, QObject::tr("JVM arguments warning"), warnStr, QMessageBox::Warning)->exec();
+        PhantomVisuals::confirm(parent, QObject::tr("JVM arguments warning"), warnStr,
+                                PhantomVisuals::russian() ? QStringLiteral("Понятно") : QStringLiteral("OK"), false);
         return false;
     }
     return true;
