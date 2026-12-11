@@ -818,6 +818,8 @@ SET(LAUNCHER_SOURCES
     ui/PhantomHome.h
     ui/PhantomWelcome.cpp
     ui/PhantomWelcome.h
+    ui/PhantomLibrary.cpp
+    ui/PhantomLibrary.h
     ui/PhantomHome.cpp
     ui/InstanceWindow.h
     ui/InstanceWindow.cpp

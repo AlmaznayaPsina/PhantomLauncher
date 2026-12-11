@@ -634,6 +634,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("ApplicationTheme", QStringLiteral("dark"));
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
         m_settings->registerSetting("PhantomAnimations", true);
+        m_settings->registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
+        m_settings->registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
+        m_settings->registerSetting("PhantomLibraryManualSort", false);
         m_settings->registerSetting("PhantomDiscoverFilters", QStringLiteral("{}"));
         m_settings->registerSetting("PhantomServers", QStringLiteral("[]"));
 
@@ -1470,6 +1473,10 @@ bool Application::launch(MinecraftInstance* instance,
                          MinecraftAccountPtr accountToUse,
                          const QString& offlineName)
 {
+    if (m_runningInstances != 0) {
+        qDebug() << "Only one Minecraft instance may run at a time.";
+        return false;
+    }
     if (m_updateRunning) {
         qDebug() << "Cannot launch instances while an update is running. Please try again when updates are completed.";
     } else if (instance->canLaunch()) {

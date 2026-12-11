@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -66,6 +66,7 @@ namespace Ui {
 class MainWindow;
 }
 class PhantomHome;
+class PhantomLibrary;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -250,6 +251,7 @@ class MainWindow : public QMainWindow {
    private:
     Ui::MainWindow* ui;
     PhantomHome* m_phantomHome = nullptr;
+    PhantomLibrary* m_phantomLibrary = nullptr;
     // these are managed by Qt's memory management model!
     InstanceView* view = nullptr;
     InstanceProxyModel* proxymodel = nullptr;

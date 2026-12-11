@@ -33,7 +33,7 @@ class PhantomHome : public QWidget {
     static QString bannerPath(const QString& root, const QString& section, const QString& category);
 
     PhantomHome(QWidget* library, const QString& dataRoot, QWidget* parent = nullptr, Discover::Catalog* catalog = nullptr);
-    void setAccountMenu(QMenu* menu, const QString& label);
+    void setAccountMenu(QMenu* menu, const QString& label, const QString& accountType = {});
     void setUtilitiesMenu(QMenu* menu);
     void setSelectedInstance(const QString& name);
     void setVersions(const QList<QPair<QString, QString>>& versions);

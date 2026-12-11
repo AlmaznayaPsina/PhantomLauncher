@@ -393,12 +393,12 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     showDiscover();
 }
 
-void PhantomHome::setAccountMenu(QMenu* menu, const QString& label)
+void PhantomHome::setAccountMenu(QMenu* menu, const QString& label, const QString& accountType)
 {
     PhantomVisuals::prepareMenu(menu);
     m_profileAccounts->setMenu(menu);
     m_account->setText(label.isEmpty() ? tr("Гость") : label);
-    m_profileAccount->setText(label.isEmpty() ? tr("Вход не выполнен") : label);
+    m_profileAccount->setText(label.isEmpty() ? tr("Вход не выполнен") : label + QStringLiteral(" · ") + accountType);
 }
 
 void PhantomHome::setUtilitiesMenu(QMenu* menu)

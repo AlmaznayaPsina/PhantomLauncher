@@ -24,6 +24,11 @@
 #include <QApplication>
 #include <QFontDatabase>
 #include "ui/PhantomHome.h"
+#include "ui/PhantomLibrary.h"
+#include "InstanceList.h"
+#include "settings/INISettingsObject.h"
+#include <QListWidget>
+#include <QScrollArea>
 #include "ui/PhantomVisuals.h"
 
 namespace {
@@ -168,7 +173,15 @@ class PhantomHomeTest : public QObject {
                 snapshot = QJsonDocument::fromJson(snapshotFile.readAll()).object();
         }
         auto* captureCatalog = snapshot.isEmpty() ? nullptr : new CaptureCatalog(snapshot);
-        PhantomHome home(new QWidget, {}, nullptr, captureCatalog);
+        QTemporaryDir libraryRoot;
+        QVERIFY(libraryRoot.isValid());
+        INISettingsObject librarySettings(libraryRoot.filePath("launcher.cfg"));
+        librarySettings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
+        librarySettings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
+        librarySettings.registerSetting("PhantomLibraryManualSort", false);
+        InstanceList instances(&librarySettings, {});
+        auto* library = new PhantomLibrary(&instances, &librarySettings);
+        PhantomHome home(library, {}, nullptr, captureCatalog);
         auto* tools = new QMenu(&home);
         auto* mode = tools->addAction("Fullscreen");
         mode->setObjectName("phantomFullScreen");
@@ -278,6 +291,17 @@ class PhantomHomeTest : public QObject {
 
         home.showLibrary();
         QVERIFY(home.libraryVisible());
+        QCoreApplication::processEvents();
+        const auto* list = library->findChild<QListWidget*>("phantomLibraryList");
+        const auto* details = library->findChild<QScrollArea*>();
+        QVERIFY(list && details && list->isVisible() && details->isVisible());
+        QVERIFY(list->mapTo(library, QPoint()).x() < details->mapTo(library, QPoint()).x());
+        if (!captureDir.isEmpty()) {
+            const bool compact = DiscoverPage::usesCompactLayout(home.discover()->size());
+            const auto shotName = QString("library-%1x%2-%3.png").arg(size.width()).arg(size.height())
+                                      .arg(compact ? "windowed" : "wide");
+            QVERIFY(home.grab().save(QDir(captureDir).filePath(shotName)));
+        }
         auto* modTab = home.findChild<QToolButton*>("phantomTab_mods");
         QVERIFY(modTab && modTab->menu());
         modTab->menu()->actions().at(1)->trigger();

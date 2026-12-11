@@ -392,6 +392,16 @@ QString styleSheet(bool light)
         QPushButton#phantomPrimary:focus, QPushButton#phantomSecondary:focus, QPushButton#phantomMode:focus,
         QToolButton#phantomHeaderAction:focus, QToolButton[phantomTab="true"]:focus, QToolButton[phantomNav="true"]:focus,
         QComboBox#phantomField:focus { border-color: @focus@; }
+        QComboBox#phantomField { padding-right: 32px; }
+        QComboBox#phantomField::drop-down {
+            subcontrol-origin: padding; subcontrol-position: top right; width: 23px;
+            border: none; background: transparent;
+        }
+        QWidget#phantomLibrary, QWidget#phantomLibraryDetails { background: @canvas@; color: @text@; }
+        QListWidget#phantomLibraryList { background: @surface@; color: @text@; border: 0; outline: none; }
+        QListWidget#phantomLibraryList::item { padding: 5px 8px; border-radius: 7px; }
+        QListWidget#phantomLibraryList::item:selected { background: #30243F; color: @text@; }
+        QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
         QComboBox#phantomField QAbstractItemView { background: @surface@; color: @text@; selection-background-color: #30243F;
                                                 border: 1px solid #30303A; padding: 4px; outline: 0; }
         QListView#phantomDiscoverResults { border: 0; background: @surface@; }

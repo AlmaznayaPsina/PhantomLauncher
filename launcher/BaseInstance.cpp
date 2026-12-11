@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -36,6 +37,7 @@
  */
 
 #include "BaseInstance.h"
+#include <utility>
 
 #include <QDebug>
 #include <QDir>
@@ -297,21 +299,17 @@ void BaseInstance::setRunning(bool running)
 
 void BaseInstance::setMinecraftRunning(bool running)
 {
-    if (!settings()->get("RecordGameTime").toBool()) {
-        return;
-    }
-
     if (running) {
-        m_timeStarted = QDateTime::currentDateTime();
-        setLastLaunch(m_timeStarted.toMSecsSinceEpoch());
-    } else {
-        QDateTime timeEnded = QDateTime::currentDateTime();
-
-        qint64 secondsPlayed = m_timeStarted.secsTo(timeEnded);
-        qint64 current = settings()->get("totalTimePlayed").toLongLong();
-        settings()->set("totalTimePlayed", current + secondsPlayed);
-        settings()->set("lastTimePlayed", secondsPlayed);
-
+        if (!m_timeStarted.isValid() && settings()->get("RecordGameTime").toBool()) {
+            m_timeStarted = QDateTime::currentDateTime();
+            setLastLaunch(m_timeStarted.toMSecsSinceEpoch());
+        }
+    } else if (m_timeStarted.isValid()) {
+        const auto started = std::exchange(m_timeStarted, QDateTime{});
+        const auto seconds = qMax<qint64>(0, started.secsTo(QDateTime::currentDateTime()));
+        const auto current = settings()->get("totalTimePlayed").toLongLong();
+        settings()->set("totalTimePlayed", current + seconds);
+        settings()->set("lastTimePlayed", seconds);
         emit propertiesChanged();
     }
 }
@@ -319,18 +317,18 @@ void BaseInstance::setMinecraftRunning(bool running)
 int64_t BaseInstance::totalTimePlayed() const
 {
     qint64 current = m_settings->get("totalTimePlayed").toLongLong();
-    if (m_isRunning) {
+    if (m_timeStarted.isValid()) {
         QDateTime timeNow = QDateTime::currentDateTime();
-        return current + m_timeStarted.secsTo(timeNow);
+        return current + qMax<qint64>(0, m_timeStarted.secsTo(timeNow));
     }
     return current;
 }
 
 int64_t BaseInstance::lastTimePlayed() const
 {
-    if (m_isRunning) {
+    if (m_timeStarted.isValid()) {
         QDateTime timeNow = QDateTime::currentDateTime();
-        return m_timeStarted.secsTo(timeNow);
+        return qMax<qint64>(0, m_timeStarted.secsTo(timeNow));
     }
     return m_settings->get("lastTimePlayed").toLongLong();
 }

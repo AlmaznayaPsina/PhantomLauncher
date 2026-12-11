@@ -45,8 +45,10 @@
 
 #include "MainWindow.h"
 #include "PhantomHome.h"
+#include "PhantomLibrary.h"
 #include "DiscoverPage.h"
 #include "InstanceImportTask.h"
+#include "LaunchController.h"
 #include "ui_MainWindow.h"
 
 #include <QDir>
@@ -1743,6 +1745,8 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
         m_nameLabel->setText(m_selectedInstance->name());
         if (m_phantomHome)
             m_phantomHome->setSelectedInstance(m_selectedInstance->name());
+        if (m_phantomLibrary)
+            m_phantomLibrary->setSelectedInstance(m_selectedInstance->id());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
         updateStatusCenter();
         updateInstanceToolIcon(m_selectedInstance->iconKey());
@@ -1898,7 +1902,12 @@ void MainWindow::handleInstanceRename(const QString& before, const QString& afte
 void MainWindow::setupPhantomHome()
 {
     auto* settings = APPLICATION->settings();
-    m_phantomHome = new PhantomHome(takeCentralWidget(), APPLICATION->dataRoot(), this);
+    auto* legacyView = takeCentralWidget();
+    legacyView->setParent(this);
+    legacyView->hide();
+    m_phantomLibrary = new PhantomLibrary(APPLICATION->instances(), settings);
+    m_phantomLibrary->setSelectedInstance(settings->get("SelectedInstance").toString());
+    m_phantomHome = new PhantomHome(m_phantomLibrary, APPLICATION->dataRoot(), this);
     setCentralWidget(m_phantomHome);
     resize(1160, 740);
     updateMainToolBar();
@@ -1935,10 +1944,23 @@ void MainWindow::setupPhantomHome()
     });
     m_phantomHome->setUtilitiesMenu(tools);
 
-    connect(m_phantomHome, &PhantomHome::libraryVisibilityChanged, this, [this](bool visible) {
-        ui->instanceToolBar->setVisible(visible);
-        if (visible)
-            view->setFocus();
+    m_phantomLibrary->addInstanceActions({ ui->actionRenameInstance, ui->actionCopyInstance, ui->actionExportInstance,
+                                          ui->actionViewInstanceFolder, ui->actionDeleteInstance });
+    connect(m_phantomLibrary, &PhantomLibrary::instanceSelected, this, &MainWindow::setSelectedInstanceById);
+    connect(m_phantomLibrary, &PhantomLibrary::pageRequested, this, [](const QString& id, const QString& page) {
+        if (auto* instance = APPLICATION->instances()->getInstanceById(id); instance && instance->canEdit())
+            APPLICATION->showInstanceWindow(instance, page);
+    });
+    connect(m_phantomLibrary, &PhantomLibrary::playRequested, this, [](const QString& id) {
+        if (auto* instance = APPLICATION->instances()->getInstanceById(id)) {
+            const auto account = APPLICATION->accounts()->defaultAccount();
+            auto mode = account && account->accountType() == AccountType::Offline ? LaunchMode::Offline : LaunchMode::Normal;
+            APPLICATION->launch(instance, mode);
+        }
+    });
+    connect(m_phantomLibrary, &PhantomLibrary::cancelRequested, this, [](const QString& id) {
+        if (auto* instance = APPLICATION->instances()->getInstanceById(id); instance && instance->launchController())
+            instance->launchController()->abort();
     });
     connect(m_phantomHome, &PhantomHome::newInstanceRequested, this, &MainWindow::on_actionAddInstance_triggered);
     connect(m_phantomHome, &PhantomHome::skinsRequested, this, [this] {
@@ -2012,7 +2034,11 @@ void MainWindow::updatePhantomAccount()
         return;
 
     const auto account = APPLICATION->accounts()->defaultAccount();
-    m_phantomHome->setAccountMenu(ui->actionAccountsButton->menu(), account ? account->displayName() : QString());
+    const bool russian = APPLICATION->settings()->get("Language").toString().startsWith("ru");
+    const auto type = account && account->accountType() == AccountType::Offline
+        ? (russian ? QStringLiteral("Локальный аккаунт") : QStringLiteral("Local account")) : QStringLiteral("Microsoft");
+    m_phantomHome->setAccountMenu(ui->actionAccountsButton->menu(), account ? account->displayName() : QString(),
+                                 account ? type : QString());
 }
 
 bool MainWindow::requireSelectedInstance()

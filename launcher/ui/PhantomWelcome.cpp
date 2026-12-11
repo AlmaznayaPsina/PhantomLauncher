@@ -11,6 +11,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QLineEdit>
+#include <QRegularExpressionValidator>
 #include <QPainter>
 #include <QPushButton>
 #include <QStyleOptionButton>
@@ -74,6 +76,77 @@ QPixmap microsoftMark()
     painter.fillRect(14, 14, 11, 11, QColor("#FFB900"));
     painter.end();
     return image;
+}
+
+bool createLocalProfile(Application& app, QWidget* parent, bool russian, bool light)
+{
+    const auto textFor = [russian](const char* ru, const char* en) {
+        return QString::fromUtf8(russian ? ru : en);
+    };
+    QDialog panel(parent);
+    panel.setObjectName("phantomWelcome");
+    panel.setWindowTitle("Phantom Launcher");
+    panel.setStyleSheet(PhantomVisuals::styleSheet(light));
+    panel.resize(440, 265);
+    auto* layout = new QVBoxLayout(&panel);
+    layout->setContentsMargins(30, 26, 30, 26);
+    layout->setSpacing(13);
+    auto* symbol = new QLabel;
+    symbol->setPixmap(PhantomVisuals::icon(PhantomVisuals::Icon::Profile).pixmap(45, 45));
+    layout->addWidget(symbol, 0, Qt::AlignHCenter);
+    auto* title = PhantomVisuals::label(textFor("Создание локального аккаунта", "Create a local account"), "phantomHeading");
+    title->setAlignment(Qt::AlignCenter);
+    layout->addWidget(title);
+    auto* hint = PhantomVisuals::label(textFor("Выберите игровой никнейм.", "Choose your Minecraft username."), "phantomMuted");
+    layout->addWidget(hint);
+    auto* nick = new QLineEdit;
+    nick->setObjectName("phantomField");
+    nick->setMaxLength(16);
+    nick->setPlaceholderText(textFor("Ваш никнейм", "Your username"));
+    nick->setAccessibleName(nick->placeholderText());
+    nick->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[A-Za-z0-9_]{3,16}")), nick));
+    layout->addWidget(nick);
+    auto* proceed = new QPushButton(textFor("Продолжить", "Continue"));
+    proceed->setObjectName("phantomPrimary");
+    proceed->setDefault(true);
+    proceed->setEnabled(false);
+    layout->addWidget(proceed);
+    QObject::connect(nick, &QLineEdit::textChanged, &panel, [nick, proceed] { proceed->setEnabled(nick->hasAcceptableInput()); });
+
+    bool created = false;
+    QObject::connect(proceed, &QPushButton::clicked, &panel, [&] {
+        if (created) {
+            panel.accept();
+            return;
+        }
+        if (!nick->hasAcceptableInput())
+            return;
+        auto account = MinecraftAccount::createOffline(nick->text());
+        if (!account)
+            return;
+        app.accounts()->addAccount(account);
+        app.accounts()->setDefaultAccount(account);
+        created = true;
+        symbol->setPixmap(PhantomVisuals::icon(PhantomVisuals::Icon::Check).pixmap(45, 45));
+        title->setText(textFor("Локальный аккаунт создан", "Local account created"));
+        hint->setText(textFor("Вы можете пользоваться лаунчером без входа в Microsoft.",
+                              "You can use the launcher without signing in to Microsoft."));
+        nick->hide();
+        auto* info = new QFrame;
+        info->setObjectName("phantomPanel");
+        auto* warning = new QVBoxLayout(info);
+        warning->addWidget(PhantomVisuals::label(textFor("Ограничения локального аккаунта", "Local account limitations"), "phantomHeading"));
+        warning->addWidget(PhantomVisuals::label(textFor(
+            "Некоторые возможности Minecraft будут недоступны. Например, подключение к Hypixel и другим серверам, требующим официальной авторизации.",
+            "Some Minecraft features will be unavailable, such as joining Hypixel or other servers that require official authentication.")));
+        layout->insertWidget(layout->count() - 1, info);
+        layout->insertWidget(layout->count() - 1, PhantomVisuals::label(textFor(
+            "Подключить аккаунт Microsoft можно в любое время в разделе «Профиль».",
+            "You can connect a Microsoft account at any time in Profile."), "phantomMuted"));
+        proceed->setText(textFor("Понятно", "Got it"));
+    });
+    panel.exec();
+    return created;
 }
 
 bool createLauncherShortcut(Application& app)
@@ -239,6 +312,9 @@ bool showPhantomWelcome(Application& app)
             status->show();
             return;
         }
+        if (app.accounts()->count() == 0 &&
+            !createLocalProfile(app, &welcome, language->currentIndex() == 0, themeGroup->checkedId() == 1))
+            return;
         welcome.accept();
     });
 
