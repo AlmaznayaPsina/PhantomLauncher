@@ -31,6 +31,8 @@ struct MemoryCalibration {
 
 std::optional<QPair<int, int>> memoryEstimate(const PackComposition& pack, const QList<MemoryCalibration>& measurements);
 std::optional<PackComposition> readComposition(const QByteArray& manifest, const QStringList& bundledPaths);
+std::optional<PackComposition> loadComposition(const QString& path);
+bool saveComposition(const QString& path, const PackComposition& pack);
 void recordComposition(const QString& hash, const QString& manifestPath, const QString& extractedRoot);
 
 struct Filters {
@@ -47,6 +49,7 @@ struct Recommendation {
     QString requestedLoader;
     QHash<QString, QString> authorEvidence;
     QString authorMemory;
+    QString authorMemoryAmount;
     std::optional<PackComposition> composition;
     std::optional<QPair<int, int>> estimatedMemoryMiB;
 };

@@ -39,6 +39,7 @@ class CaptureCatalog final : public Discover::Catalog {
         const auto parser = ModrinthAPI::get().searchProjects(args).second;
         const auto projects = parser(QJsonDocument(m_snapshot.value("search").toObject()).toJson(QJsonDocument::Compact));
         QList<Discover::Recommendation> matches;
+        const auto descriptions = m_snapshot.value("descriptions").toObject();
         if (projects) {
             for (const auto& project : *projects) {
                 const auto versions = m_snapshot.value("versions").toObject().value(project.addonId.toString()).toArray();
@@ -48,7 +49,8 @@ class CaptureCatalog final : public Discover::Catalog {
                     if (indexed)
                         candidates.append(*indexed);
                 }
-                if (const auto recommendation = Discover::recommend(project, candidates, filters))
+                if (const auto recommendation = Discover::recommend(project, candidates, filters,
+                        descriptions.value(project.addonId.toString()).toString()))
                     matches.append(*recommendation);
             }
         }

@@ -617,7 +617,7 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
         if (item.composition)
             cardDetails += tr(" · Файлы модов: %1").arg(item.composition->requiredMods);
         if (!item.authorMemory.isEmpty())
-            cardDetails += tr(" · ОЗУ по данным автора: %1").arg(item.authorMemory.section(':', 1).trimmed());
+            cardDetails += tr(" · ОЗУ по данным автора: %1").arg(item.authorMemoryAmount);
         row->setData(cardDetails, versionRole);
         row->setAccessibleDescription(recommendationReason(item) + ". " + versionDetails(item));
         m_model->appendRow(row);

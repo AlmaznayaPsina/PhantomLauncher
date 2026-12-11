@@ -38,6 +38,11 @@ def main():
         [f"categories:{tag}" for tag in PREFERENCES],
     ]
     page = get("/search", limit=8, facets=json.dumps(facets))
+    ids = [project["project_id"] for project in page["hits"]]
+    descriptions = {
+        project["id"]: project.get("body", "")[:48 * 1024]
+        for project in get("/projects", ids=json.dumps(ids))
+    }
 
     def load_project(project):
         project_id = project["project_id"]
@@ -63,6 +68,7 @@ def main():
     snapshot = {
         "search": page,
         "versions": versions,
+        "descriptions": descriptions,
         "minecraft": VERSION,
         "loader": LOADER,
         "preferences": PREFERENCES,

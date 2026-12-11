@@ -5,6 +5,8 @@
 #include <QJsonArray>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QFile>
 #include <QTest>
 
 #include "ui/DiscoverPage.h"
@@ -126,6 +128,12 @@ class DiscoverTest : public QObject {
         QCOMPARE(pick->authorEvidence.value("rpg"), QString("**Genre:** RPG"));
         QCOMPARE(pick->authorMemory, QString("Recommended client RAM: 6 GiB"));
         QVERIFY(!pick->estimatedMemoryMiB);
+        const auto published = Discover::recommend(project(), { candidate }, query,
+            "* **Recommended Allocation:** For optimal performance, please allocate a minimum of **6GB to 8GB of RAM** to your Minecraft instance.\n"
+            "- Over 200 quests across multiple chapters, now with a proper progression path alongside some optional quests.");
+        QVERIFY(published);
+        QCOMPARE(published->authorMemoryAmount, QString("6gb to 8gb"));
+        QCOMPARE(published->matchedPreferences, QStringList{ "quest-chapters" });
         const auto unknown = Discover::recommend(project(), { candidate }, query);
         QVERIFY(unknown && unknown->matchedPreferences.isEmpty());
     }
@@ -147,6 +155,20 @@ class DiscoverTest : public QObject {
         QCOMPARE(composition->requiredMods, 2);
         QCOMPARE(composition->optionalMods, 1);
         QVERIFY(!Discover::readComposition("broken", {}));
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto cachePath = directory.filePath("discover/composition.json");
+        QVERIFY(!Discover::loadComposition(cachePath));
+        QVERIFY(Discover::saveComposition(cachePath, *composition));
+        const auto cached = Discover::loadComposition(cachePath);
+        QVERIFY(cached);
+        QCOMPARE(cached->requiredMods, composition->requiredMods);
+        QCOMPARE(cached->optionalMods, composition->optionalMods);
+        auto corruptedCache = QFile(cachePath);
+        QVERIFY(corruptedCache.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(corruptedCache.write("{}"), 2);
+        corruptedCache.close();
+        QVERIFY(!Discover::loadComposition(cachePath));
         QVERIFY(!Discover::memoryEstimate(*composition, {}));
         const Discover::MemoryCalibration fixture{ "1.20.1", "forge", 1, 3, true, true, 2048, 4096 };
         QCOMPARE(Discover::memoryEstimate(*composition, { fixture }).value(), (QPair{ 2048, 4096 }));

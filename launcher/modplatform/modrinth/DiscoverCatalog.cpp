@@ -58,15 +58,7 @@ std::optional<PackComposition> cachedComposition(const QString& hash)
 {
     if (!packHash.match(hash).hasMatch())
         return {};
-    const auto json = QJsonDocument::fromJson(readEntry(compositionEntry(hash))).object();
-    const QString minecraft = json.value("minecraft").toString();
-    const QString loader = json.value("loader").toString();
-    const int required = json.value("required").toInt(-1);
-    const int optional = json.value("optional").toInt(-1);
-    if (minecraft.isEmpty() || loader.isEmpty() || required < 0 || optional < 0)
-        return {};
-    return PackComposition{ minecraft, loader, required, optional, json.value("bundledMods").toBool(),
-                            json.value("bundledDataPacks").toBool() };
+    return loadComposition(compositionEntry(hash)->getFullPath());
 }
 
 struct AuthorRule {
@@ -115,14 +107,21 @@ const AuthorRule authorRules[] = {
 
 void applyAuthorEvidence(Recommendation& output, const QString& body)
 {
-    static const auto linePattern = QRegularExpression(QStringLiteral(R"(^(?:[-+]\s+)?([^:]{2,36}):\s*(.{1,140})$)"));
+    static const auto linePattern = QRegularExpression(QStringLiteral(R"(^(?:[-+*]\s+)?([^:]{2,36}):\s*(.{1,140})$)"));
     static const auto durationPattern = QRegularExpression(QStringLiteral(R"(^(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*(?:h|hours?|ч|час(?:а|ов)?)$)"));
     static const auto memoryPattern = QRegularExpression(QStringLiteral(R"(^(?:\d{1,2}(?:[.,]\d)?)(?:\s*[-–]\s*\d{1,2}(?:[.,]\d)?)?\s*(?:gib|gb|гиб|гб)(?:\s*(?:ram|озу))?$)"));
+    static const QRegularExpression allocation(QStringLiteral(
+        R"(^(?:for optimal performance,\s*)?please allocate (?:a minimum of )?(\d{1,2}\s*(?:gib|gb)(?:\s+to\s+\d{1,2}\s*(?:gib|gb))?) of ram to your minecraft instance[.]?$)"));
+    static const QRegularExpression chapters(QStringLiteral(
+        R"(^(?:[-+]\s+)?(?:over\s+)?\d+ quests across (?:multiple|\d+) chapters\b)"));
+    static const QRegularExpression storylines(QStringLiteral(
+        R"(^(?:guide yourself through the mods with interactive quests[.]\s+)?explore (?:two|\d+) major storylines:)"));
 
     QHash<QString, QString> evidence;
     QHash<QString, QString> exclusive;
     QSet<QString> conflicts;
     QString memory;
+    QString memoryAmount;
     bool memoryConflict = false;
     bool inCode = false;
     const auto lines = (output.project.description.left(2048) + '\n' + body.left(48 * 1024)).split('\n');
@@ -136,17 +135,28 @@ void applyAuthorEvidence(Recommendation& output, const QString& body)
             continue;
         const QString quote = line.left(180);
         line.replace("**", "").replace("__", "");
-        const auto parts = linePattern.match(line.toLower());
+        const auto plain = line.toLower();
+        if (chapters.match(plain).hasMatch())
+            evidence.insert("quest-chapters", quote);
+        if (storylines.match(plain).hasMatch())
+            evidence.insert("story", quote);
+        const auto parts = linePattern.match(plain);
         if (!parts.hasMatch())
             continue;
         const auto field = parts.captured(1).trimmed();
         const auto value = parts.captured(2).trimmed();
 
+        QString amount;
         if ((field == "client java ram recommended" || field == "recommended client ram" ||
              field == "память java для клиента (рекомендуется)" || field == "рекомендуемая озу клиента") &&
-            memoryPattern.match(value).hasMatch()) {
-            memoryConflict |= !memory.isEmpty() && memory.compare(quote, Qt::CaseInsensitive) != 0;
+            memoryPattern.match(value).hasMatch())
+            amount = parts.captured(2).trimmed();
+        else if (field == "recommended allocation")
+            amount = allocation.match(value).captured(1);
+        if (!amount.isEmpty()) {
+            memoryConflict |= !memoryAmount.isEmpty() && memoryAmount.compare(amount, Qt::CaseInsensitive) != 0;
             memory = quote;
+            memoryAmount = amount;
         }
         if (field == "main story duration" || field == "длительность основного сюжета") {
             const auto time = durationPattern.match(value);
@@ -187,8 +197,10 @@ void applyAuthorEvidence(Recommendation& output, const QString& body)
         for (const auto& id : ids)
             evidence.remove(id);
     }
-    if (!memoryConflict)
+    if (!memoryConflict) {
         output.authorMemory = memory;
+        output.authorMemoryAmount = memoryAmount;
+    }
     for (const auto& id : output.matchedPreferences) {
         if (evidence.contains(id))
             output.authorEvidence.insert(id, evidence.value(id));
@@ -263,17 +275,36 @@ void recordComposition(const QString& hash, const QString& manifestPath, const Q
     const auto profile = readComposition(file.readAll(), bundledPaths);
     if (!profile)
         return;
-    const QString path = compositionEntry(hash)->getFullPath();
+    saveComposition(compositionEntry(hash)->getFullPath(), *profile);
+}
+
+std::optional<PackComposition> loadComposition(const QString& path)
+{
+    QFile cache(path);
+    if (!cache.open(QIODevice::ReadOnly) || cache.size() > 4096)
+        return {};
+    const auto json = QJsonDocument::fromJson(cache.readAll()).object();
+    const QString minecraft = json.value("minecraft").toString();
+    const QString loader = json.value("loader").toString();
+    const int required = json.value("required").toInt(-1);
+    const int optional = json.value("optional").toInt(-1);
+    if (minecraft.isEmpty() || loader.isEmpty() || required < 0 || optional < 0 || required > 10000 || optional > 10000)
+        return {};
+    return PackComposition{ minecraft, loader, required, optional, json.value("bundledMods").toBool(),
+                            json.value("bundledDataPacks").toBool() };
+}
+
+bool saveComposition(const QString& path, const PackComposition& profile)
+{
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
-        return;
+        return false;
     QSaveFile cache(path);
-    if (cache.open(QIODevice::WriteOnly)) {
-        const auto json = QJsonDocument(QJsonObject{ { "minecraft", profile->minecraft }, { "loader", profile->loader },
-            { "required", profile->requiredMods }, { "optional", profile->optionalMods }, { "bundledMods", profile->bundledMods },
-            { "bundledDataPacks", profile->bundledDataPacks } }).toJson(QJsonDocument::Compact);
-        if (cache.write(json) == json.size())
-            cache.commit();
-    }
+    if (!cache.open(QIODevice::WriteOnly))
+        return false;
+    const auto json = QJsonDocument(QJsonObject{ { "minecraft", profile.minecraft }, { "loader", profile.loader },
+        { "required", profile.requiredMods }, { "optional", profile.optionalMods }, { "bundledMods", profile.bundledMods },
+        { "bundledDataPacks", profile.bundledDataPacks } }).toJson(QJsonDocument::Compact);
+    return cache.write(json) == json.size() && cache.commit();
 }
 
 std::optional<QPair<int, int>> memoryEstimate(const PackComposition& pack, const QList<MemoryCalibration>& measurements)
@@ -310,7 +341,7 @@ std::optional<Recommendation> recommend(const ModPlatform::IndexedPack& project,
 
     const auto loaders = ModPlatform::modLoaderTypesToList(filters.loader);
     const auto loader = loaders.isEmpty() ? QString() : ModPlatform::getModLoaderAsString(loaders.first());
-    Recommendation result{ project, *best, {}, filters.version, loader, {}, {}, {}, {} };
+    Recommendation result{ project, *best, {}, filters.version, loader, {}, {}, {}, {}, {} };
     const auto fileLoaders = ModPlatform::modLoaderTypesToList(best->loaders);
     if (composition && best->mcVersion.contains(composition->minecraft) &&
         (loader.isEmpty() || loader.compare(composition->loader, Qt::CaseInsensitive) == 0) &&
