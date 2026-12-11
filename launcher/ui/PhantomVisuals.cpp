@@ -394,9 +394,10 @@ QString styleSheet(bool light)
         QComboBox#phantomField:focus { border-color: @focus@; }
         QComboBox#phantomField { padding-right: 32px; }
         QComboBox#phantomField::drop-down {
-            subcontrol-origin: padding; subcontrol-position: top right; width: 23px;
+            subcontrol-origin: padding; subcontrol-position: center right; width: 28px;
             border: none; background: transparent;
         }
+        QComboBox#phantomField::down-arrow { image: url(:/icons/multimc/scalable/phantom-chevron-down.svg); width: 12px; height: 8px; }
         QWidget#phantomLibrary, QWidget#phantomLibraryDetails { background: @canvas@; color: @text@; }
         QListWidget#phantomLibraryList { background: @surface@; color: @text@; border: 0; outline: none; }
         QListWidget#phantomLibraryList::item { padding: 5px 8px; border-radius: 7px; }
@@ -405,11 +406,16 @@ QString styleSheet(bool light)
         QComboBox#phantomField QAbstractItemView { background: @surface@; color: @text@; selection-background-color: #30243F;
                                                 border: 1px solid #30303A; padding: 4px; outline: 0; }
         QListView#phantomDiscoverResults { border: 0; background: @surface@; }
-        QWidget#phantomDiscover QScrollBar:vertical { width: 10px; background: transparent; margin: 0; }
-        QWidget#phantomDiscover QScrollBar::handle:vertical { background: #454454; min-height: 34px; border-radius: 4px; }
-        QWidget#phantomDiscover QScrollBar::handle:vertical:hover { background: #656279; }
-        QWidget#phantomDiscover QScrollBar::add-line:vertical, QWidget#phantomDiscover QScrollBar::sub-line:vertical { height: 0; }
-        QWidget#phantomDiscover QScrollBar::add-page:vertical, QWidget#phantomDiscover QScrollBar::sub-page:vertical { background: transparent; }
+        QWidget#phantomDiscover QScrollBar:vertical, QWidget#phantomLibrary QScrollBar:vertical
+            { width: 10px; background: transparent; margin: 0; }
+        QWidget#phantomDiscover QScrollBar::handle:vertical, QWidget#phantomLibrary QScrollBar::handle:vertical
+            { background: #454454; min-height: 34px; border-radius: 4px; }
+        QWidget#phantomDiscover QScrollBar::handle:vertical:hover, QWidget#phantomLibrary QScrollBar::handle:vertical:hover
+            { background: #656279; }
+        QWidget#phantomDiscover QScrollBar::add-line:vertical, QWidget#phantomDiscover QScrollBar::sub-line:vertical,
+        QWidget#phantomLibrary QScrollBar::add-line:vertical, QWidget#phantomLibrary QScrollBar::sub-line:vertical { height: 0; }
+        QWidget#phantomDiscover QScrollBar::add-page:vertical, QWidget#phantomDiscover QScrollBar::sub-page:vertical,
+        QWidget#phantomLibrary QScrollBar::add-page:vertical, QWidget#phantomLibrary QScrollBar::sub-page:vertical { background: transparent; }
         QProgressBar#phantomProgress { border: 0; border-radius: 2px; background: #282833; }
         QProgressBar#phantomProgress::chunk { background: @accent@; }
     )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent).replace("@primary@", primary)

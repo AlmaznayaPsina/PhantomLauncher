@@ -38,6 +38,7 @@
 #include "PhantomVisuals.h"
 #include "StringUtils.h"
 #include "icons/IconList.h"
+#include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
@@ -372,10 +373,11 @@ void PhantomLibrary::refreshLaunch()
     m_play->setEnabled(instance && instance->canLaunch() && APPLICATION_DYN && APPLICATION->updatesAreAllowed());
     if (!controller)
         m_inFlightId.clear();
+    auto* task = active ? active->getLaunchTask() : (instance ? instance->getLaunchTask() : nullptr);
     auto state = controller ? controller->getStatus() : QString();
-    if (state.isEmpty() && instance && instance->isRunning())
+    if (task && task->pid() > 0)
         state = caption("Игра запущена", "Game running");
-    else if (state.isEmpty() && controller)
+    else if (state.isEmpty() && (controller || (instance && instance->isRunning())))
         state = caption("Подготовка запуска…", "Preparing launch…");
     m_status->setText(state);
 }
