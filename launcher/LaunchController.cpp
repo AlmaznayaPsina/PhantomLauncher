@@ -40,9 +40,11 @@
 #include "launch/steps/PrintServers.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountList.h"
+#include "minecraft/auth/AuthFlow.h"
 
 #include "net/NetUtils.h"
 #include "ui/InstanceWindow.h"
+#include "ui/PhantomVisuals.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/MSALoginDialog.h"
 #include "ui/dialogs/ProfileSelectDialog.h"
@@ -86,13 +88,9 @@ void LaunchController::decideAccount()
 
     // Select the account to use. If the instance has a specific account set, that will be used. Otherwise, the default account will be used
     auto* accounts = APPLICATION->accounts();
-    const auto instanceAccountId = m_instance->settings()->get("InstanceAccountId").toString();
-    const auto instanceAccountIndex = accounts->findAccountByProfileId(instanceAccountId);
-    if (instanceAccountIndex == -1 || instanceAccountId.isEmpty()) {
-        m_accountToUse = accounts->defaultAccount();
-    } else {
-        m_accountToUse = accounts->at(instanceAccountIndex);
-    }
+    m_accountToUse = selectedAccount(accounts, m_instance);
+    if (m_inlineProgress || (m_accountToUse && m_accountToUse->accountType() == AccountType::Offline))
+        return;
 
     if (!accounts->anyAccountIsValid()) {
         // Tell the user they need to log in at least one account in order to play.
@@ -129,7 +127,33 @@ void LaunchController::decideAccount()
     }
 }
 
-LaunchDecision LaunchController::decideLaunchMode()
+MinecraftAccountPtr LaunchController::selectedAccount(AccountList* accounts, MinecraftInstance* instance)
+{
+    const auto id = instance->settings()->get("InstanceAccountId").toString();
+    const auto index = id.isEmpty() ? -1 : accounts->findAccountByProfileId(id);
+    return index < 0 ? accounts->defaultAccount() : accounts->at(index);
+}
+
+bool LaunchController::hasOfflineEntitlement(const AccountList* accounts)
+{
+    for (int i = 0; i < accounts->count(); ++i) {
+        const auto account = accounts->at(i);
+        if (!account || !account->hasRecordedOwnership())
+            continue;
+        switch (account->accountState()) {
+            case AccountState::Unchecked:
+            case AccountState::Working:
+            case AccountState::Online:
+            case AccountState::Offline:
+                return true;
+            default:
+                break;
+        }
+    }
+    return false;
+}
+
+LaunchDecision LaunchController::decideLaunchMode(bool afterRefresh)
 {
     if (!m_accountToUse || m_wantedLaunchMode == LaunchMode::Demo) {
         m_actualLaunchMode = LaunchMode::Demo;
@@ -137,35 +161,41 @@ LaunchDecision LaunchController::decideLaunchMode()
     }
 
     const auto* accounts = APPLICATION->accounts();
-    MinecraftAccountPtr accountToCheck = nullptr;
-
-    if (m_accountToUse->accountType() != AccountType::Offline) {
-        accountToCheck = m_accountToUse->ownsMinecraft() ? m_accountToUse : nullptr;
-    } else if (const auto defaultAccount = accounts->defaultAccount(); defaultAccount && defaultAccount->ownsMinecraft()) {
-        accountToCheck = defaultAccount;
-    } else {
-        for (int i = 0; i < accounts->count(); i++) {
-            if (const auto account = accounts->at(i); account->ownsMinecraft()) {
-                accountToCheck = account;
-                break;
-            }
-        }
+    if (m_accountToUse->accountType() == AccountType::Offline) {
+        m_actualLaunchMode = hasOfflineEntitlement(accounts) ? LaunchMode::Offline : LaunchMode::Demo;
+        return LaunchDecision::Continue;
     }
-
-    if (!accountToCheck) {
+    if (!m_accountToUse->ownsMinecraft()) {
         m_actualLaunchMode = LaunchMode::Demo;
         return LaunchDecision::Continue;
     }
+    const auto accountToCheck = m_accountToUse;
 
     auto state = accountToCheck->accountState();
     const bool needsRefresh =
         m_wantedLaunchMode == LaunchMode::Normal && (state == AccountState::Offline || accountToCheck->shouldRefresh());
-    if (state == AccountState::Unchecked || state == AccountState::Errored || needsRefresh) {
+    if (!afterRefresh && (state == AccountState::Unchecked || state == AccountState::Errored || needsRefresh)) {
         accountToCheck->refresh();
         state = AccountState::Working;
     }
 
-    if (state == AccountState::Working) {
+    if (!afterRefresh && state == AccountState::Working) {
+        auto task = accountToCheck->currentTask();
+        if (m_inlineProgress && task && !task->isFinished()) {
+            m_inlineAuth = task;
+            connect(task.get(), &Task::finished, this, [this] {
+                const auto finished = std::exchange(m_inlineAuth, {});
+                emit progressTaskChanged(nullptr);
+                if (finished->getState() == State::AbortedByUser)
+                    emitAborted();
+                else
+                    finishLogin(true);
+            }, Qt::QueuedConnection);
+            emit progressTaskChanged(task.get());
+            if (!task->isRunning())
+                QMetaObject::invokeMethod(task.get(), &Task::start, Qt::QueuedConnection);
+            return LaunchDecision::Waiting;
+        }
         // refresh is in progress, we need to wait for it to finish to proceed.
         ProgressDialog progDialog(m_parentWidget);
         progDialog.showSkipButton();
@@ -173,7 +203,8 @@ LaunchDecision LaunchController::decideLaunchMode()
         // TODO: this relies on tasks' synchronous signal dispatching nature
         // TODO: meaning currentTask can't complete and become null while this code is running
         // TODO: this code will produce a race condition when tasks become fully async
-        auto task = accountToCheck->currentTask();
+        if (!task)
+            return LaunchDecision::Abort;
         progDialog.execWithTask(task.get());
 
         if (task->getState() == State::AbortedByUser) {
@@ -181,6 +212,11 @@ LaunchDecision LaunchController::decideLaunchMode()
         }
 
         state = accountToCheck->accountState();
+    }
+
+    if (!accountToCheck->ownsMinecraft() && (state == AccountState::Offline || state == AccountState::Online)) {
+        m_actualLaunchMode = LaunchMode::Demo;
+        return LaunchDecision::Continue;
     }
 
     QString reauthReason;
@@ -280,17 +316,29 @@ QString LaunchController::askOfflineName(const QString& playerName, bool* ok)
 void LaunchController::login()
 {
     decideAccount();
+    finishLogin();
+}
 
-    LaunchDecision decision = decideLaunchMode();
+void LaunchController::finishLogin(bool afterRefresh)
+{
+    LaunchDecision decision = decideLaunchMode(afterRefresh);
     while (decision == LaunchDecision::Undecided) {
-        decision = decideLaunchMode();
+        decision = decideLaunchMode(false);
     }
+    if (decision == LaunchDecision::Waiting)
+        return;
     if (decision == LaunchDecision::Abort) {
         emitAborted();
         return;
     }
 
     if (m_actualLaunchMode == LaunchMode::Demo) {
+        if (m_inlineProgress && m_wantedLaunchMode != LaunchMode::Demo) {
+            emitFailed(PhantomVisuals::russian()
+                           ? QStringLiteral("Для запуска полной версии подключите Microsoft-аккаунт с Minecraft в разделе «Профиль».")
+                           : QStringLiteral("Connect a Microsoft account that owns Minecraft in Profile to play the full game."));
+            return;
+        }
         if (m_wantedLaunchMode == LaunchMode::Demo || askPlayDemo()) {
             bool ok = false;
             auto name = askOfflineName("Player", &ok);
@@ -338,10 +386,13 @@ void LaunchController::login()
 
 bool LaunchController::reauthenticateAccount(const MinecraftAccountPtr& account, const QString& reason)
 {
-    auto button = QMessageBox::warning(
-        m_parentWidget, tr("Account refresh failed"), tr("%1. Do you want to reauthenticate this account?").arg(reason),
-        QMessageBox::StandardButton::Yes | QMessageBox::StandardButton::No, QMessageBox::StandardButton::Yes);
-    if (button == QMessageBox::StandardButton::Yes) {
+    const auto heading = tr("Account refresh failed");
+    const auto message = tr("%1. Do you want to reauthenticate this account?").arg(reason);
+    const auto confirm = m_inlineProgress
+        ? PhantomVisuals::confirm(m_parentWidget, heading, message,
+              PhantomVisuals::russian() ? QStringLiteral("Войти в Microsoft") : QStringLiteral("Sign in to Microsoft"))
+        : QMessageBox::warning(m_parentWidget, heading, message, QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes;
+    if (confirm) {
         auto* accounts = APPLICATION->accounts();
         const bool isDefault = accounts->defaultAccount() == account;
         if (account->accountType() == AccountType::MSA) {
@@ -373,7 +424,8 @@ void LaunchController::launchInstance()
     Q_ASSERT(m_session.get() != nullptr);
 
     if (!m_instance->reloadSettings()) {
-        QMessageBox::critical(m_parentWidget, tr("Error!"), tr("Couldn't load the instance profile."));
+        if (!m_inlineProgress)
+            QMessageBox::critical(m_parentWidget, tr("Error!"), tr("Couldn't load the instance profile."));
         emitFailed(tr("Couldn't load the instance profile."));
         return;
     }
@@ -386,7 +438,7 @@ void LaunchController::launchInstance()
 
     const auto* console = qobject_cast<InstanceWindow*>(m_parentWidget);
     const auto showConsole = m_instance->settings()->get("ShowConsole").toBool();
-    if (!console && showConsole) {
+    if (!m_inlineProgress && !console && showConsole) {
         APPLICATION->showInstanceWindow(m_instance);
     }
     connect(m_launcher, &Task::status, this, &LaunchController::setStatus);
@@ -475,14 +527,26 @@ void LaunchController::onSucceeded()
 
 void LaunchController::onFailed(QString reason)
 {
-    if (m_instance->settings()->get("ShowConsoleOnError").toBool()) {
+    if (!m_inlineProgress && m_instance->settings()->get("ShowConsoleOnError").toBool()) {
         APPLICATION->showInstanceWindow(m_instance, "console");
     }
     emitFailed(std::move(reason));
 }
 
-void LaunchController::onProgressRequested(Task* task) const
+void LaunchController::onProgressRequested(Task* task)
 {
+    if (m_inlineProgress) {
+        emit progressTaskChanged(task);
+        connect(task, &Task::finished, this, [this, task] {
+            if (m_inlineTask == task) {
+                m_inlineTask = nullptr;
+                emit progressTaskChanged(nullptr);
+            }
+        });
+        m_inlineTask = task;
+        m_launcher->proceed();
+        return;
+    }
     ProgressDialog progDialog(m_parentWidget);
     progDialog.showSkipButton();
     m_launcher->proceed();
@@ -491,11 +555,24 @@ void LaunchController::onProgressRequested(Task* task) const
 
 bool LaunchController::abort()
 {
+    if (m_inlineAuth)
+        return m_inlineAuth->canAbort() && m_inlineAuth->abort();
     if (!m_launcher) {
         return true;
     }
     if (!m_launcher->canAbort()) {
         return false;
+    }
+    if (m_inlineProgress && m_launcher->pid() <= 0)
+        return m_launcher->abort();
+    if (m_inlineProgress) {
+        const bool ru = PhantomVisuals::russian();
+        return PhantomVisuals::confirm(
+                   m_parentWidget,
+                   ru ? QStringLiteral("Остановить Minecraft?") : QStringLiteral("Stop Minecraft?"),
+                   ru ? QStringLiteral("При принудительной остановке несохранённый прогресс может потеряться.")
+                      : QStringLiteral("Forcing Minecraft to stop may lose unsaved progress."),
+                   ru ? QStringLiteral("Остановить") : QStringLiteral("Stop")) && m_launcher->abort();
     }
     auto response = CustomMessageBox::selectable(m_parentWidget, tr("Kill Minecraft?"),
                                                  tr("This can cause the instance to get corrupted and should only be used if Minecraft "
@@ -506,4 +583,11 @@ bool LaunchController::abort()
         return m_launcher->abort();
     }
     return false;
+}
+
+bool LaunchController::canAbort() const
+{
+    if (m_inlineAuth)
+        return m_inlineAuth->canAbort();
+    return m_launcher && m_launcher->canAbort();
 }

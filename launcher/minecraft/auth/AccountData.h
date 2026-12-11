@@ -114,6 +114,7 @@ struct AccountData {
     Token yggdrasilToken;
     MinecraftProfile minecraftProfile;
     MinecraftEntitlement minecraftEntitlement;
+    bool hasStoredEntitlement = false;
     Validity validity_ = Validity::None;
 
     // runtime only information (not saved with the account)

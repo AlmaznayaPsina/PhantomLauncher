@@ -3,10 +3,16 @@
 #include "PhantomVisuals.h"
 
 #include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QFrame>
 #include <QDir>
 #include <QHash>
+#include <QHBoxLayout>
 #include <QEvent>
 #include <QIconEngine>
+#include <QListView>
+#include <QLocale>
 #include <QMenu>
 #include <QFile>
 #include <QFileInfo>
@@ -16,7 +22,12 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegion>
+#include <QStyledItemDelegate>
+#include <QVBoxLayout>
 #include <algorithm>
+
+#include "Application.h"
+#include "settings/SettingsObject.h"
 
 namespace PhantomVisuals {
 
@@ -176,6 +187,54 @@ QIcon icon(Icon shape)
 void roundPopup(QWidget* popup, int cornerRadius)
 {
     new PopupShape(popup, cornerRadius);
+}
+
+void prepareComboBox(QComboBox* combo)
+{
+    auto* list = new QListView(combo);
+    list->setObjectName("phantomComboList");
+    list->setFrameShape(QFrame::NoFrame);
+    list->setMouseTracking(true);
+    list->setUniformItemSizes(true);
+    combo->setView(list);
+    combo->setItemDelegate(new QStyledItemDelegate(list));
+    auto* popup = list->window();
+    popup->setObjectName("phantomComboPopup");
+    popup->setWindowFlag(Qt::NoDropShadowWindowHint);
+    roundPopup(popup, 9);
+}
+
+bool russian()
+{
+    return APPLICATION_DYN ? APPLICATION->settings()->get("Language").toString().startsWith("ru")
+                           : QLocale().language() == QLocale::Russian;
+}
+
+bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel)
+{
+    QDialog panel(parent);
+    panel.setObjectName("phantomWelcome");
+    panel.setWindowTitle(heading);
+    panel.setStyleSheet(styleSheet());
+    panel.setMinimumWidth(420);
+    auto* content = new QVBoxLayout(&panel);
+    content->setContentsMargins(22, 18, 22, 18);
+    content->setSpacing(12);
+    content->addWidget(label(heading, "phantomHeading"));
+    content->addWidget(label(message));
+    auto* actions = new QHBoxLayout;
+    actions->addStretch();
+    auto* cancel = new QPushButton(russian() ? QStringLiteral("Отмена") : QStringLiteral("Cancel"));
+    cancel->setObjectName("phantomSecondary");
+    auto* accept = new QPushButton(acceptLabel);
+    accept->setObjectName("phantomPrimary");
+    actions->addWidget(cancel);
+    actions->addWidget(accept);
+    content->addLayout(actions);
+    QObject::connect(cancel, &QPushButton::clicked, &panel, &QDialog::reject);
+    QObject::connect(accept, &QPushButton::clicked, &panel, &QDialog::accept);
+    cancel->setDefault(true);
+    return panel.exec() == QDialog::Accepted;
 }
 
 void prepareMenu(QMenu* menu)
@@ -392,7 +451,7 @@ QString styleSheet(bool light)
         QPushButton#phantomPrimary:focus, QPushButton#phantomSecondary:focus, QPushButton#phantomMode:focus,
         QToolButton#phantomHeaderAction:focus, QToolButton[phantomTab="true"]:focus, QToolButton[phantomNav="true"]:focus,
         QComboBox#phantomField:focus { border-color: @focus@; }
-        QComboBox#phantomField { padding-right: 32px; }
+        QComboBox#phantomField { padding-right: 32px; combobox-popup: 0; }
         QComboBox#phantomField::drop-down {
             subcontrol-origin: padding; subcontrol-position: center right; width: 28px;
             border: none; background: transparent;
@@ -403,8 +462,18 @@ QString styleSheet(bool light)
         QListWidget#phantomLibraryList::item { padding: 5px 8px; border-radius: 7px; }
         QListWidget#phantomLibraryList::item:selected { background: #30243F; color: @text@; }
         QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
-        QComboBox#phantomField QAbstractItemView { background: @surface@; color: @text@; selection-background-color: #30243F;
-                                                border: 1px solid #30303A; padding: 4px; outline: 0; }
+        QLabel#phantomLibraryCover { background: @surface@; border-radius: 8px; }
+        QTabWidget#phantomLibraryTabs::pane { background: @surface@; border: 0; border-radius: 8px; margin-top: 6px; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab { background: #252531; color: @text@;
+            border: 1px solid transparent; border-radius: 7px; padding: 7px 12px; margin-right: 4px; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab:selected { background: #30243F; color: #F1E8FF; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab:focus { border-color: @focus@; }
+        QFrame#phantomComboPopup { background: @surface@; border: 1px solid #30303A; border-radius: 9px; }
+        QListView#phantomComboList { background: @surface@; color: @text@; selection-background-color: #30243F;
+                                    selection-color: #F1E8FF; border: none; padding: 5px; outline: 0; }
+        QListView#phantomComboList::item { min-height: 26px; padding: 4px 8px; border-radius: 6px; }
+        QListView#phantomComboList::item:hover:!selected { color: @text@; background: #2C2C38; }
+        QListView#phantomComboList::item:selected { background: #30243F; color: #F1E8FF; }
         QListView#phantomDiscoverResults { border: 0; background: @surface@; }
         QWidget#phantomDiscover QScrollBar:vertical, QWidget#phantomLibrary QScrollBar:vertical
             { width: 10px; background: transparent; margin: 0; }

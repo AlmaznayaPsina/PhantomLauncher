@@ -312,7 +312,8 @@ bool AccountData::resumeStateFromV3(QJsonObject data)
         yggdrasilToken.token = "0";
 
     minecraftProfile = profileFromJSONV3(data, "profile");
-    if (!entitlementFromJSONV3(data, minecraftEntitlement)) {
+    hasStoredEntitlement = entitlementFromJSONV3(data, minecraftEntitlement);
+    if (!hasStoredEntitlement) {
         if (minecraftProfile.validity != Validity::None) {
             minecraftEntitlement.canPlayMinecraft = true;
             minecraftEntitlement.ownsMinecraft = true;
@@ -339,7 +340,8 @@ QJsonObject AccountData::saveState() const
 
     tokenToJSONV3(output, yggdrasilToken, "ygg");
     profileToJSONV3(output, minecraftProfile, "profile");
-    entitlementToJSONV3(output, minecraftEntitlement);
+    if (hasStoredEntitlement || minecraftEntitlement.validity == Validity::Certain)
+        entitlementToJSONV3(output, minecraftEntitlement);
     return output;
 }
 

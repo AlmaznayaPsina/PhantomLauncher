@@ -117,6 +117,10 @@ class MinecraftAccount : public QObject, public Usable {
     AccountType accountType() const noexcept { return data.type; }
 
     bool ownsMinecraft() const { return data.type != AccountType::Offline && data.minecraftEntitlement.ownsMinecraft; }
+    bool hasRecordedOwnership() const
+    {
+        return ownsMinecraft() && (data.hasStoredEntitlement || data.minecraftEntitlement.validity == Validity::Certain);
+    }
 
     bool hasProfile() const { return data.profileId().size() != 0; }
 

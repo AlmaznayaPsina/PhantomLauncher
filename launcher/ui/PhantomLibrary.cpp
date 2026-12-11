@@ -21,10 +21,12 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
+#include <QProgressBar>
 #include <QSaveFile>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <QTabWidget>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -34,21 +36,28 @@
 #include "settings/SettingsObject.h"
 #include "InstanceList.h"
 #include "LaunchController.h"
-#include "MMCTime.h"
 #include "PhantomVisuals.h"
 #include "StringUtils.h"
 #include "icons/IconList.h"
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/auth/AccountList.h"
 
 namespace {
 
 QString caption(const char* ru, const char* en)
 {
-    const bool russian = APPLICATION_DYN ? APPLICATION->settings()->get("Language").toString().startsWith("ru")
-                                        : QLocale::system().language() == QLocale::Russian;
-    return QString::fromUtf8(russian ? ru : en);
+    return QString::fromUtf8(PhantomVisuals::russian() ? ru : en);
+}
+
+QString playTime(qint64 seconds)
+{
+    if (seconds < 60)
+        return caption("%1 с", "%1 s").arg(QLocale().toString(qMax<qint64>(0, seconds)));
+    if (seconds < 3600)
+        return caption("%1 мин", "%1 min").arg(QLocale().toString(seconds / 60));
+    return caption("%1 ч %2 мин", "%1 h %2 min").arg(QLocale().toString(seconds / 3600), QLocale().toString(seconds / 60 % 60));
 }
 
 QStringList readIds(const QVariant& setting)
@@ -80,7 +89,10 @@ QPixmap coverPixmap(const MinecraftInstance& instance)
 {
     QImageReader reader(coverFile(instance));
     const auto picture = reader.read();
-    return picture.isNull() ? APPLICATION->icons()->getIcon(instance.iconKey()).pixmap(96, 96) : QPixmap::fromImage(picture);
+    if (!picture.isNull())
+        return QPixmap::fromImage(picture);
+    return APPLICATION_DYN ? APPLICATION->icons()->getIcon(instance.iconKey()).pixmap(48, 48)
+                           : PhantomVisuals::icon(PhantomVisuals::Icon::Library).pixmap(48, 48);
 }
 
 }  // namespace
@@ -119,7 +131,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     m_sort->setAccessibleName(caption("Сортировка", "Sort"));
     m_sort->setCurrentIndex(settings->get("PhantomLibraryManualSort").toBool() ? 1 : 0);
     for (auto* combo : { m_filter, m_sort }) {
-        PhantomVisuals::roundPopup(combo->view()->window(), 8);
+        PhantomVisuals::prepareComboBox(combo);
         choices->addWidget(combo, 1);
     }
     listColumn->addLayout(choices);
@@ -142,35 +154,70 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     auto* body = new QWidget;
     body->setObjectName("phantomLibraryDetails");
     auto* content = new QVBoxLayout(body);
+    auto* heading = new QHBoxLayout;
     m_cover = new QLabel;
+    m_cover->setObjectName("phantomLibraryCover");
     m_cover->setAlignment(Qt::AlignCenter);
-    m_cover->setMinimumHeight(136);
-    content->addWidget(m_cover);
+    m_cover->setFixedSize(134, 64);
+    heading->addWidget(m_cover);
     m_title = PhantomVisuals::label({}, "phantomTitle");
-    content->addWidget(m_title);
+    heading->addWidget(m_title, 1);
+    content->addLayout(heading);
+    m_tabs = new QTabWidget;
+    m_tabs->setObjectName("phantomLibraryTabs");
+    auto* overview = new QWidget;
+    auto* overviewLayout = new QVBoxLayout(overview);
     m_meta = PhantomVisuals::label({}, "phantomMuted");
-    content->addWidget(m_meta);
-    m_detailActions = new QWidget;
-    auto* tabs = new QVBoxLayout(m_detailActions);
-    tabs->setContentsMargins(0, 0, 0, 0);
-    const auto addPage = [&](const QString& name, const QString& page) {
-        auto* open = button(name);
-        tabs->addWidget(open);
-        connect(open, &QPushButton::clicked, this, [this, page] {
-            if (selected())
-                emit pageRequested(m_selectedId, page);
-        });
+    overviewLayout->addWidget(m_meta);
+    overviewLayout->addStretch();
+    m_tabs->addTab(overview, caption("Обзор", "Overview"));
+    const auto addTab = [&](const QString& title, const QString& hint, const QList<QPair<QString, QString>>& links) {
+        auto* panel = new QWidget;
+        auto* tab = new QVBoxLayout(panel);
+        tab->addWidget(PhantomVisuals::label(hint, "phantomMuted"));
+        auto* actions = new QHBoxLayout;
+        for (const auto& link : links) {
+            auto* open = button(link.first);
+            actions->addWidget(open);
+            connect(open, &QPushButton::clicked, this, [this, page = link.second] {
+                if (selected())
+                    emit pageRequested(m_selectedId, page);
+            });
+        }
+        tab->addLayout(actions);
+        tab->addStretch();
+        m_tabs->addTab(panel, title);
     };
-    addPage(caption("Моды", "Mods"), "mods");
-    addPage(caption("Шейдеры", "Shaders"), "shaderpacks");
-    addPage(caption("Ресурс-паки", "Resource packs"), "resourcepacks");
-    addPage(caption("Миры", "Worlds"), "worlds");
-    addPage(caption("Настройки установки", "Instance settings"), "settings");
-    content->addWidget(m_detailActions);
+    addTab(caption("Моды", "Mods"), caption("Управление содержимым установки", "Manage installed content"),
+           {{ caption("Моды", "Mods"), "mods" }, { caption("Шейдеры", "Shaders"), "shaderpacks" },
+            { caption("Ресурс-паки", "Resource packs"), "resourcepacks" }});
+    addTab(caption("Миры", "Worlds"), caption("Сохранения этой установки", "Saves for this installation"),
+           {{ caption("Управление мирами", "Manage worlds"), "worlds" }});
+    addTab(caption("Настройки", "Settings"), caption("Параметры Java, памяти и запуска", "Java, memory and launch options"),
+           {{ caption("Настройки установки", "Instance settings"), "settings" }});
+    content->addWidget(m_tabs);
     content->addStretch();
     scroll->setWidget(body);
     m_status = PhantomVisuals::label({}, "phantomMuted");
+    m_status->setObjectName("phantomLaunchStatus");
+    m_status->setWordWrap(false);
     details->addWidget(m_status);
+    m_progress = new QProgressBar;
+    m_progress->setObjectName("phantomProgress");
+    m_progress->setFixedHeight(7);
+    m_progress->setTextVisible(false);
+    auto progressPolicy = m_progress->sizePolicy();
+    progressPolicy.setRetainSizeWhenHidden(true);
+    m_progress->setSizePolicy(progressPolicy);
+    m_progress->hide();
+    details->addWidget(m_progress);
+    auto* licensing = new QHBoxLayout;
+    m_license = PhantomVisuals::label({}, "phantomMuted");
+    licensing->addWidget(m_license, 1);
+    m_connectAccount = button(caption("Открыть профиль", "Open profile"));
+    licensing->addWidget(m_connectAccount);
+    connect(m_connectAccount, &QPushButton::clicked, this, &PhantomLibrary::licenseRequested);
+    details->addLayout(licensing);
     auto* controls = new QHBoxLayout;
     m_play = button(caption("Играть", "Play"), true);
     controls->addWidget(m_play, 1);
@@ -224,6 +271,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     });
     connect(m_play, &QPushButton::clicked, this, [this] {
         if (selected()) {
+            m_launchMessage.clear();
             m_inFlightId = m_selectedId;
             emit playRequested(m_selectedId);
             refreshDetails();
@@ -257,8 +305,11 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     connect(instances, &QAbstractItemModel::rowsInserted, this, listChanged);
     connect(instances, &QAbstractItemModel::rowsRemoved, this, listChanged);
     connect(instances, &QAbstractItemModel::modelReset, this, listChanged);
-    if (APPLICATION_DYN)
+    if (APPLICATION_DYN) {
         connect(APPLICATION, &Application::updateAllowedChanged, this, &PhantomLibrary::refreshLaunch);
+        connect(APPLICATION->accounts(), &AccountList::listChanged, this, &PhantomLibrary::refreshLaunch);
+        connect(APPLICATION->accounts(), &AccountList::defaultAccountChanged, this, &PhantomLibrary::refreshLaunch);
+    }
     auto* timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this] {
         if (isVisible() && !m_inFlightId.isEmpty())
@@ -302,7 +353,8 @@ void PhantomLibrary::refresh()
     qint64 duration = 0;
     for (int i = 0; i < m_instances->count(); ++i) {
         auto* instance = m_instances->at(i);
-        duration += instance->totalTimePlayed();
+        if (instance->countTimePlayed())
+            duration += instance->totalTimePlayed();
         const auto game = instance->getPackProfile()->getComponentVersion("net.minecraft");
         const auto query = m_search->text().trimmed();
         if (!query.isEmpty() && !instance->name().contains(query, Qt::CaseInsensitive) && !game.contains(query, Qt::CaseInsensitive))
@@ -337,7 +389,9 @@ void PhantomLibrary::refresh()
                                 ? QAbstractItemView::InternalMove : QAbstractItemView::NoDragDrop);
     for (auto* instance : entries) {
         const auto name = m_favorites.contains(instance->id()) ? QStringLiteral("★ ") + instance->name() : instance->name();
-        auto* item = new QListWidgetItem(APPLICATION->icons()->getIcon(instance->iconKey()), name, m_list);
+        const auto icon = APPLICATION_DYN ? APPLICATION->icons()->getIcon(instance->iconKey())
+                                          : PhantomVisuals::icon(PhantomVisuals::Icon::Library);
+        auto* item = new QListWidgetItem(icon, name, m_list);
         item->setData(Qt::UserRole, instance->id());
         item->setFlags(item->flags() & ~Qt::ItemIsDropEnabled);
         item->setSizeHint(QSize(0, 44));
@@ -359,7 +413,7 @@ void PhantomLibrary::refresh()
                                                              : caption("подсчёт…", "calculating…");
     m_summary->setText(caption("Установки: %1   ·   В игре: %2   ·   На диске: %3",
                                "Installations: %1   ·   Play time: %2   ·   On disk: %3")
-                           .arg(m_instances->count()).arg(Time::humanReadableDuration(static_cast<double>(duration)), disk));
+                           .arg(m_instances->count()).arg(playTime(duration), disk));
     refreshDetails();
 }
 
@@ -370,16 +424,99 @@ void PhantomLibrary::refreshLaunch()
     auto* controller = active ? active->launchController() : nullptr;
     m_cancel->setVisible(controller != nullptr);
     m_cancel->setEnabled(controller && controller->canAbort());
-    m_play->setEnabled(instance && instance->canLaunch() && APPLICATION_DYN && APPLICATION->updatesAreAllowed());
+    bool verifyLicense = false;
+    bool firstOfflineLaunch = false;
+    if (instance && APPLICATION_DYN) {
+        auto* accounts = APPLICATION->accounts();
+        const auto account = LaunchController::selectedAccount(accounts, instance);
+        verifyLicense = !account || (account->accountType() == AccountType::Offline ? !LaunchController::hasOfflineEntitlement(accounts)
+                                                                                  : !account->ownsMinecraft());
+        firstOfflineLaunch = account && account->accountType() == AccountType::Offline && instance->lastLaunch() <= 0;
+    }
+    m_license->setVisible(verifyLicense || firstOfflineLaunch);
+    m_connectAccount->setVisible(verifyLicense || firstOfflineLaunch);
+    if (verifyLicense)
+        m_license->setText(caption("Чтобы играть, один раз подтвердите владение Minecraft через Microsoft.",
+                                   "To play, verify Minecraft ownership once through Microsoft."));
+    else if (firstOfflineLaunch)
+        m_license->setText(caption("Если файлы этой установки ещё не загружены, сначала запустите её с аккаунтом Microsoft.",
+                                   "If this installation still needs game files, launch it with your Microsoft account first."));
+    m_play->setEnabled(instance && instance->canLaunch() && APPLICATION_DYN && APPLICATION->updatesAreAllowed() && !verifyLicense);
     if (!controller)
         m_inFlightId.clear();
     auto* task = active ? active->getLaunchTask() : (instance ? instance->getLaunchTask() : nullptr);
-    auto state = controller ? controller->getStatus() : QString();
-    if (task && task->pid() > 0)
+    auto state = controller ? controller->getStatus() : m_launchMessage;
+    if (m_progressTask && !m_progressStatus.isEmpty())
+        state = m_progressStatus;
+    else if (task && task->pid() > 0)
         state = caption("Игра запущена", "Game running");
     else if (state.isEmpty() && (controller || (instance && instance->isRunning())))
         state = caption("Подготовка запуска…", "Preparing launch…");
-    m_status->setText(state);
+    state = state.simplified();
+    m_status->setToolTip(state);
+    m_status->setText(m_status->fontMetrics().elidedText(state, Qt::ElideRight, qMax(240, m_status->width())));
+}
+
+void PhantomLibrary::watchLaunch(LaunchController* controller)
+{
+    connect(controller, &LaunchController::progressTaskChanged, this, &PhantomLibrary::setProgressTask);
+    connect(controller, &Task::failed, this, [this](const QString& reason) {
+        m_launchMessage = caption("Ошибка запуска: %1", "Launch error: %1").arg(reason);
+    });
+    connect(controller, &Task::aborted, this, [this] {
+        m_launchMessage = caption("Запуск отменён", "Launch cancelled");
+    });
+    connect(controller, &Task::finished, this, [this] {
+        setProgressTask(nullptr);
+        QTimer::singleShot(0, this, &PhantomLibrary::refreshLaunch);
+    });
+    connect(controller, &Task::status, this, &PhantomLibrary::refreshLaunch);
+    connect(controller, &Task::abortStatusChanged, this, &PhantomLibrary::refreshLaunch);
+}
+
+void PhantomLibrary::setProgressTask(Task* task)
+{
+    if (m_progressTask)
+        disconnect(m_progressTask, nullptr, this, nullptr);
+    m_progressTask = task;
+    m_stepProgress = false;
+    m_progressStatus.clear();
+    m_progress->setRange(0, 0);
+    m_progress->setVisible(task != nullptr);
+    if (task) {
+        const auto update = [this](qint64 completed, qint64 total) {
+            if (total <= 0) {
+                m_progress->setRange(0, 0);
+                return;
+            }
+            const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
+            m_progress->setRange(0, 1000);
+            m_progress->setValue(qRound(1000 * ratio));
+        };
+        const auto describe = [this, task] {
+            m_progressStatus = task->getDetails().isEmpty() ? task->getStatus() : task->getDetails();
+            refreshLaunch();
+        };
+        connect(task, &Task::progress, this, [this, update](qint64 completed, qint64 total) {
+            if (!m_stepProgress)
+                update(completed, total);
+        });
+        connect(task, &Task::status, this, describe);
+        connect(task, &Task::details, this, describe);
+        connect(task, &Task::stepProgress, this, [this, update](const TaskStepProgress& step) {
+            if (step.state != TaskStepState::Running)
+                return;
+            m_stepProgress = true;
+            update(step.current, step.total);
+            m_progressStatus = step.details.isEmpty() ? step.status : step.details;
+            refreshLaunch();
+        });
+        if (task->getProgress() > 0)
+            update(task->getProgress(), task->getTotalProgress());
+        describe();
+    } else {
+        refreshLaunch();
+    }
 }
 
 void PhantomLibrary::refreshDetails()
@@ -389,7 +526,8 @@ void PhantomLibrary::refreshDetails()
     m_favorite->setEnabled(instance != nullptr);
     m_favorite->setChecked(m_favorites.contains(m_selectedId));
     m_favorite->setText(m_favorite->isChecked() ? caption("В избранном", "Favorited") : caption("В избранное", "Favorite"));
-    m_detailActions->setVisible(instance != nullptr);
+    m_tabs->setVisible(instance != nullptr);
+    m_cover->setVisible(instance != nullptr);
     m_actions->setEnabled(instance != nullptr);
     if (!instance) {
         m_cover->clear();
@@ -397,7 +535,10 @@ void PhantomLibrary::refreshDetails()
         m_meta->clear();
         return;
     }
-    m_cover->setPixmap(coverPixmap(*instance).scaled(qMax(100, m_cover->width()), 136, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    auto cover = coverPixmap(*instance);
+    if (cover.width() > m_cover->width() || cover.height() > m_cover->height())
+        cover = cover.scaled(m_cover->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    m_cover->setPixmap(cover);
     m_title->setText(instance->name());
     const auto* profile = instance->getPackProfile();
     QStringList components{ QStringLiteral("Minecraft ") + profile->getComponentVersion("net.minecraft") };
@@ -416,7 +557,7 @@ void PhantomLibrary::refreshDetails()
     m_meta->setText(components.join(QStringLiteral(" · ")) + "\n" +
                     caption("Файлы модов: %1  ·  На диске: %2\nВ игре: %3  ·  Последний запуск: %4\nПамять: до %5 МиБ\nJava: %6",
                             "Mod files: %1  ·  On disk: %2\nPlay time: %3  ·  Last played: %4\nMemory: up to %5 MiB\nJava: %6")
-                        .arg(files).arg(disk, Time::humanReadableDuration(static_cast<double>(instance->totalTimePlayed())), last)
+                        .arg(files).arg(disk, playTime(instance->totalTimePlayed()), last)
                         .arg(instance->settings()->get("MaxMemAlloc").toInt())
                         .arg(instance->settings()->get("JavaPath").toString().isEmpty() ? caption("Автовыбор", "Automatic")
                                                                                        : instance->settings()->get("JavaPath").toString()));

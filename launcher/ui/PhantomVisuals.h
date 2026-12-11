@@ -11,6 +11,7 @@
 #include <QWidget>
 
 class QMenu;
+class QComboBox;
 class QPainter;
 
 namespace PhantomVisuals {
@@ -32,6 +33,9 @@ enum class Icon { Library, Skin, Download, Appearance, Settings, Profile, Menu, 
 QIcon icon(Icon shape);
 void prepareMenu(QMenu* menu);
 void roundPopup(QWidget* popup, int cornerRadius);
+void prepareComboBox(QComboBox* combo);
+bool russian();
+bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel);
 
 class Chip final : public QPushButton {
    public:

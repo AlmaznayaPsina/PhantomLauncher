@@ -7,9 +7,11 @@
 #include <QDir>
 #include <QLabel>
 #include <QMenu>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTabWidget>
 #include <QTest>
 #include <QToolButton>
 
@@ -26,12 +28,19 @@
 #include "ui/PhantomHome.h"
 #include "ui/PhantomLibrary.h"
 #include "InstanceList.h"
+#include "LaunchController.h"
+#include "minecraft/auth/AccountList.h"
+#include "minecraft/PackProfile.h"
 #include "settings/INISettingsObject.h"
 #include <QListWidget>
 #include <QScrollArea>
 #include "ui/PhantomVisuals.h"
 
 namespace {
+
+class SampleProgressTask final : public Task {
+    void executeTask() override {}
+};
 
 class CaptureCatalog final : public Discover::Catalog {
    public:
@@ -149,6 +158,34 @@ class PhantomHomeTest : public QObject {
         QVERIFY(popup.mask().contains(QPoint(popup.width() - 3, popup.height() / 2)));
     }
 
+    void cachedOwnership()
+    {
+        AccountList accounts;
+        const auto local = MinecraftAccount::createOffline("PhantomTest");
+        accounts.addAccount(local);
+        accounts.setDefaultAccount(local);
+        QVERIFY(!LaunchController::hasOfflineEntitlement(&accounts));
+
+        auto microsoftData = local->saveToJson();
+        microsoftData.insert("type", "MSA");
+        microsoftData.remove("entitlement");
+        const auto legacy = MinecraftAccount::loadFromJsonV3(microsoftData);
+        QVERIFY(legacy);
+        QVERIFY(!legacy->hasRecordedOwnership());
+        QVERIFY(!legacy->saveToJson().contains("entitlement"));
+
+        microsoftData.insert("entitlement", QJsonObject{{ "ownsMinecraft", true }, { "canPlayMinecraft", true }});
+        const auto owner = MinecraftAccount::loadFromJsonV3(microsoftData);
+        QVERIFY(owner);
+        QVERIFY(owner->hasRecordedOwnership());
+        AccountList ownerAndLocal;
+        ownerAndLocal.addAccount(MinecraftAccount::createOffline("OtherLocal"));
+        ownerAndLocal.addAccount(owner);
+        QVERIFY(LaunchController::hasOfflineEntitlement(&ownerAndLocal));
+        ownerAndLocal.removeAccount(ownerAndLocal.index(1, 0));
+        QVERIFY(!LaunchController::hasOfflineEntitlement(&ownerAndLocal));
+    }
+
     void layout_data()
     {
         QTest::addColumn<QSize>("size");
@@ -185,7 +222,30 @@ class PhantomHomeTest : public QObject {
         librarySettings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
         librarySettings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
         librarySettings.registerSetting("PhantomLibraryManualSort", false);
-        InstanceList instances(&librarySettings, {});
+        for (const auto* setting : { "ShowGameTime", "RecordGameTime", "PreLoadCommand", "PreLaunchCommand", "WrapperCommand",
+                                     "PostExitCommand", "ShowConsole", "AutoCloseConsole", "ShowConsoleOnError", "LogPrePostOutput",
+                                     "ConsoleMaxLines", "ConsoleOverflowStop" })
+            librarySettings.registerSetting(setting);
+        QDir root(libraryRoot.path());
+        for (const auto* id : { "vanilla-test", "fabric-test" }) {
+            QVERIFY(root.mkpath(id));
+            QFile config(root.filePath(QString(id) + "/instance.cfg"));
+            QVERIFY(config.open(QIODevice::WriteOnly));
+            config.write(id == QStringLiteral("fabric-test") ? "name=Fabric test installation\nlastLaunchTime=1000\ntotalTimePlayed=3720\n"
+                                                             : "name=Vanilla test installation\n");
+        }
+        InstanceList instances(&librarySettings, { root.absolutePath() });
+        QCOMPARE(instances.loadList(), InstanceList::NoError);
+        QCOMPARE(instances.count(), 2);
+        for (int i = 0; i < instances.count(); ++i) {
+            auto* installed = instances.at(i);
+            installed->settings()->registerSetting("MaxMemAlloc", 4096);
+            installed->settings()->registerSetting("JavaPath", QString());
+            installed->settings()->registerSetting("UseLatestMinecraftVersion", false);
+            QVERIFY(installed->getPackProfile()->setComponentVersion("net.minecraft", "1.21.1"));
+            if (installed->id() == QStringLiteral("fabric-test"))
+                QVERIFY(installed->getPackProfile()->setComponentVersion("net.fabricmc.fabric-loader", "0.16.0"));
+        }
         auto* library = new PhantomLibrary(&instances, &librarySettings);
         PhantomHome home(library, {}, nullptr, captureCatalog);
         auto* tools = new QMenu(&home);
@@ -301,6 +361,22 @@ class PhantomHomeTest : public QObject {
         const auto* list = library->findChild<QListWidget*>("phantomLibraryList");
         const auto* details = library->findChild<QScrollArea*>();
         QVERIFY(list && details && list->isVisible() && details->isVisible());
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Fabric test installation"));
+        auto* libraryTabs = library->findChild<QTabWidget*>("phantomLibraryTabs");
+        QVERIFY(libraryTabs && libraryTabs->isVisible());
+        QCOMPARE(libraryTabs->count(), 4);
+        QVERIFY(library->findChild<QLabel*>("phantomLaunchStatus"));
+        LaunchController progressController;
+        SampleProgressTask sample;
+        library->watchLaunch(&progressController);
+        emit progressController.progressTaskChanged(&sample);
+        sample.setProgress(3'000'000'000LL, 4'000'000'000LL);
+        const auto* progressBar = library->findChild<QProgressBar*>("phantomProgress");
+        QVERIFY(progressBar && progressBar->isVisible());
+        QCOMPARE(progressBar->value(), 750);
+        emit progressController.progressTaskChanged(nullptr);
+        QVERIFY(!progressBar->isVisible());
         QVERIFY(list->mapTo(library, QPoint()).x() < details->mapTo(library, QPoint()).x());
         if (!captureDir.isEmpty()) {
             const bool compact = DiscoverPage::usesCompactLayout(home.discover()->size());

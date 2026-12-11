@@ -87,7 +87,7 @@ bool createLocalProfile(Application& app, QWidget* parent, bool russian, bool li
     panel.setObjectName("phantomWelcome");
     panel.setWindowTitle("Phantom Launcher");
     panel.setStyleSheet(PhantomVisuals::styleSheet(light));
-    panel.resize(440, 265);
+    panel.setFixedWidth(440);
     auto* layout = new QVBoxLayout(&panel);
     layout->setContentsMargins(30, 26, 30, 26);
     layout->setSpacing(13);
@@ -135,15 +135,22 @@ bool createLocalProfile(Application& app, QWidget* parent, bool russian, bool li
         auto* info = new QFrame;
         info->setObjectName("phantomPanel");
         auto* warning = new QVBoxLayout(info);
-        warning->addWidget(PhantomVisuals::label(textFor("Ограничения локального аккаунта", "Local account limitations"), "phantomHeading"));
+        auto* warningTitle = PhantomVisuals::label(textFor("Ограничения локального аккаунта", "Local account limitations"), "phantomHeading");
+        warningTitle->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+        warning->addWidget(warningTitle);
         warning->addWidget(PhantomVisuals::label(textFor(
             "Некоторые возможности Minecraft будут недоступны. Например, подключение к Hypixel и другим серверам, требующим официальной авторизации.",
             "Some Minecraft features will be unavailable, such as joining Hypixel or other servers that require official authentication.")));
+        warning->addWidget(PhantomVisuals::label(textFor(
+            "Для полной версии нужно один раз войти с Microsoft-аккаунтом, которому принадлежит Minecraft. После проверки лицензии и загрузки файлов можно играть офлайн под локальным никнеймом.",
+            "To play the full game, sign in once with a Microsoft account that owns Minecraft. After the license is verified and the files are downloaded, you can play offline with your local username.")));
         layout->insertWidget(layout->count() - 1, info);
         layout->insertWidget(layout->count() - 1, PhantomVisuals::label(textFor(
             "Подключить аккаунт Microsoft можно в любое время в разделе «Профиль».",
             "You can connect a Microsoft account at any time in Profile."), "phantomMuted"));
         proceed->setText(textFor("Понятно", "Got it"));
+        layout->activate();
+        panel.adjustSize();
     });
     panel.exec();
     return created;
@@ -203,7 +210,7 @@ bool showPhantomWelcome(Application& app)
     language->addItem("English", "en_US");
     language->setCurrentIndex(QLocale::system().language() == QLocale::Russian ? 0 : 1);
     languageLabel->setBuddy(language);
-    PhantomVisuals::roundPopup(language->view()->window(), 8);
+    PhantomVisuals::prepareComboBox(language);
     languageRow->addWidget(language);
     layout->addLayout(languageRow);
 

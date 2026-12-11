@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QHash>
+#include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
@@ -11,6 +12,10 @@ class QLineEdit;
 class QComboBox;
 class QMenu;
 class QPushButton;
+class QProgressBar;
+class QTabWidget;
+class Task;
+class LaunchController;
 class InstanceList;
 class SettingsObject;
 class MinecraftInstance;
@@ -22,12 +27,14 @@ class PhantomLibrary final : public QWidget {
     PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent = nullptr);
     void addInstanceActions(const QList<QAction*>& actions);
     void setSelectedInstance(const QString& id);
+    void watchLaunch(LaunchController* controller);
 
    signals:
     void instanceSelected(const QString& id);
     void pageRequested(const QString& id, const QString& page);
     void playRequested(const QString& id);
     void cancelRequested(const QString& id);
+    void licenseRequested();
 
    protected:
     void showEvent(QShowEvent* event) override;
@@ -36,6 +43,7 @@ class PhantomLibrary final : public QWidget {
     void refresh();
     void refreshDetails();
     void refreshLaunch();
+    void setProgressTask(Task* task);
     void scanSizes();
     void chooseCover();
     QString coverPath() const;
@@ -52,11 +60,17 @@ class PhantomLibrary final : public QWidget {
     QLabel* m_title;
     QLabel* m_meta;
     QLabel* m_status;
+    QLabel* m_license;
+    QPushButton* m_connectAccount;
+    QProgressBar* m_progress;
+    QTabWidget* m_tabs;
+    QPointer<Task> m_progressTask;
+    QString m_launchMessage;
+    QString m_progressStatus;
     QPushButton* m_play;
     QPushButton* m_cancel;
     QPushButton* m_favorite;
     QMenu* m_actions;
-    QWidget* m_detailActions;
     QString m_selectedId;
     QString m_inFlightId;
     QStringList m_favorites;
@@ -65,4 +79,5 @@ class PhantomLibrary final : public QWidget {
     bool m_scanning = false;
     bool m_scanAgain = false;
     bool m_refreshQueued = false;
+    bool m_stepProgress = false;
 };

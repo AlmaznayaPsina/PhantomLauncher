@@ -105,7 +105,7 @@ QComboBox* field(QVBoxLayout* layout, const QString& caption)
     auto* control = new QComboBox;
     control->setObjectName("phantomField");
     control->setAccessibleName(caption);
-    PhantomVisuals::roundPopup(control->view()->window(), 8);
+    PhantomVisuals::prepareComboBox(control);
     auto* captionWidget = label(caption);
     captionWidget->setBuddy(control);
     layout->addWidget(captionWidget);

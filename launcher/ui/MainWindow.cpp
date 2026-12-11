@@ -1951,13 +1951,17 @@ void MainWindow::setupPhantomHome()
         if (auto* instance = APPLICATION->instances()->getInstanceById(id); instance && instance->canEdit())
             APPLICATION->showInstanceWindow(instance, page);
     });
-    connect(m_phantomLibrary, &PhantomLibrary::playRequested, this, [](const QString& id) {
+    connect(m_phantomLibrary, &PhantomLibrary::playRequested, this, [this](const QString& id) {
         if (auto* instance = APPLICATION->instances()->getInstanceById(id)) {
-            const auto account = APPLICATION->accounts()->defaultAccount();
+            const auto account = LaunchController::selectedAccount(APPLICATION->accounts(), instance);
             auto mode = account && account->accountType() == AccountType::Offline ? LaunchMode::Offline : LaunchMode::Normal;
-            APPLICATION->launch(instance, mode);
+            if (APPLICATION->launch(instance, mode, nullptr, account) && instance->launchController()) {
+                instance->launchController()->setInlineProgress();
+                m_phantomLibrary->watchLaunch(instance->launchController());
+            }
         }
     });
+    connect(m_phantomLibrary, &PhantomLibrary::licenseRequested, this, &MainWindow::on_actionManageAccounts_triggered);
     connect(m_phantomLibrary, &PhantomLibrary::cancelRequested, this, [](const QString& id) {
         if (auto* instance = APPLICATION->instances()->getInstanceById(id); instance && instance->launchController())
             instance->launchController()->abort();
