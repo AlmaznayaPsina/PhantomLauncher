@@ -42,9 +42,15 @@ jobs:
           cmake --preset "$CMAKE_PRESET" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET"
           cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
 
+      - name: Fetch public Modrinth data for visual checks
+        shell: bash
+        continue-on-error: true
+        run: python tests/capture_modrinth_snapshot.py visual-data
+
       - name: Run existing and Phantom tests
         env:
           PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
+          PHANTOM_MODRINTH_SNAPSHOT: ${{ github.workspace }}/visual-data/modrinth.json
           QT_QPA_FONTDIR: C:/Windows/Fonts
           QT_SCALE_FACTOR: '1'
         shell: bash
@@ -54,28 +60,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Phantom-Discover-screenshots
-          path: |
-            visual-captures/*.png
-            tests/testdata/phantom-visual/*.png
+          path: visual-captures/*.png
           if-no-files-found: error
-
-      - name: Record Discover comparison thumbnails
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          foreach ($capture in Get-ChildItem visual-captures/*.png) {
-            $image = [Drawing.Image]::FromFile($capture.FullName)
-            $thumbnail = $image.GetThumbnailImage(640, [int](640*$image.Height/$image.Width), $null, [IntPtr]::Zero)
-            $stream = [IO.MemoryStream]::new()
-            $thumbnail.Save($stream, [Drawing.Imaging.ImageFormat]::Jpeg)
-            $encoded = [Convert]::ToBase64String($stream.ToArray())
-            for ($offset=0; $offset -lt $encoded.Length; $offset+=2000) {
-              "PHANTOM_CAPTURE $($capture.BaseName) $($encoded.Substring($offset,[Math]::Min(2000,$encoded.Length-$offset)))"
-            }
-            $stream.Dispose()
-            $thumbnail.Dispose()
-            $image.Dispose()
-          }
 
       - name: Package portable ZIP
         shell: pwsh
