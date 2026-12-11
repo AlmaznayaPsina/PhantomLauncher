@@ -16,6 +16,7 @@
 #include "ui/DiscoverPage.h"
 #include "ui/themes/DarkTheme.h"
 #include <QApplication>
+#include <QFontDatabase>
 #include <QMenu>
 #include "ui/PhantomHome.h"
 
@@ -69,6 +70,13 @@ class PhantomHomeTest : public QObject {
         QFETCH(QSize, size);
         const auto captureDir = qEnvironmentVariable("PHANTOM_VISUAL_CAPTURES");
         if (!captureDir.isEmpty()) {
+            const QDir fonts(qEnvironmentVariable("QT_QPA_FONTDIR"));
+            for (const auto* filename : { "segoeui.ttf", "segoeuib.ttf", "seguisym.ttf" }) {
+                const auto fontPath = fonts.filePath(filename);
+                if (QFile::exists(fontPath))
+                    QFontDatabase::addApplicationFont(fontPath);
+            }
+            QApplication::setFont(QFont(QStringLiteral("Segoe UI")));
             QApplication::setStyle("Fusion");
             QApplication::setPalette(DarkTheme().colorScheme());
         }
