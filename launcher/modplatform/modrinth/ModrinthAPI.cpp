@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-FileCopyrightText: 2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -350,9 +350,9 @@ QUrl ModrinthAPI::searchProjectsURL(const SearchArgs& args)
 {
     QStringList getArguments;
     getArguments.append(QString("offset=%1").arg(args.offset));
-    getArguments.append(QString("limit=%1").arg(ResourceAPI::SearchPageSize));
+    getArguments.append(QString("limit=%1").arg(args.limit));
     if (args.search.has_value()) {
-        getArguments.append(QString("query=%1").arg(args.search.value()));
+        getArguments.append(QString("query=%1").arg(QString::fromLatin1(QUrl::toPercentEncoding(args.search.value()))));
     }
     if (args.sorting.has_value()) {
         getArguments.append(QString("index=%1").arg(args.sorting.value().name));

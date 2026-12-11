@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-10.
+// Modified by Phantom Launcher on 2026-12-11.
 // SPDX-FileCopyrightText: 2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
@@ -80,6 +80,7 @@ class ResourceAPI {
     struct SearchArgs {
         ModPlatform::ResourceType type{};
         int offset = 0;
+        int limit = SearchPageSize;
 
         std::optional<QString> search;
         std::optional<SortingMethod> sorting;

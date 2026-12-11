@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QHash>
+#include <tuple>
 
 #include "modplatform/ResourceAPI.h"
 
@@ -41,6 +42,28 @@ struct Filters {
     QStringList preferences;
 };
 
+enum class RelevanceTier { Unrelated, Partial, Recommended, Browse };
+
+struct Relevance {
+    RelevanceTier tier = RelevanceTier::Browse;
+    int genres = 0;
+    int experiences = 0;
+    int refinements = 0;
+    int related = 0;
+
+    auto score() const { return std::tuple(tier, genres, experiences, refinements, related); }
+};
+
+struct SearchRoute {
+    QString query;
+    QStringList categories;
+    bool recentlyUpdated = false;
+    bool operator==(const SearchRoute&) const = default;
+};
+
+QList<SearchRoute> searchPlan(const Filters& filters);
+int candidatesPerRoute(qsizetype routeCount);
+
 struct Recommendation {
     ModPlatform::IndexedPack project;
     ModPlatform::IndexedVersion file;
@@ -52,8 +75,13 @@ struct Recommendation {
     QString authorMemoryAmount;
     std::optional<PackComposition> composition;
     std::optional<QPair<int, int>> estimatedMemoryMiB;
+    Relevance relevance;
+    QStringList relatedThemes;
 };
 
+Recommendation assessProject(const ModPlatform::IndexedPack& project, const Filters& filters, const QString& authorBody = {});
+void shortlist(QList<Recommendation>& candidates, const Filters& filters);
+void sortRecommendations(QList<Recommendation>& results);
 std::optional<Recommendation> recommend(const ModPlatform::IndexedPack& project,
                                         const QList<ModPlatform::IndexedVersion>& versions,
                                         const Filters& filters,
@@ -74,7 +102,8 @@ class Catalog : public QObject {
     void failed(const QString& message);
 
    private:
-    void verify(const QList<ModPlatform::IndexedPack>& projects, const Filters& filters);
+    void describe(const QList<ModPlatform::IndexedPack>& projects, const Filters& filters, bool more, bool incomplete);
+    void verify(QList<Recommendation> candidates, const Filters& filters, bool more, bool incomplete);
     NetJob::Ptr m_job;
 };
 

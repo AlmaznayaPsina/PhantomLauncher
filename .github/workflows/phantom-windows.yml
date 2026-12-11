@@ -47,10 +47,15 @@ jobs:
         continue-on-error: true
         run: python tests/capture_modrinth_snapshot.py visual-data
 
+      - name: Fetch live Discover audit data
+        shell: bash
+        run: python tests/audit_discover.py visual-data/discover-audit.json
+
       - name: Run existing and Phantom tests
         env:
           PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
           PHANTOM_MODRINTH_SNAPSHOT: ${{ github.workspace }}/visual-data/modrinth.json
+          PHANTOM_RELEVANCE_AUDIT: ${{ github.workspace }}/visual-data/discover-audit.json
           QT_QPA_FONTDIR: C:/Windows/Fonts
           QT_SCALE_FACTOR: '1'
         shell: bash

@@ -26,6 +26,7 @@
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "Application.h"
 #include "HardwareInfo.h"
@@ -172,6 +173,11 @@ QString recommendationReason(const Discover::Recommendation& result)
     QStringList names;
     for (const auto& tag : result.matchedPreferences)
         names.append(tagName(tag));
+    if (result.relevance.tier == Discover::RelevanceTier::Partial) {
+        for (const auto& tag : result.relatedThemes)
+            names.append(tagName(tag));
+        return QObject::tr("Частичное совпадение: %1").arg(names.join(", "));
+    }
     if (names.isEmpty())
         return QObject::tr("Сборка из каталога Modrinth");
     return QObject::tr("Совпали предпочтения: %1").arg(names.join(", "));
@@ -602,13 +608,19 @@ void DiscoverPage::setBusy(bool busy)
 
 void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bool more, bool incomplete)
 {
-    const auto firstNewRow = m_results.size();
+    int firstNewRow = -1;
     for (const auto& item : results) {
         const auto id = item.project.addonId.toString();
-        if (m_seenProjects.contains(id))
+        if (m_seenProjects.contains(id) || item.relevance.tier == Discover::RelevanceTier::Unrelated)
             continue;
         m_seenProjects.insert(id);
-        m_results.push_back(item);
+        const auto position = std::find_if(m_results.cbegin(), m_results.cend(), [&](const auto& shown) {
+            return shown.relevance.tier < item.relevance.tier;
+        });
+        const int rowIndex = static_cast<int>(std::distance(m_results.cbegin(), position));
+        if (firstNewRow < 0 || rowIndex < firstNewRow)
+            firstNewRow = rowIndex;
+        m_results.insert(rowIndex, item);
         auto* row = new QStandardItem(item.project.name);
         row->setEditable(false);
         row->setToolTip(item.project.description);
@@ -620,21 +632,27 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
             cardDetails += tr(" · ОЗУ по данным автора: %1").arg(item.authorMemoryAmount);
         row->setData(cardDetails, versionRole);
         row->setAccessibleDescription(recommendationReason(item) + ". " + versionDetails(item));
-        m_model->appendRow(row);
+        m_model->insertRow(rowIndex, row);
     }
     m_offset = m_requestedOffset;
     m_hasMore = more;
     setBusy(false);
     if (m_results.isEmpty()) {
-        m_status->setText(more ? tr("На этой странице подходящих файлов нет. Можно проверить следующую.")
-                               : tr("Подходящие файлы не найдены. Попробуйте изменить фильтры."));
+        m_status->setText(more ? tr("В проверенных результатах совпадений нет. Можно продолжить поиск.")
+                               : tr("Подходящие сборки не найдены. Попробуйте изменить фильтры."));
     } else {
-        m_status->setText(tr("Показано сборок: %1").arg(m_results.size()));
+        const auto partial = std::count_if(m_results.cbegin(), m_results.cend(), [](const auto& row) {
+            return row.relevance.tier == Discover::RelevanceTier::Partial;
+        });
+        if (!m_query.preferences.isEmpty() && partial)
+            m_status->setText(tr("Рекомендации: %1 · Частичные совпадения: %2").arg(m_results.size() - partial).arg(partial));
+        else
+            m_status->setText(tr("Показано сборок: %1").arg(m_results.size()));
     }
     if (incomplete)
         m_status->setText(m_status->text() + " " + tr("Часть данных Modrinth недоступна."));
-    if (firstNewRow < m_results.size()) {
-        const auto first = m_model->index(static_cast<int>(firstNewRow), 0);
+    if (firstNewRow >= 0) {
+        const auto first = m_model->index(firstNewRow, 0);
         m_list->setCurrentIndex(first);
         m_list->scrollTo(first);
     }
@@ -699,8 +717,9 @@ void DiscoverPage::loadVisibleCovers()
         const auto key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex());
         const auto entry = APPLICATION->metacache()->resolveEntry("general", "discover/covers/" + key);
         const auto action = Net::Request::makeCached(url, entry);
-        connect(action.get(), &Task::succeeded, this, [this, entry, row, id] {
-            if (row >= m_results.size() || m_results.at(row).project.addonId.toString() != id)
+        const QPersistentModelIndex index(m_model->index(row, 0));
+        connect(action.get(), &Task::succeeded, this, [this, entry, index] {
+            if (!index.isValid())
                 return;
             QImageReader reader(entry->getFullPath());
             const auto size = reader.size();
@@ -709,7 +728,7 @@ void DiscoverPage::loadVisibleCovers()
             reader.setScaledSize(size.scaled(128, 128, Qt::KeepAspectRatio));
             const auto image = reader.read();
             if (!image.isNull())
-                m_model->item(row)->setIcon(QIcon(QPixmap::fromImage(image)));
+                m_model->itemFromIndex(index)->setIcon(QIcon(QPixmap::fromImage(image)));
         });
         job->addNetAction(action);
     }
