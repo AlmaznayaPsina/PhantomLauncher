@@ -2,6 +2,8 @@
 #include "PhantomVisuals.h"
 
 #include <QDir>
+#include <QIconEngine>
+#include <QMenu>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -22,53 +24,292 @@ QLabel* label(const QString& text, const QString& name)
     return widget;
 }
 
+namespace {
+
+void drawIcon(QPainter& painter, Icon shape, const QRectF& rect, const QColor& color)
+{
+    painter.save();
+    painter.translate(rect.topLeft());
+    painter.scale(rect.width() / 24, rect.height() / 24);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(color, 1.65, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    auto path = [&painter](std::initializer_list<QPointF> points) {
+        QPainterPath line;
+        bool first = true;
+        for (const QPointF& point : points) {
+            if (first)
+                line.moveTo(point);
+            else
+                line.lineTo(point);
+            first = false;
+        }
+        painter.drawPath(line);
+    };
+
+    switch (shape) {
+        case Icon::Library:
+            painter.drawRoundedRect(QRectF(3, 5, 18, 14), 2, 2);
+            painter.drawLine(QPointF(9, 5), QPointF(9, 19));
+            painter.drawLine(QPointF(12, 9), QPointF(17, 9));
+            break;
+        case Icon::Skin:
+        case Icon::Profile:
+            painter.drawEllipse(QRectF(8, 3.5, 8, 8));
+            painter.drawRoundedRect(QRectF(4.5, 14.5, 15, 6), 3, 3);
+            if (shape == Icon::Skin)
+                painter.drawLine(QPointF(9, 18), QPointF(15, 18));
+            break;
+        case Icon::Download:
+            path({ { 12, 3 }, { 12, 15 }, { 7, 10 } });
+            path({ { 12, 15 }, { 17, 10 } });
+            path({ { 4, 16 }, { 4, 20 }, { 20, 20 }, { 20, 16 } });
+            break;
+        case Icon::Appearance:
+            path({ { 12, 3 }, { 21, 12 }, { 12, 21 }, { 3, 12 }, { 12, 3 }, { 12, 21 } });
+            break;
+        case Icon::Settings:
+            for (const int y : { 6, 12, 18 })
+                painter.drawLine(QPointF(4, y), QPointF(20, y));
+            painter.setBrush(QColor(surface));
+            painter.drawEllipse(QPointF(9, 6), 2, 2);
+            painter.drawEllipse(QPointF(15, 12), 2, 2);
+            painter.drawEllipse(QPointF(10, 18), 2, 2);
+            break;
+        case Icon::Menu:
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            for (const int x : { 5, 12, 19 })
+                painter.drawEllipse(QPointF(x, 12), 1.5, 1.5);
+            break;
+        case Icon::Fullscreen:
+            path({ { 4, 9 }, { 4, 4 }, { 9, 4 } });
+            path({ { 15, 4 }, { 20, 4 }, { 20, 9 } });
+            path({ { 20, 15 }, { 20, 20 }, { 15, 20 } });
+            path({ { 9, 20 }, { 4, 20 }, { 4, 15 } });
+            break;
+        case Icon::Chevron:
+            path({ { 8, 5 }, { 15, 12 }, { 8, 19 } });
+            break;
+        case Icon::Check:
+            path({ { 5, 12 }, { 10, 17 }, { 19, 7 } });
+            break;
+        case Icon::Item:
+            painter.drawRoundedRect(QRectF(6, 6, 12, 12), 3, 3);
+            break;
+    }
+    painter.restore();
+}
+
+class PhantomIconEngine final : public QIconEngine {
+   public:
+    explicit PhantomIconEngine(Icon shape) : m_shape(shape) {}
+    QIconEngine* clone() const override { return new PhantomIconEngine(m_shape); }
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override
+    {
+        drawIcon(*painter, m_shape, rect, QColor(mode == QIcon::Disabled ? "#606070" :
+                                                state == QIcon::On ? focus : text));
+    }
+
+   private:
+    Icon m_shape;
+};
+
+void prepareMenuActions(QMenu* menu)
+{
+    for (auto* action : menu->actions()) {
+        if (auto* submenu = action->menu())
+            prepareMenu(submenu);
+        if (!action->isSeparator() && action->icon().isNull())
+            action->setIcon(icon(action->menu() ? Icon::Chevron : Icon::Item));
+    }
+}
+
+}  // namespace
+
+QIcon icon(Icon shape)
+{
+    return QIcon(new PhantomIconEngine(shape));
+}
+
+void prepareMenu(QMenu* menu)
+{
+    if (!menu || menu->property("phantomMenu").toBool())
+        return;
+    menu->setProperty("phantomMenu", true);
+    menu->setAttribute(Qt::WA_TranslucentBackground);
+    menu->setWindowFlag(Qt::NoDropShadowWindowHint);
+    menu->setStyleSheet(QStringLiteral(R"(
+        QMenu { background: %1; color: %2; border: 1px solid #30303A; border-radius: 12px; padding: 6px; font-size: 14px; }
+        QMenu::item { background: transparent; padding: 9px 26px 9px 36px; border-radius: 7px; }
+        QMenu::item:selected:enabled { color: #F1E8FF; background: #30243F; }
+        QMenu::item:disabled { color: #777787; }
+        QMenu::icon { left: 10px; }
+        QMenu::separator { height: 1px; background: #30303A; margin: 4px 8px; }
+    )").arg(surface, text));
+    prepareMenuActions(menu);
+    QObject::connect(menu, &QMenu::aboutToShow, menu, [menu] { prepareMenuActions(menu); });
+}
+
+Chip::Chip(const QString& caption, QWidget* parent) : QPushButton(caption, parent)
+{
+    setObjectName("discoverChip");
+    setCheckable(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+}
+
+QSize Chip::sizeHint() const
+{
+    // Reserve room for the check mark in both states.
+    return { fontMetrics().horizontalAdvance(text()) + 53, controlHeight };
+}
+
+void Chip::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QColor fill("#24242F");
+    QColor fore(PhantomVisuals::text);
+    if (!isEnabled()) {
+        fill = QColor("#202028");
+        fore = QColor("#88889A");
+    } else if (isDown()) {
+        fill = QColor(isChecked() ? "#6031A2" : "#343443");
+    } else if (isChecked()) {
+        fill = QColor(underMouse() ? "#8143CB" : "#7337BB");
+        fore = QColor("#FFFFFF");
+    } else if (underMouse()) {
+        fill = QColor("#2D2D3B");
+    }
+    const QRectF bounds = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
+    painter.setBrush(fill);
+    painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(focus), 2) : QPen(Qt::NoPen));
+    painter.drawRoundedRect(bounds, radius, radius);
+    painter.setPen(fore);
+    painter.drawText(rect().adjusted(13, 0, -30, 0), Qt::AlignVCenter | Qt::AlignLeft, text());
+    if (isChecked())
+        drawIcon(painter, Icon::Check, QRectF(width() - 28, (height() - 16) / 2.0, 16, 16), fore);
+}
+
+ChipLayout::ChipLayout()
+{
+    setContentsMargins(0, 0, 0, 0);
+    setSpacing(7);
+}
+
+ChipLayout::~ChipLayout()
+{
+    while (auto* item = takeAt(0))
+        delete item;
+}
+
+void ChipLayout::addItem(QLayoutItem* item)
+{
+    m_items.append(item);
+}
+
+QLayoutItem* ChipLayout::itemAt(int index) const
+{
+    return m_items.value(index);
+}
+
+QLayoutItem* ChipLayout::takeAt(int index)
+{
+    return index >= 0 && index < count() ? m_items.takeAt(index) : nullptr;
+}
+
+QSize ChipLayout::minimumSize() const
+{
+    QSize result;
+    for (const auto* item : m_items)
+        result = result.expandedTo(item->minimumSize());
+    return result;
+}
+
+QSize ChipLayout::sizeHint() const
+{
+    return minimumSize();
+}
+
+int ChipLayout::heightForWidth(int width) const
+{
+    return layoutItems(QRect(0, 0, width, 0), false);
+}
+
+void ChipLayout::setGeometry(const QRect& rect)
+{
+    QLayout::setGeometry(rect);
+    layoutItems(rect, true);
+}
+
+int ChipLayout::layoutItems(const QRect& rect, bool apply) const
+{
+    int x = rect.x(), y = rect.y(), rowHeight = 0;
+    for (auto* item : m_items) {
+        const QSize hint = item->sizeHint();
+        if (x != rect.x() && x + hint.width() > rect.x() + rect.width()) {
+            x = rect.x();
+            y += rowHeight + spacing();
+            rowHeight = 0;
+        }
+        if (apply)
+            item->setGeometry(QRect(QPoint(x, y), hint));
+        x += hint.width() + spacing();
+        rowHeight = qMax(rowHeight, hint.height());
+    }
+    return y + rowHeight - rect.y();
+}
+
 QString styleSheet()
 {
     return QStringLiteral(R"(
-        QWidget#phantomHome { background: #101014; color: #E0E0E8; font-family: "Segoe UI"; font-size: 14px; }
-        QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll { background: #101014; }
-        QFrame#phantomTop { background: #101014; border-bottom: 1px solid #292930; }
-        QFrame#phantomBottom { background: #101014; border-top: 1px solid #292930; }
-        QLabel#phantomBrand, QLabel#phantomHeading, QLabel#discoverPanelTitle, QLabel#discoverGroupTitle { color: #E0E0E8; }
-        QToolButton#phantomHeaderAction { border: 1px solid #34343F; border-radius: 6px; background: #23232D;
-                                         color: #E0E0E8; padding: 8px 12px; }
-        QToolButton[phantomTab="true"]::menu-indicator { image: none; width: 0; }
-        QFrame#phantomPanel { background: #1B1B23; border: 1px solid #2B2B35; border-radius: %1px; }
-        QLabel#phantomBrand, QLabel#phantomHeading { font-size: 14px; font-weight: bold; }
-        QLabel#phantomTitle, QLabel#phantomCategoryTitle { font-size: 27px; font-weight: bold; color: #E0E0E8; }
-        QLabel#phantomMuted { color: #ACACBC; }
-        QToolButton[phantomTab="true"], QPushButton[phantomNav="true"] { border: 1px solid transparent; padding: 10px 14px; color: #A1A1B0; }
-        QToolButton[phantomTab="true"]:checked, QPushButton[phantomNav="true"]:checked {
-            background: #21182C; color: #C89AFF; border-radius: 6px;
+        QWidget#phantomHome, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll {
+            background: @canvas@; color: @text@; font-family: "Segoe UI"; font-size: 15px;
         }
-        QPushButton#phantomMode:checked, QPushButton#discoverChip:checked {
-            border-color: #9855ED; background: #39254E; color: #D1ADFF;
-        }
-        QToolButton[phantomTab="true"]:hover, QPushButton[phantomNav="true"]:hover { background: #23232D; }
+        QFrame#phantomTop, QFrame#phantomBottom, QFrame#discoverActions { background: @canvas@; }
+        QFrame#phantomPanel { background: @surface@; border: 0; border-radius: %1px; }
+        QLabel#phantomBrand, QLabel#phantomHeading, QLabel#discoverPanelTitle, QLabel#discoverGroupTitle { color: @text@; font-weight: bold; }
+        QLabel#phantomBrand, QLabel#phantomHeading { font-size: 16px; }
+        QLabel#phantomTitle, QLabel#phantomCategoryTitle { font-size: 30px; font-weight: bold; color: @text@; }
+        QLabel#phantomMuted, QLabel#phantomDiscoverStatus { color: @muted@; font-size: 14px; }
+        QLabel#discoverPanelTitle { font-size: 17px; }
+        QLabel#discoverGroupTitle { font-size: 15px; }
+        QToolButton#phantomHeaderAction, QToolButton[phantomTab="true"], QToolButton[phantomNav="true"],
         QPushButton#phantomMode, QPushButton#phantomSecondary, QComboBox#phantomField, QLineEdit#phantomField {
-            padding: 6px 9px; border: 1px solid #3B3B48; border-radius: 5px; background: #23232D; color: #E0E0E8;
+            border: 1px solid transparent; border-radius: 9px; color: @text@; padding: 8px 13px;
         }
-        QPushButton#discoverChip {
-            font-size: 13px; padding: 7px 12px; border-radius: 6px; background: #23232D; border: 1px solid #34343F;
+        QToolButton#phantomHeaderAction, QPushButton#phantomMode, QPushButton#phantomSecondary,
+        QComboBox#phantomField, QLineEdit#phantomField { background: #252531; }
+        QToolButton#phantomHeaderAction:hover, QToolButton[phantomTab="true"]:hover, QToolButton[phantomNav="true"]:hover,
+        QPushButton#phantomSecondary:hover, QPushButton#phantomMode:hover { background: #2C2C38; }
+        QToolButton[phantomTab="true"]:checked, QToolButton[phantomNav="true"]:checked, QPushButton#phantomMode:checked {
+            background: #30213F; color: #E5CCFF;
         }
-        QPushButton#discoverChip:disabled { color: #777787; }
-        QPushButton#discoverChip:focus, QPushButton#discoverChip:hover { border-color: #9855ED; }
-        QWidget[compactLayout="true"] QPushButton#discoverChip { padding: 5px 9px; }
-        QLabel#discoverPanelTitle { font-size: 18px; font-weight: bold; }
-        QLabel#discoverGroupTitle { font-weight: bold; }
-        QListView#phantomDiscoverResults { border: 0; background: #1B1B23; }
-        QWidget#phantomDiscover QPushButton#phantomPrimary { background: #9855ED; border-color: #9855ED; }
-        QPushButton#phantomPrimary { background: #8544D0; color: white; border: 1px solid #8544D0; border-radius: 5px;
-                                    padding: 8px 14px; font-weight: bold; }
-        QPushButton#phantomPrimary:hover { background: #7A39C3; }
-        QPushButton#phantomPrimary:disabled { background: #23232D; border-color: #3B3B48; color: #ACACBC; }
+        QToolButton#phantomHeaderAction::menu-indicator, QToolButton[phantomTab="true"]::menu-indicator { image: none; width: 0; }
+        QToolButton#phantomHeaderAction:pressed, QToolButton[phantomTab="true"]:pressed, QToolButton[phantomNav="true"]:pressed {
+            background: #37284B;
+        }
+        QPushButton#phantomPrimary { background: #7337BB; color: white; border: 1px solid transparent; border-radius: 9px;
+                                    padding: 10px 16px; font-weight: bold; }
+        QPushButton#phantomPrimary:hover { background: #8143CB; }
+        QPushButton#phantomPrimary:pressed { background: #6031A2; }
+        QPushButton#phantomPrimary:disabled, QPushButton#phantomSecondary:disabled { background: #24242C; color: #8A8A9B; }
         QPushButton#phantomPrimary:focus, QPushButton#phantomSecondary:focus, QPushButton#phantomMode:focus,
-        QToolButton[phantomTab="true"]:focus, QPushButton[phantomNav="true"]:focus, QComboBox#phantomField:focus {
-            border-color: #C8A7F4;
-        }
-        QProgressBar#phantomProgress { border: 0; background: #23232D; }
-        QProgressBar#phantomProgress::chunk { background: #9855ED; }
-    )").arg(radius);
+        QToolButton#phantomHeaderAction:focus, QToolButton[phantomTab="true"]:focus, QToolButton[phantomNav="true"]:focus,
+        QComboBox#phantomField:focus { border-color: @focus@; }
+        QComboBox#phantomField QAbstractItemView { background: @surface@; color: @text@; selection-background-color: #30243F;
+                                                border: 1px solid #30303A; padding: 4px; outline: 0; }
+        QListView#phantomDiscoverResults { border: 0; background: @surface@; }
+        QWidget#phantomDiscover QScrollBar:vertical { width: 10px; background: transparent; margin: 0; }
+        QWidget#phantomDiscover QScrollBar::handle:vertical { background: #454454; min-height: 34px; border-radius: 4px; }
+        QWidget#phantomDiscover QScrollBar::handle:vertical:hover { background: #656279; }
+        QWidget#phantomDiscover QScrollBar::add-line:vertical, QWidget#phantomDiscover QScrollBar::sub-line:vertical { height: 0; }
+        QWidget#phantomDiscover QScrollBar::add-page:vertical, QWidget#phantomDiscover QScrollBar::sub-page:vertical { background: transparent; }
+        QProgressBar#phantomProgress { border: 0; border-radius: 2px; background: #282833; }
+        QProgressBar#phantomProgress::chunk { background: @accent@; }
+    )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent)
+      .replace("@text@", text).replace("@muted@", muted).replace("@focus@", focus);
 }
 
 QString Banner::imagePath(const QString& folder, const QString& name)

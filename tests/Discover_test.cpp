@@ -115,6 +115,52 @@ class DiscoverTest : public QObject {
         QCOMPARE(right.right(), 1920.0);
     }
 
+    void chipSelectionAndResultSummary()
+    {
+        auto* catalog = new FakeCatalog;
+        DiscoverPage page({}, nullptr, catalog);
+        page.resize(1100, 580);
+        page.show();
+        QCoreApplication::processEvents();
+        QPushButton* magic = nullptr;
+        QPushButton* quests = nullptr;
+        for (auto* chip : page.findChildren<QPushButton*>()) {
+            if (!magic && chip->property("preference") == QStringLiteral("magic"))
+                magic = chip;
+            if (chip->property("preference") == QStringLiteral("quests"))
+                quests = chip;
+        }
+        auto* search = action(page, "search");
+        auto* edit = action(page, "edit");
+        QVERIFY(magic && quests && search && edit);
+        const auto initialSize = magic->sizeHint();
+        const auto neighbor = quests->geometry();
+        magic->setFocus();
+        QTest::keyClick(magic, Qt::Key_Space);
+        quests->click();
+        QCoreApplication::processEvents();
+        QVERIFY(magic->isChecked() && quests->isChecked());
+        QCOMPARE(magic->sizeHint(), initialSize);
+        QCOMPARE(quests->geometry(), neighbor);
+
+        search->click();
+        const auto recommendation = Discover::recommend(project(), { file("pinned", "1.20.1", ModPlatform::Forge, "2026-03-01") }, catalog->query);
+        QVERIFY(recommendation.has_value());
+        emit catalog->pageReady({ *recommendation }, false, false);
+        QVERIFY(!magic->isVisible());
+        QVERIFY(edit->isVisible());
+        for (const auto* label : page.findChildren<QLabel*>()) {
+            if (label->property("discoverSummary").toBool()) {
+                QVERIFY(label->isVisible());
+                QVERIFY(label->text().contains("Магия"));
+                QVERIFY(label->text().contains("Квесты"));
+            }
+        }
+        edit->click();
+        QVERIFY(magic->isVisible());
+        QVERIFY(magic->isChecked() && quests->isChecked());
+    }
+
     void requestStates()
     {
         auto* catalog = new FakeCatalog;

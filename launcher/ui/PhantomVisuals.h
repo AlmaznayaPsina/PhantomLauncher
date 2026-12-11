@@ -1,16 +1,63 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <QIcon>
 #include <QImage>
+#include <QLayout>
+#include <QPushButton>
 #include <QLabel>
 #include <QPointF>
 #include <QWidget>
+
+class QMenu;
+class QPainter;
 
 namespace PhantomVisuals {
 
 inline constexpr int spacing = 12;
 inline constexpr int gutter = 20;
-inline constexpr int radius = 8;
+inline constexpr int radius = 10;
+inline constexpr int controlHeight = 38;
+inline constexpr auto canvas = "#101014";
+inline constexpr auto surface = "#1B1B23";
+inline constexpr auto accent = "#9855ED";
+inline constexpr auto text = "#E0E0E8";
+inline constexpr auto muted = "#A5A5B6";
+inline constexpr auto focus = "#DBC3FF";
+
+enum class Icon { Library, Skin, Download, Appearance, Settings, Profile, Menu, Fullscreen, Chevron, Check, Item };
+
+QIcon icon(Icon shape);
+void prepareMenu(QMenu* menu);
+
+class Chip final : public QPushButton {
+   public:
+    explicit Chip(const QString& caption, QWidget* parent = nullptr);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
+   protected:
+    void paintEvent(QPaintEvent* event) override;
+};
+
+class ChipLayout final : public QLayout {
+   public:
+    ChipLayout();
+    ~ChipLayout() override;
+    void addItem(QLayoutItem* item) override;
+    int count() const override { return static_cast<int>(m_items.size()); }
+    QLayoutItem* itemAt(int index) const override;
+    QLayoutItem* takeAt(int index) override;
+    QSize sizeHint() const override;
+    QSize minimumSize() const override;
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override;
+    void setGeometry(const QRect& rect) override;
+
+   private:
+    int layoutItems(const QRect& rect, bool apply) const;
+    QList<QLayoutItem*> m_items;
+};
 
 QLabel* label(const QString& text, const QString& name = {});
 QString styleSheet();

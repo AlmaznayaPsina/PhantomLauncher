@@ -18,6 +18,10 @@ class QPushButton;
 class QStackedWidget;
 class QToolButton;
 
+namespace Discover {
+class Catalog;
+}
+
 class PhantomHome : public QWidget {
     Q_OBJECT
 
@@ -27,7 +31,7 @@ class PhantomHome : public QWidget {
     static int versionKind(const QString& type);
     static QString bannerPath(const QString& root, const QString& section, const QString& category);
 
-    PhantomHome(QWidget* library, const QString& dataRoot, QWidget* parent = nullptr);
+    PhantomHome(QWidget* library, const QString& dataRoot, QWidget* parent = nullptr, Discover::Catalog* catalog = nullptr);
     void setAccountMenu(QMenu* menu, const QString& label);
     void setUtilitiesMenu(QMenu* menu);
     void setSelectedInstance(const QString& name);
@@ -79,7 +83,7 @@ class PhantomHome : public QWidget {
     QToolButton* m_profileAccounts;
     QLabel* m_profileAccount;
     QToolButton* m_utilities;
-    QPushButton* m_libraryButton;
+    QToolButton* m_libraryButton;
     QList<QToolButton*> m_tabs;
     QLabel* m_title;
     QLabel* m_description;

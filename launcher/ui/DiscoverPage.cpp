@@ -47,8 +47,8 @@ class ResultCard final : public QStyledItemDelegate {
         const QRect card = option.rect.adjusted(0, 3, -1, -3);
         const bool active = option.state.testFlag(QStyle::State_Selected);
         const bool focused = option.state.testFlag(QStyle::State_HasFocus);
-        painter->setBrush(QColor("#1B1B23"));
-        painter->setPen(QColor(focused ? "#C8A7F4" : active ? "#9855ED" : "#292930"));
+        painter->setBrush(QColor(active ? "#30243F" : "#24242E"));
+        painter->setPen(focused ? QPen(QColor(PhantomVisuals::focus), 1.5) : QPen(Qt::NoPen));
         painter->drawRoundedRect(card, PhantomVisuals::radius, PhantomVisuals::radius);
 
         const auto icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
@@ -60,11 +60,11 @@ class ResultCard final : public QStyledItemDelegate {
         QFont font = option.font;
         font.setBold(true);
         painter->setFont(font);
-        painter->setPen(QColor("#E0E0E8"));
+        painter->setPen(QColor(PhantomVisuals::text));
         painter->drawText(QRect(x, card.y() + 9, width, 23), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
         painter->setFont(option.font);
-        painter->setPen(QColor("#A1A1B0"));
+        painter->setPen(QColor(PhantomVisuals::muted));
         painter->drawText(QRect(x, card.y() + 35, width, 19), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data(matchRole).toString(), Qt::ElideRight, width));
         const auto version = index.data(versionRole).toString() + QObject::tr(" · Требования к ПК: данных нет");
@@ -72,10 +72,10 @@ class ResultCard final : public QStyledItemDelegate {
                           painter->fontMetrics().elidedText(version, Qt::ElideRight, width));
         const auto details = QObject::tr("Подробнее");
         const QRect detailButton(x, card.y() + 82, painter->fontMetrics().horizontalAdvance(details) + 28, 29);
-        painter->setPen(QColor("#34343F"));
-        painter->setBrush(QColor("#23232D"));
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(QColor(active ? "#3B2E4C" : "#30303B"));
         painter->drawRoundedRect(detailButton, 6, 6);
-        painter->setPen(QColor("#E0E0E8"));
+        painter->setPen(QColor(PhantomVisuals::text));
         painter->drawText(detailButton, Qt::AlignCenter, details);
         painter->restore();
     }
@@ -176,13 +176,16 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_banner->setProperty("discoverBanner", true);
     presentation->addWidget(m_banner);
     m_hardware = panel();
-    auto* hardware = new QVBoxLayout(m_hardware);
-    hardware->setContentsMargins(16, 16, 16, 16);
-    hardware->addWidget(label(tr("Твой компьютер"), "discoverPanelTitle"));
-    hardware->addWidget(label(tr("Данные о требованиях сборок к CPU, GPU и памяти пока недоступны."), "phantomMuted"));
-    auto* check = button(tr("Проверить характеристики"));
-    check->setEnabled(false);
-    hardware->addWidget(check, 0, Qt::AlignLeft);
+    auto* hardware = new QHBoxLayout(m_hardware);
+    hardware->setContentsMargins(15, 11, 15, 11);
+    auto* hardwareIcon = new QLabel;
+    hardwareIcon->setPixmap(PhantomVisuals::icon(PhantomVisuals::Icon::Settings).pixmap(20, 20));
+    hardware->addWidget(hardwareIcon);
+    auto* hardwareCopy = new QVBoxLayout;
+    hardwareCopy->setSpacing(3);
+    hardwareCopy->addWidget(label(tr("Твой компьютер"), "discoverPanelTitle"));
+    hardwareCopy->addWidget(label(tr("Modrinth не указывает требования к ПК."), "phantomMuted"));
+    hardware->addLayout(hardwareCopy, 1);
     presentation->addWidget(m_hardware);
     auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
     bannerLayout->setContentsMargins(24, 24, 24, 18);
@@ -194,6 +197,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     bannerLayout->addWidget(tagline);
 
     m_filters = panel();
+    m_filters->setProperty("discoverFilters", true);
     m_filters->setFocusPolicy(Qt::StrongFocus);
     auto* filters = new QVBoxLayout(m_filters);
     m_modes = new QWidget;
@@ -215,11 +219,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
                         std::initializer_list<std::pair<QString, QString>> options) {
         layout->addSpacing(8);
         layout->addWidget(label(heading, "discoverGroupTitle"));
-        auto* row = new QHBoxLayout;
-        row->setSpacing(7);
+        auto* row = new PhantomVisuals::ChipLayout;
         for (const auto& [caption, id] : options) {
-            auto* chip = button(caption, "discoverChip");
-            chip->setCheckable(true);
+            auto* chip = new PhantomVisuals::Chip(caption);
             chip->setEnabled(!id.isEmpty());
             chip->setProperty("preference", id);
             if (id.isEmpty()) {
@@ -238,7 +240,6 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
             }
             row->addWidget(chip);
         }
-        row->addStretch();
         layout->addLayout(row);
     };
     chips(filters, tr("Жанр"), {
@@ -283,8 +284,13 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     auto* resultTools = new QHBoxLayout;
     resultTools->addWidget(label(tr("Результаты"), "phantomHeading"), 1);
     auto* edit = button(tr("Изменить фильтры"));
+    edit->setProperty("discoverAction", "edit");
     resultTools->addWidget(edit);
     results->addLayout(resultTools);
+    m_filterSummary = label({}, "phantomMuted");
+    m_filterSummary->setProperty("discoverSummary", true);
+    m_filterSummary->hide();
+    results->addWidget(m_filterSummary);
     m_status = label(tr("Выберите предпочтения и нажмите «Подобрать сборки»."), "phantomMuted");
     m_status->setObjectName("phantomDiscoverStatus");
     results->addWidget(m_status);
@@ -340,10 +346,14 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     for (auto* combo : { m_version, m_loader })
         connect(combo, &QComboBox::currentIndexChanged, this, [this] { emit filtersChanged(savedFilters()); });
     connect(edit, &QPushButton::clicked, this, [this] {
+        m_showResults = false;
+        updateLayout();
         m_scroll->ensureWidgetVisible(m_filters);
         m_quick->setFocus();
     });
     connect(m_search, &QPushButton::clicked, this, [this] {
+        m_showResults = false;
+        updateLayout();
         m_query = currentFilters();
         m_results.clear();
         m_seenProjects.clear();
@@ -405,10 +415,12 @@ void DiscoverPage::showEvent(QShowEvent* event)
 void DiscoverPage::updateLayout()
 {
     const bool compact = usesCompactLayout(size());
-    if (m_layoutInitialized && m_compact == compact)
+    const bool compactResults = compact && m_showResults;
+    if (m_layoutInitialized && m_compact == compact && m_compactResults == compactResults)
         return;
 
     m_compact = compact;
+    m_compactResults = compactResults;
     m_layoutInitialized = true;
     setProperty("compactLayout", compact);
     for (auto* child : { m_presentation, m_searchColumn })
@@ -419,19 +431,25 @@ void DiscoverPage::updateLayout()
     m_grid->setHorizontalSpacing(compact ? 8 : 20);
     m_grid->setVerticalSpacing(compact ? 8 : 12);
     m_bannerLayout->setContentsMargins(compact ? 14 : 24, 14, compact ? 14 : 24, compact ? 14 : 24);
-    m_banner->setFixedHeight(compact ? 115 : 540);
-    m_hardware->setFixedHeight(compact ? 127 : 139);
+    m_banner->setFixedHeight(compact ? 132 : 400);
     m_presentation->layout()->setSpacing(compact ? 8 : 12);
     m_banner->setSource(QDir(m_dataRoot).filePath("banners/discover"), "minecraft", compact);
     m_grid->setColumnStretch(0, compact ? 1 : 75);
     m_grid->setColumnStretch(1, compact ? 0 : 140);
-    m_grid->setRowStretch(4, 1);
-    m_searchColumn->layout()->setSpacing(compact ? 6 : 12);
+    m_grid->setRowStretch(1, compactResults ? 1 : 0);
+    m_grid->setRowStretch(4, compactResults ? 0 : 1);
+    m_searchColumn->layout()->setSpacing(compact ? 8 : 12);
+    m_searchColumn->layout()->setAlignment(compactResults ? Qt::Alignment{} : Qt::AlignTop);
     m_filters->layout()->setContentsMargins(compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16);
     m_grid->addWidget(m_presentation, 0, 0, 1, compact ? 2 : 1, Qt::AlignTop);
-    m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1, Qt::AlignTop);
+    m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1);
+    m_presentation->setVisible(!compactResults);
+    m_modes->setVisible(!compactResults);
+    m_filters->setVisible(!compactResults);
+    m_filterSummary->setVisible(compactResults);
+    if (compactResults)
+        updateFilterSummary();
     setAdvanced(m_explicitMode && m_advanced->isChecked());
-    setStyleSheet(styleSheet());
 
 }
 
@@ -446,7 +464,19 @@ void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
     else
         static_cast<QVBoxLayout*>(m_filters->layout())->addWidget(m_actions);
     m_actions->layout()->setContentsMargins(m_compact ? 26 : 0, 4, m_compact ? 26 : 0, m_compact ? 8 : 0);
-    m_actions->show();
+    m_actions->setVisible(!m_compactResults);
+}
+
+void DiscoverPage::updateFilterSummary()
+{
+    QStringList filters;
+    for (const auto& preference : m_query.preferences)
+        filters.append(tagName(preference));
+    if (!m_query.version.isEmpty())
+        filters.append(tr("Minecraft %1").arg(m_query.version));
+    for (const auto loader : ModPlatform::modLoaderTypesToList(m_query.loader))
+        filters.append(ModPlatform::getModLoaderAsString(loader));
+    m_filterSummary->setText(filters.isEmpty() ? tr("Все сборки · без фильтров") : filters.join(QStringLiteral("  ·  ")));
 }
 
 void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
@@ -558,6 +588,8 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
         m_list->setCurrentIndex(first);
         m_list->scrollTo(first);
     }
+    m_showResults = !m_results.isEmpty();
+    updateLayout();
     if (isVisible()) {
         m_scroll->ensureWidgetVisible(m_status);
         m_list->setFocus();

@@ -44,6 +44,7 @@ class DiscoverPage final : public QWidget {
    private:
     void updateLayout();
     void setAdvanced(bool advanced, bool explicitChoice = false);
+    void updateFilterSummary();
     Discover::Filters currentFilters() const;
     void request(int offset);
     void setBusy(bool busy);
@@ -75,6 +76,7 @@ class DiscoverPage final : public QWidget {
     QComboBox* m_loader;
     QLabel* m_status;
     QLabel* m_details;
+    QLabel* m_filterSummary;
     QListView* m_list;
     QStandardItemModel* m_model;
     QProgressBar* m_progress;
@@ -84,6 +86,8 @@ class DiscoverPage final : public QWidget {
     QPushButton* m_cancel;
     QPushButton* m_more;
     QPushButton* m_install;
+    bool m_showResults = false;
+    bool m_compactResults = false;
     bool m_explicitMode = false;
     bool m_compact = false;
     bool m_layoutInitialized = false;

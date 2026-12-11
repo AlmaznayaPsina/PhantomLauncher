@@ -445,7 +445,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 #ifndef Q_OS_MACOS
 void MainWindow::keyReleaseEvent(QKeyEvent* event)
 {
-    if (event->key() == Qt::Key_Alt && !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool())
+    if (!m_phantomHome && event->key() == Qt::Key_Alt && !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool())
         ui->menuBar->setVisible(!ui->menuBar->isVisible());
     else
         QMainWindow::keyReleaseEvent(event);
@@ -490,14 +490,15 @@ QMenu* MainWindow::createPopupMenu()
     QMenu* filteredMenu = QMainWindow::createPopupMenu();
     filteredMenu->removeAction(ui->mainToolBar->toggleViewAction());
 
-    filteredMenu->addAction(ui->actionToggleStatusBar);
+    if (!m_phantomHome)
+        filteredMenu->addAction(ui->actionToggleStatusBar);
     filteredMenu->addAction(ui->actionLockToolbars);
 
     return filteredMenu;
 }
 void MainWindow::setStatusBarVisibility(bool state)
 {
-    statusBar()->setVisible(state);
+    statusBar()->setVisible(state && !m_phantomHome);
     APPLICATION->settings()->set("StatusBarVisible", state);
 }
 void MainWindow::lockToolbars(bool state)
@@ -603,11 +604,15 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 
 void MainWindow::updateMainToolBar()
 {
-    ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
-    if (m_phantomHome)
+    if (m_phantomHome) {
+        ui->menuBar->hide();
         ui->mainToolBar->hide();
-    else
-        ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+        return;
+    }
+
+    const bool menuInstead = APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool();
+    ui->menuBar->setVisible(menuInstead);
+    ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !menuInstead);
 }
 
 void MainWindow::updateLaunchButton()
@@ -1899,6 +1904,8 @@ void MainWindow::setupPhantomHome()
     updateMainToolBar();
     ui->instanceToolBar->hide();
     ui->newsToolBar->hide();
+    ui->statusBar->hide();
+    ui->actionToggleStatusBar->setVisible(false);
     updatePhantomAccount();
     m_phantomHome->setSelectedInstance(m_selectedInstance ? m_selectedInstance->name() : QString());
     m_phantomHome->setAnimationsEnabled(settings->get("PhantomAnimations").toBool());

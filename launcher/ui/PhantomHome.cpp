@@ -91,7 +91,7 @@ QString PhantomHome::bannerPath(const QString& root, const QString& section, con
     return Banner::imagePath(QDir(root).filePath("banners/" + section), category);
 }
 
-PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* parent)
+PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* parent, Discover::Catalog* catalog)
     : QWidget(parent), m_dataRoot(dataRoot), m_library(library)
 {
     setObjectName("phantomHome");
@@ -117,17 +117,21 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     header->addStretch();
     m_windowMode = new QToolButton;
     m_windowMode->setObjectName("phantomHeaderAction");
+    m_windowMode->setIcon(PhantomVisuals::icon(PhantomVisuals::Icon::Fullscreen));
+    m_windowMode->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_windowMode->hide();
     header->addWidget(m_windowMode);
     m_account = new QToolButton;
     m_account->setObjectName("phantomHeaderAction");
-    m_account->setText(tr("◉ Гость ▾"));
+    m_account->setText(tr("Гость"));
+    m_account->setIcon(PhantomVisuals::icon(PhantomVisuals::Icon::Profile));
     m_account->setAccessibleName(tr("Личный профиль"));
-    m_account->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_account->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     connect(m_account, &QToolButton::clicked, this, &PhantomHome::showProfile);
     header->addWidget(m_account);
     m_utilities = new QToolButton;
-    m_utilities->setText("⋯");
+    m_utilities->setObjectName("phantomHeaderAction");
+    m_utilities->setIcon(PhantomVisuals::icon(PhantomVisuals::Icon::Menu));
     m_utilities->setAccessibleName(tr("Инструменты лаунчера"));
     m_utilities->setPopupMode(QToolButton::InstantPopup);
     header->addWidget(m_utilities);
@@ -169,6 +173,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
             for (int i = 0; i < categories[section].size(); ++i)
                 menu->addAction(categories[section][i].title, this, [this, sectionId, i] { selectCategory(sectionId, i); });
         }
+        PhantomVisuals::prepareMenu(menu);
         button->setMenu(menu);
         button->setPopupMode(QToolButton::InstantPopup);
         nav->addWidget(button);
@@ -177,7 +182,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     outer->addWidget(navigation);
 
     m_pages = new QStackedWidget;
-    m_discoverPage = new DiscoverPage(m_dataRoot);
+    m_discoverPage = new DiscoverPage(m_dataRoot, nullptr, catalog);
     m_pages->addWidget(m_discoverPage);
     m_categoriesPage = new QWidget;
     auto* body = new QVBoxLayout(m_categoriesPage);
@@ -345,22 +350,29 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     auto* bottom = new QFrame;
     bottom->setObjectName("phantomBottom");
     auto* footer = new QHBoxLayout(bottom);
-    footer->setContentsMargins(24, 12, 24, 12);
-    footer->addStretch();
-    auto addNav = [this, footer](const QString& name, void (PhantomHome::*signal)()) {
-        auto* button = new QPushButton(name);
+    footer->setContentsMargins(24, 8, 24, 8);
+    footer->setSpacing(10);
+    auto addNav = [this, footer](const QString& name, PhantomVisuals::Icon glyph, void (PhantomHome::*signal)()) {
+        auto* button = new QToolButton;
+        button->setText(name);
+        button->setAccessibleName(name);
         button->setProperty("phantomNav", true);
-        footer->addWidget(button);
-        footer->addStretch();
-        connect(button, &QPushButton::clicked, this, signal);
+        button->setIcon(PhantomVisuals::icon(glyph));
+        button->setIconSize(QSize(21, 21));
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setMinimumHeight(57);
+        footer->addWidget(button, 1);
+        connect(button, &QToolButton::clicked, this, signal);
         return button;
     };
-    m_libraryButton = addNav(tr("▤ Библиотека"), &PhantomHome::showLibrary);
+    using PhantomVisuals::Icon;
+    m_libraryButton = addNav(tr("Библиотека"), Icon::Library, &PhantomHome::showLibrary);
     m_libraryButton->setCheckable(true);
-    addNav(tr("♙ Скины"), &PhantomHome::skinsRequested);
-    addNav(tr("↓ Загрузки"), &PhantomHome::downloadsRequested);
-    addNav(tr("◈ Оформление"), &PhantomHome::appearanceRequested);
-    addNav(tr("⚙ Настройки"), &PhantomHome::settingsRequested);
+    addNav(tr("Скины"), Icon::Skin, &PhantomHome::skinsRequested);
+    addNav(tr("Загрузки"), Icon::Download, &PhantomHome::downloadsRequested);
+    addNav(tr("Оформление"), Icon::Appearance, &PhantomHome::appearanceRequested);
+    addNav(tr("Настройки"), Icon::Settings, &PhantomHome::settingsRequested);
     m_animations = new QAction(tr("Анимации"), this);
     m_animations->setCheckable(true);
     m_animations->setChecked(true);
@@ -373,11 +385,6 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     });
 
     outer->addWidget(bottom);
-    auto* status = label("PHANTOM", "phantomMuted");
-    status->setContentsMargins(24, 5, 24, 5);
-    status->setStyleSheet("font-size: 11px;");
-    outer->addWidget(status);
-
     selectCategory(Vanilla, 0);
     m_transition->stop();
     m_opacity->setOpacity(1);
@@ -387,8 +394,9 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
 
 void PhantomHome::setAccountMenu(QMenu* menu, const QString& label)
 {
+    PhantomVisuals::prepareMenu(menu);
     m_profileAccounts->setMenu(menu);
-    m_account->setText(tr("◉ %1 ▾").arg(label.isEmpty() ? tr("Гость") : label));
+    m_account->setText(label.isEmpty() ? tr("Гость") : label);
     m_profileAccount->setText(label.isEmpty() ? tr("Вход не выполнен") : label);
 }
 
@@ -408,6 +416,7 @@ void PhantomHome::setUtilitiesMenu(QMenu* menu)
     menu->addSeparator();
     menu->addAction(tr("Новая установка"), this, &PhantomHome::newInstanceRequested);
     menu->addAction(m_animations);
+    PhantomVisuals::prepareMenu(menu);
     m_utilities->setMenu(menu);
 }
 
