@@ -11,7 +11,7 @@ BASE = "https://api.modrinth.com/v2"
 SCENARIOS = {
     "story-rpg": (
         ["rpg", "story", "quest-chapters", "medieval", "bosses"],
-        [("rpg story", [], False), ("rpg quests", [], False), ("rpg", [], True)],
+        [("rpg story", [], False), ("story campaign", ["quests"], False), ("rpg quests", [], False), ("rpg", [], True)],
     ),
     "character-rpg": (
         ["rpg", "character-progression", "medium", "end-goal", "open-world", "medieval",
@@ -24,7 +24,7 @@ SCENARIOS = {
         ["hardcore", "challenging"],
         [("hardcore", [], False), ("permadeath", [], False), ("", ["challenging"], True)],
     ),
-    "vanilla-plus": (["vanilla-plus", "sandbox"], [("vanilla plus", [], False), ("vanilla+", [], True)]),
+    "vanilla-plus": (["vanilla-plus"], [("vanilla plus", [], False), ("vanilla+", [], True)]),
 }
 
 

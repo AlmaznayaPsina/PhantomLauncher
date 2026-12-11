@@ -105,9 +105,10 @@ class DiscoverTest : public QObject {
         QCOMPARE(Discover::assessProject(candidate, query).relevance.tier, Discover::RelevanceTier::Partial);
         candidate.description = "An RPG modpack in a medieval open world with bosses.";
         const auto genreOnly = Discover::assessProject(candidate, query);
-        QCOMPARE(genreOnly.relevance.tier, Discover::RelevanceTier::Recommended);
+        QCOMPARE(genreOnly.relevance.tier, Discover::RelevanceTier::Partial);
         candidate.description = "RPG modpack with a talent tree.";
         const auto withExperience = Discover::assessProject(candidate, query);
+        QCOMPARE(withExperience.relevance.tier, Discover::RelevanceTier::Recommended);
         QVERIFY(withExperience.relevance.score() > genreOnly.relevance.score());
         QCOMPARE(Discover::searchPlan(query).front().query, QString("rpg progression"));
         QVERIFY(Discover::searchPlan(query).back().recentlyUpdated);
