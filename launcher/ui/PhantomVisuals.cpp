@@ -23,6 +23,7 @@
 #include <QPainterPath>
 #include <QRegion>
 #include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -66,6 +67,40 @@ class PopupShape final : public QObject {
         popup->setMask(QRegion(outline.toFillPolygon().toPolygon()));
     }
     int m_cornerRadius;
+};
+
+class ComboItemDelegate final : public QStyledItemDelegate {
+   public:
+    ComboItemDelegate(QComboBox* combo, QListView* view) : QStyledItemDelegate(view), m_combo(combo), m_view(view) {}
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        QStyleOptionViewItem row(option);
+        initStyleOption(&row, index);
+        const auto cursor = m_view->currentIndex();
+        const bool current = cursor.isValid() ? cursor == index : m_combo->currentIndex() == index.row();
+        const bool enabled = row.state.testFlag(QStyle::State_Enabled);
+        const bool selected = enabled && (current || row.state.testFlag(QStyle::State_Selected));
+        const bool hovered = enabled && row.state.testFlag(QStyle::State_MouseOver);
+        const bool light = row.palette.color(QPalette::Base).lightness() > 127;
+        const auto rect = row.rect.adjusted(3, 1, -3, -1);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        if (selected || hovered) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(tone(selected ? "#30243F" : "#2C2C38", light)));
+            painter->drawRoundedRect(rect, 6, 6);
+        }
+        painter->setPen(QColor(tone(!enabled ? "#777787" : selected ? "#F1E8FF" : textColor, light)));
+        painter->setFont(row.font);
+        const auto textRect = rect.adjusted(8, 0, -8, 0);
+        painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, row.fontMetrics.elidedText(row.text, Qt::ElideRight, textRect.width()));
+        painter->restore();
+    }
+
+   private:
+    QComboBox* m_combo;
+    QListView* m_view;
 };
 
 void drawIcon(QPainter& painter, Icon shape, const QRectF& rect, const QColor& color)
@@ -197,7 +232,7 @@ void prepareComboBox(QComboBox* combo)
     list->setMouseTracking(true);
     list->setUniformItemSizes(true);
     combo->setView(list);
-    combo->setItemDelegate(new QStyledItemDelegate(list));
+    combo->setItemDelegate(new ComboItemDelegate(combo, list));
     auto* popup = list->window();
     popup->setObjectName("phantomComboPopup");
     popup->setWindowFlag(Qt::NoDropShadowWindowHint);

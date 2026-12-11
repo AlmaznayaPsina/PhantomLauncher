@@ -31,8 +31,10 @@
 #include "ui/PhantomLibrary.h"
 #include "InstanceList.h"
 #include "LaunchController.h"
+#include "minecraft/Component.h"
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/VersionFile.h"
 #include "settings/INISettingsObject.h"
 #include <QListWidget>
 #include <QScrollArea>
@@ -246,7 +248,7 @@ class PhantomHomeTest : public QObject {
             QVERIFY(root.mkpath(id));
             QFile config(root.filePath(QString(id) + "/instance.cfg"));
             QVERIFY(config.open(QIODevice::WriteOnly));
-            config.write(id == QStringLiteral("fabric-test") ? "name=Fabric test installation\nlastLaunchTime=1000\ntotalTimePlayed=3720\n"
+            config.write(id == QStringLiteral("fabric-test") ? "name=Fabric test installation\nlastLaunchTime=1767600000000\ntotalTimePlayed=3720\n"
                                                              : "name=Vanilla test installation\n");
         }
         InstanceList instances(&librarySettings, { root.absolutePath() });
@@ -255,9 +257,16 @@ class PhantomHomeTest : public QObject {
         for (int i = 0; i < instances.count(); ++i) {
             auto* installed = instances.at(i);
             installed->settings();
-            QVERIFY(installed->getPackProfile()->setComponentVersion("net.minecraft", "1.21.1"));
+            auto* profile = installed->getPackProfile();
+            const auto addComponent = [profile](const QString& id, const QString& version) {
+                auto file = std::make_shared<VersionFile>();
+                file->uid = id;
+                file->version = version;
+                profile->appendComponent(makeShared<Component>(profile, id, file));
+            };
+            addComponent("net.minecraft", "1.21.1");
             if (installed->id() == QStringLiteral("fabric-test"))
-                QVERIFY(installed->getPackProfile()->setComponentVersion("net.fabricmc.fabric-loader", "0.16.0"));
+                addComponent("net.fabricmc.fabric-loader", "0.16.0");
         }
         auto* library = new PhantomLibrary(&instances, &librarySettings);
         PhantomHome home(library, {}, nullptr, captureCatalog);
@@ -381,9 +390,13 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(libraryTabs->count(), 4);
         QCOMPARE(libraryTabs->tabText(0), QStringLiteral("Обзор"));
         bool showsPlayTime = false;
-        for (const auto* label : library->findChildren<QLabel*>("phantomMuted"))
+        bool showsVersions = false;
+        for (const auto* label : library->findChildren<QLabel*>("phantomMuted")) {
             showsPlayTime |= label->text().contains(QStringLiteral("1 ч 2 мин"));
+            showsVersions |= label->text().contains(QStringLiteral("Minecraft 1.21.1 · Fabric 0.16.0"));
+        }
         QVERIFY(showsPlayTime);
+        QVERIFY(showsVersions);
         QVERIFY(library->findChild<QLabel*>("phantomLaunchStatus"));
         LaunchController progressController;
         SampleProgressTask sample;
@@ -418,6 +431,13 @@ class PhantomHomeTest : public QObject {
                 auto* popup = filter->view()->window();
                 QVERIFY(popup->isVisible());
                 QVERIFY(!popup->mask().contains(QPoint(0, 0)));
+                const auto* view = filter->view();
+                const auto current = view->currentIndex().isValid() ? view->currentIndex() : view->model()->index(filter->currentIndex(), 0);
+                const auto row = view->visualRect(current);
+                const auto pixels = view->viewport()->grab().toImage();
+                QVERIFY(row.isValid());
+                const auto point = QPoint(row.center().x(), row.center().y()) * pixels.devicePixelRatio();
+                QCOMPARE(pixels.pixelColor(point), QColor("#30243F"));
                 QVERIFY(popup->grab().save(QDir(captureDir).filePath("library-filter-popup.png")));
                 filter->hidePopup();
             }
