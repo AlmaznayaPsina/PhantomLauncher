@@ -31,7 +31,6 @@ using PhantomVisuals::label;
 
 namespace {
 
-constexpr auto summaryRole = Qt::UserRole + 1;
 constexpr auto matchRole = Qt::UserRole + 2;
 constexpr auto versionRole = Qt::UserRole + 3;
 
@@ -52,34 +51,32 @@ class ResultCard final : public QStyledItemDelegate {
         painter->setPen(QColor(focused ? "#C8A7F4" : active ? "#9855ED" : "#292930"));
         painter->drawRoundedRect(card, PhantomVisuals::radius, PhantomVisuals::radius);
 
-        const QRect cover(card.x() + 14, card.y() + 15, 44, 44);
         const auto icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
-        if (icon.isNull()) {
-            painter->fillRect(cover, QColor("#282833"));
-        } else {
-            icon.paint(painter, cover);
-        }
+        if (!icon.isNull())
+            icon.paint(painter, QRect(card.right() - 56, card.y() + 14, 42, 42));
 
-        const int x = cover.right() + 13;
-        const int width = qMax(0, card.right() - x - 12);
-        const auto title = index.data(Qt::DisplayRole).toString();
+        const int x = card.x() + 16;
+        const int width = qMax(0, card.width() - (icon.isNull() ? 32 : 78));
         QFont font = option.font;
         font.setBold(true);
         painter->setFont(font);
         painter->setPen(QColor("#E0E0E8"));
-        painter->drawText(QRect(x, card.y() + 10, width, 23), Qt::AlignVCenter, painter->fontMetrics().elidedText(title, Qt::ElideRight, width));
+        painter->drawText(QRect(x, card.y() + 9, width, 23), Qt::AlignVCenter,
+                          painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
         painter->setFont(option.font);
-        const auto summary = index.data(summaryRole).toString().simplified();
-        const auto match = index.data(matchRole).toString();
-        painter->setPen(QColor("#ACACBC"));
-        painter->drawText(QRect(x, card.y() + 35, width, 23), Qt::AlignVCenter,
-                          painter->fontMetrics().elidedText(summary, Qt::ElideRight, width));
-        painter->setPen(QColor("#C8A7F4"));
-        painter->drawText(QRect(x, card.y() + 58, width, 19), Qt::AlignVCenter,
-                          painter->fontMetrics().elidedText(match, Qt::ElideRight, width));
-        painter->setPen(QColor("#ACACBC"));
-        painter->drawText(QRect(x, card.y() + 80, width, 20), Qt::AlignVCenter,
-                          painter->fontMetrics().elidedText(index.data(versionRole).toString(), Qt::ElideRight, width));
+        painter->setPen(QColor("#A1A1B0"));
+        painter->drawText(QRect(x, card.y() + 35, width, 19), Qt::AlignVCenter,
+                          painter->fontMetrics().elidedText(index.data(matchRole).toString(), Qt::ElideRight, width));
+        const auto version = index.data(versionRole).toString() + QObject::tr(" · Требования к ПК: данных нет");
+        painter->drawText(QRect(x, card.y() + 58, width, 18), Qt::AlignVCenter,
+                          painter->fontMetrics().elidedText(version, Qt::ElideRight, width));
+        const auto details = QObject::tr("Подробнее");
+        const QRect detailButton(x, card.y() + 82, painter->fontMetrics().horizontalAdvance(details) + 28, 29);
+        painter->setPen(QColor("#34343F"));
+        painter->setBrush(QColor("#23232D"));
+        painter->drawRoundedRect(detailButton, 6, 6);
+        painter->setPen(QColor("#E0E0E8"));
+        painter->drawText(detailButton, Qt::AlignCenter, details);
         painter->restore();
     }
 };
@@ -539,7 +536,7 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
         m_results.push_back(item);
         auto* row = new QStandardItem(item.project.name);
         row->setEditable(false);
-        row->setData(item.project.description, summaryRole);
+        row->setToolTip(item.project.description);
         row->setData(recommendationReason(item), matchRole);
         row->setData(versionDetails(item), versionRole);
         row->setAccessibleDescription(recommendationReason(item) + ". " + versionDetails(item));
