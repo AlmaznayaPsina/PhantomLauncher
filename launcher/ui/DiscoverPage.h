@@ -66,6 +66,8 @@ class DiscoverPage final : public QWidget {
     QFrame* m_requirements;
     QList<QPushButton*> m_preferences;
     QWidget* m_modes;
+    QWidget* m_presentation;
+    QFrame* m_hardware;
     QWidget* m_actions;
     QVBoxLayout* m_bannerLayout;
     QComboBox* m_version;

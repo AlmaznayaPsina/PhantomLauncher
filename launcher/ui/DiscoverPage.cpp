@@ -39,7 +39,7 @@ class ResultCard final : public QStyledItemDelegate {
    public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
-    QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override { return { 300, 112 }; }
+    QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override { return { 300, 124 }; }
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
     {
@@ -48,11 +48,11 @@ class ResultCard final : public QStyledItemDelegate {
         const QRect card = option.rect.adjusted(0, 3, -1, -3);
         const bool active = option.state.testFlag(QStyle::State_Selected);
         const bool focused = option.state.testFlag(QStyle::State_HasFocus);
-        painter->setBrush(QColor(active ? "#2A1D3A" : "#1B1B23"));
-        painter->setPen(QColor(focused ? "#C8A7F4" : active ? "#9855ED" : "#2B2B35"));
+        painter->setBrush(QColor("#1B1B23"));
+        painter->setPen(QColor(focused ? "#C8A7F4" : active ? "#9855ED" : "#292930"));
         painter->drawRoundedRect(card, PhantomVisuals::radius, PhantomVisuals::radius);
 
-        const QRect cover(card.x() + 12, card.y() + 13, 64, 64);
+        const QRect cover(card.x() + 14, card.y() + 15, 44, 44);
         const auto icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
         if (icon.isNull()) {
             painter->fillRect(cover, QColor("#282833"));
@@ -171,7 +171,21 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_scroll->setWidget(contents);
     outer->addWidget(m_scroll, 1);
 
+    m_presentation = new QWidget;
+    auto* presentation = new QVBoxLayout(m_presentation);
+    presentation->setContentsMargins(0, 0, 0, 0);
+    presentation->setSpacing(12);
     m_banner = new PhantomVisuals::Banner;
+    presentation->addWidget(m_banner);
+    m_hardware = panel();
+    auto* hardware = new QVBoxLayout(m_hardware);
+    hardware->setContentsMargins(16, 16, 16, 16);
+    hardware->addWidget(label(tr("Твой компьютер"), "discoverPanelTitle"));
+    hardware->addWidget(label(tr("Данные о требованиях сборок к CPU, GPU и памяти пока недоступны."), "phantomMuted"));
+    auto* check = button(tr("Проверить характеристики"));
+    check->setEnabled(false);
+    hardware->addWidget(check, 0, Qt::AlignLeft);
+    presentation->addWidget(m_hardware);
     auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
     bannerLayout->setContentsMargins(24, 24, 24, 18);
     bannerLayout->addWidget(label(tr("Оригинальный скриншот Minecraft — ожидается"), "phantomMuted"));
@@ -230,7 +244,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         layout->addLayout(row);
     };
     chips(filters, tr("Жанр"), {
-        { "Vanilla+", {} }, { "RPG", {} }, { tr("Выживание"), {} }, { tr("Хардкор"), "challenging" },
+        { "Vanilla+", {} }, { "RPG", {} }, { tr("Выживание"), {} }, { tr("Хардкор"), {} },
         { tr("Технологии"), "technology" }, { tr("Магия"), "magic" }, { tr("Хоррор"), {} },
     });
     chips(filters, tr("Игровой опыт"), {
@@ -392,7 +406,7 @@ void DiscoverPage::updateLayout()
     m_compact = compact;
     m_layoutInitialized = true;
     setProperty("compactLayout", compact);
-    for (auto* child : { static_cast<QWidget*>(m_banner), m_modes, static_cast<QWidget*>(m_filters), static_cast<QWidget*>(m_resultsPanel) })
+    for (auto* child : { m_presentation, m_modes, static_cast<QWidget*>(m_filters), static_cast<QWidget*>(m_resultsPanel) })
         m_grid->removeWidget(child);
 
     const int padding = compact ? 16 : 24;
@@ -401,17 +415,19 @@ void DiscoverPage::updateLayout()
     m_grid->setVerticalSpacing(compact ? 8 : 12);
     m_bannerLayout->setContentsMargins(compact ? 14 : 24, 14, compact ? 14 : 24, compact ? 14 : 24);
     m_banner->setFixedHeight(compact ? 115 : 540);
+    m_hardware->setFixedHeight(compact ? 127 : 139);
+    m_presentation->layout()->setSpacing(compact ? 8 : 12);
     m_banner->setSource(QDir(m_dataRoot).filePath("banners/discover"), "minecraft", compact);
     m_grid->setColumnStretch(0, compact ? 1 : 75);
     m_grid->setColumnStretch(1, compact ? 0 : 140);
     m_grid->setRowStretch(4, 1);
     if (compact) {
-        m_grid->addWidget(m_banner, 0, 0, 1, 2);
+        m_grid->addWidget(m_presentation, 0, 0, 1, 2);
         m_grid->addWidget(m_modes, 1, 0, 1, 2);
         m_grid->addWidget(m_filters, 2, 0, 1, 2);
         m_grid->addWidget(m_resultsPanel, 3, 0, 1, 2);
     } else {
-        m_grid->addWidget(m_banner, 0, 0, 3, 1, Qt::AlignTop);
+        m_grid->addWidget(m_presentation, 0, 0, 3, 1, Qt::AlignTop);
         m_grid->addWidget(m_modes, 0, 1);
         m_grid->addWidget(m_filters, 1, 1);
         m_grid->addWidget(m_resultsPanel, 2, 1);

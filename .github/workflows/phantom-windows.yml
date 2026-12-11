@@ -55,6 +55,24 @@ jobs:
           path: visual-captures/*.png
           if-no-files-found: error
 
+      - name: Record Discover comparison thumbnails
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($capture in Get-ChildItem visual-captures/*.png) {
+            $image = [Drawing.Image]::FromFile($capture.FullName)
+            $thumbnail = $image.GetThumbnailImage(640, [int](640*$image.Height/$image.Width), $null, [IntPtr]::Zero)
+            $stream = [IO.MemoryStream]::new()
+            $thumbnail.Save($stream, [Drawing.Imaging.ImageFormat]::Jpeg)
+            $encoded = [Convert]::ToBase64String($stream.ToArray())
+            for ($offset=0; $offset -lt $encoded.Length; $offset+=2000) {
+              "PHANTOM_CAPTURE $($capture.BaseName) $($encoded.Substring($offset,[Math]::Min(2000,$encoded.Length-$offset)))"
+            }
+            $stream.Dispose()
+            $thumbnail.Dispose()
+            $image.Dispose()
+          }
+
       - name: Package portable ZIP
         shell: pwsh
         run: |

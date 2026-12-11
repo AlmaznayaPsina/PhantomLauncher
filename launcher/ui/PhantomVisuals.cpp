@@ -49,6 +49,7 @@ QString styleSheet()
         QPushButton#discoverChip:disabled { color: #777787; }
         QPushButton#discoverChip:focus, QPushButton#discoverChip:hover { border-color: #9855ED; }
         QWidget[compactLayout="true"] QPushButton#discoverChip { padding: 5px 9px; }
+        QLabel#discoverPanelTitle { font-size: 18px; font-weight: bold; }
         QLabel#discoverGroupTitle { font-weight: bold; }
         QListView#phantomDiscoverResults { border: 0; background: #1B1B23; }
         QWidget#phantomDiscover QPushButton#phantomPrimary { background: #9855ED; border-color: #9855ED; }
