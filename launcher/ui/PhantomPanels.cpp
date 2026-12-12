@@ -174,8 +174,9 @@ QWidget* PhantomLibrary::resourcePanel(MinecraftInstance* instance)
     tree->setObjectName("phantomFiles");
     tree->setRootIsDecorated(false);
     tree->setUniformRowHeights(true);
-    tree->setMinimumHeight(80);
-    tree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tree->setMinimumHeight(100);
+    tree->setMaximumHeight(140);
+    tree->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     tree->setItemDelegate(new MultiDecorationItemDelegate(tree));
     tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
     auto* proxy = new LibraryResources(tree);
@@ -191,7 +192,6 @@ QWidget* PhantomLibrary::resourcePanel(MinecraftInstance* instance)
     auto index = [=] { return proxy->mapToSource(tree->currentIndex().siblingAtColumn(0)); };
     auto changed = [=] {
         count->setText(local("Файлов: %1", "Files: %1").arg(proxy->rowCount()));
-        tree->setMinimumHeight(qMax(80, proxy->rowCount() * tree->sizeHintForRow(0) + tree->header()->height() + 8));
         toggle->setEnabled(index().isValid());
         remove->setEnabled(index().isValid());
     };

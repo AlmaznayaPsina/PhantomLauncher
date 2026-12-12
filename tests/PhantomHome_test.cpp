@@ -803,6 +803,11 @@ class PhantomHomeTest : public QObject {
                     for (auto* b:libraryTabs->currentWidget()->findChildren<QPushButton*>())
                         if (b->property("toggleResource").toBool()) toggle=b;
                     QVERIFY(toggle && toggle->isEnabled());
+                    QVERIFY(toggle->mapTo(libraryTabs->currentWidget(), QPoint(0, toggle->height())).y() <= libraryTabs->currentWidget()->height());
+                    auto* detailsScroll = library->findChild<QScrollArea*>("phantomLibraryDetailScroll");
+                    QVERIFY(detailsScroll);
+                    QCOMPARE(detailsScroll->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+                    QCOMPARE(view->verticalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
                     toggle->click();
                     QTRY_VERIFY(QFile::exists(jar+".disabled"));
                     toggle->click();

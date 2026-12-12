@@ -217,6 +217,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     right->setObjectName("phantomPanel");
     auto* details = new QVBoxLayout(right);
     auto* scroll = new QScrollArea;
+    scroll->setObjectName("phantomLibraryDetailScroll");
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     details->addWidget(scroll, 1);
@@ -284,6 +285,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     content->addWidget(m_tabs, 1);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this, scroll](int index) {
         scroll->verticalScrollBar()->setValue(0);
+        scroll->setVerticalScrollBarPolicy(index == 1 ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
         if (!index) refreshDetails();
         else updatePanel();
     });
@@ -295,6 +297,8 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     progressLine->addWidget(m_status, 1);
     m_progressPercent = PhantomVisuals::label({}, "phantomMuted");
     m_progressPercent->setObjectName("phantomProgressPercent");
+    m_progressPercent->setMinimumWidth(44);
+    m_progressPercent->setWordWrap(false);
     m_progressPercent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     progressLine->addWidget(m_progressPercent);
     details->addLayout(progressLine);
