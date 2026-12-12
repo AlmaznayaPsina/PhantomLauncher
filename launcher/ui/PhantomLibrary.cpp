@@ -81,13 +81,6 @@ QString installationStage(Task* task)
     return caption("Подготовка установки", "Preparing the installation");
 }
 
-QString archiveSpeed(const QString& details)
-{
-    const auto speed = details.section(u'\n', 1, 1).section(QStringLiteral(" ("), 0, 0).simplified();
-    static const QRegularExpression pattern(QStringLiteral(R"(\A[0-9]+(?:[.,][0-9]+)? [\p{L}]{1,4} */ *[\p{L}]{1,4}\z)"));
-    return pattern.match(speed).hasMatch() ? speed : QString();
-}
-
 QString playTime(qint64 seconds)
 {
     if (seconds < 60)
@@ -248,6 +241,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     });
     m_emptyBanner = new PhantomVisuals::Banner;
     m_emptyBanner->setObjectName("phantomLibraryEmptyBanner");
+    m_emptyBanner->setProperty("phantomLibraryEmpty", true);
     auto* emptyContent = new QVBoxLayout(m_emptyBanner);
     emptyContent->setContentsMargins(22, 18, 22, 22);
     emptyContent->addStretch();
@@ -268,11 +262,14 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     auto* stats = new QGridLayout;
     overviewLayout->addLayout(stats, 1);
     const QStringList titles{caption("Моды", "Mods"), caption("На диске", "On disk"), caption("Состояние", "Status"),
-        caption("В игре", "Play time"), caption("Последний запуск", "Last played"), caption("Максимум Java Heap", "Maximum Java heap")};
+        caption("В игре", "Play time"), caption("Последний запуск", "Last played"), caption("Выделенная память", "Allocated memory")};
     for (int i = 0; i < titles.size(); ++i) {
         auto* card = new QFrame;
         card->setObjectName("phantomMetric");
+        card->setMaximumHeight(84);
         auto* stack = new QVBoxLayout(card);
+        stack->setContentsMargins(10, 7, 10, 7);
+        stack->setSpacing(2);
         stack->addWidget(PhantomVisuals::label(titles.at(i), "phantomMuted"));
         auto* value = PhantomVisuals::label({}, "phantomMuted");
         value->setStyleSheet("font-weight:600; color:#B68BFF;");
@@ -291,18 +288,25 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
         else updatePanel();
     });
     scroll->setWidget(body);
+    auto* progressLine = new QHBoxLayout;
     m_status = PhantomVisuals::label({}, "phantomMuted");
     m_status->setObjectName("phantomLaunchStatus");
     m_status->setWordWrap(false);
-    details->addWidget(m_status);
+    progressLine->addWidget(m_status, 1);
+    m_progressPercent = PhantomVisuals::label({}, "phantomMuted");
+    m_progressPercent->setObjectName("phantomProgressPercent");
+    m_progressPercent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    progressLine->addWidget(m_progressPercent);
+    details->addLayout(progressLine);
     m_progress = new QProgressBar;
     m_progress->setObjectName("phantomProgress");
-    m_progress->setFixedHeight(7);
+    m_progress->setFixedHeight(8);
     m_progress->setTextVisible(false);
     auto progressPolicy = m_progress->sizePolicy();
     progressPolicy.setRetainSizeWhenHidden(false);
     m_progress->setSizePolicy(progressPolicy);
     m_progress->hide();
+    m_progressPercent->hide();
     details->addWidget(m_progress);
     auto* licensing = new QHBoxLayout;
     m_license = PhantomVisuals::label({}, "phantomMuted");
@@ -577,8 +581,11 @@ void PhantomLibrary::refreshLaunch()
     }
     state = state.simplified();
     m_status->setVisible(!state.isEmpty());
-    m_status->setToolTip(state);
-    m_status->setText(m_status->fontMetrics().elidedText(state, Qt::ElideRight, qMax(240, m_status->width())));
+    auto visibleState = state.section('\n', 0, 0);
+    visibleState.remove(QRegularExpression(QStringLiteral("https?://\\S+|(?:[A-Za-z]:)?[/\\\\][^\\s]+\\.[A-Za-z0-9]{1,8}|\\b[^\\s/\\\\]+\\.(?:jar|zip|mrpack|json|exe|dll)\\b"), QRegularExpression::CaseInsensitiveOption));
+    visibleState = visibleState.simplified();
+    m_status->setToolTip(visibleState);
+    m_status->setText(m_status->fontMetrics().elidedText(visibleState, Qt::ElideRight, qMax(180, m_status->width())));
 }
 
 bool PhantomLibrary::installationActive() const
@@ -653,24 +660,21 @@ void PhantomLibrary::setProgressTask(Task* task)
     m_progressStatus.clear();
     m_progress->setRange(0, 0);
     m_progress->setVisible(task != nullptr);
+    m_progressPercent->clear();
+    m_progressPercent->setVisible(task != nullptr);
     if (task) {
         if (task == m_installTask) {
-            const auto update = [this, task](qint64 completed, qint64 total, bool bytes, const QString& speed) {
+            const auto update = [this, task](qint64 completed, qint64 total) {
                 m_progressStatus = installationStage(task);
                 if (total > 0) {
                     const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
                     m_progress->setRange(0, 1000);
                     m_progress->setValue(qRound(1000 * ratio));
-                    m_progressStatus += QStringLiteral(" · %1%").arg(static_cast<int>(100 * ratio));
-                    if (bytes)
-                        m_progressStatus += QStringLiteral(" · %1 / %2").arg(
-                            StringUtils::humanReadableFileSize(static_cast<double>(completed)),
-                            StringUtils::humanReadableFileSize(static_cast<double>(total)));
+                    m_progressPercent->setText(QStringLiteral("%1%").arg(static_cast<int>(100 * ratio)));
                 } else {
                     m_progress->setRange(0, 0);
+                    m_progressPercent->clear();
                 }
-                if (!speed.isEmpty())
-                    m_progressStatus += QStringLiteral(" · ") + speed;
                 refreshLaunch();
             };
             const auto describe = [this, task, update] {
@@ -678,7 +682,7 @@ void PhantomLibrary::setProgressTask(Task* task)
                     return;
                 if (!m_progressStatus.startsWith(installationStage(task))) {
                     m_stepProgress = false;
-                    update(0, 0, false, {});
+                    update(0, 0);
                 }
             };
             connect(task, &Task::status, this, describe);
@@ -689,7 +693,7 @@ void PhantomLibrary::setProgressTask(Task* task)
             });
             connect(task, &Task::progress, this, [this, update](qint64 completed, qint64 total) {
                 if (!m_stepProgress)
-                    update(completed, total, false, {});
+                    update(completed, total);
             });
             connect(task, &Task::stepProgress, this, [this, task, update](const TaskStepProgress& step) {
                 if (task->getDetails() == QCoreApplication::translate("InstanceTask", "Downloading game files")) {
@@ -702,16 +706,16 @@ void PhantomLibrary::setProgressTask(Task* task)
                         stage = caption("Ресурсы", "Assets");
                     if (!stage.isEmpty() && step.state == TaskStepState::Running) {
                         m_stepProgress = true;
-                        update(step.current, step.total, false, {});
+                        update(step.current, step.total);
                         m_progressStatus.replace(0, installationStage(task).size(), stage);
                         refreshLaunch();
                     }
                 } else if (step.state == TaskStepState::Running && downloadingArchive(task->getStatus())) {
                     m_stepProgress = true;
-                    update(step.current, step.total, true, archiveSpeed(step.details));
+                    update(step.current, step.total);
                 }
             });
-            update(0, 0, false, {});
+            update(0, 0);
             return;
         }
         connect(task, &Task::finished, this, [this,task] {
@@ -720,14 +724,19 @@ void PhantomLibrary::setProgressTask(Task* task)
         const auto update = [this](qint64 completed, qint64 total) {
             if (total <= 0) {
                 m_progress->setRange(0, 0);
+                m_progressPercent->clear();
                 return;
             }
             const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
             m_progress->setRange(0, 1000);
             m_progress->setValue(qRound(1000 * ratio));
+            m_progressPercent->setText(QStringLiteral("%1%").arg(static_cast<int>(100 * ratio)));
         };
         const auto describe = [this, task] {
-            m_progressStatus = task->getDetails().isEmpty() ? task->getStatus() : task->getDetails();
+            const auto stage = task->getStatus().isEmpty() ? task->getDetails() : task->getStatus();
+            m_progressStatus = stage.section('\n', 0, 0);
+            m_progressStatus.remove(QRegularExpression(QStringLiteral("https?://\\S+|(?:[A-Za-z]:)?[/\\\\][^\\s]+\\.[A-Za-z0-9]{1,8}|\\b[^\\s/\\\\]+\\.(?:jar|zip|mrpack|json|exe|dll)\\b"), QRegularExpression::CaseInsensitiveOption));
+            m_progressStatus = m_progressStatus.simplified();
             refreshLaunch();
         };
         connect(task, &Task::progress, this, [this, update](qint64 completed, qint64 total) {

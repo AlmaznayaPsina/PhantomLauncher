@@ -595,6 +595,9 @@ class PhantomHomeTest : public QObject {
         }
         auto* fabric = instances.getInstanceById("fabric-test");
         QVERIFY(fabric);
+        auto* profile = fabric->getPackProfile();
+        QVERIFY(profile->setComponentVersion("net.neoforged", "21.1.1", false));
+        QCOMPARE(profile->getComponentVersion("net.neoforged"), QStringLiteral("21.1.1"));
         QVERIFY(QDir().mkpath(fabric->modsRoot()));
         const auto jar = QDir(fabric->modsRoot()).filePath("example.jar");
         QFile fixture(jar);
@@ -603,6 +606,7 @@ class PhantomHomeTest : public QObject {
         fixture.write(QByteArray::fromBase64("UEsDBBQAAAAAALh+jF0S4TVzRQAAAEUAAAAPAAAAZmFicmljLm1vZC5qc29ueyJzY2hlbWFWZXJzaW9uIjoxLCJpZCI6ImV4YW1wbGUiLCJ2ZXJzaW9uIjoiMS4wLjAiLCJuYW1lIjoiRXhhbXBsZSJ9UEsBAhQDFAAAAAAAuH6MXRLhNXNFAAAARQAAAA8AAAAAAAAAAAAAAIABAAAAAGZhYnJpYy5tb2QuanNvblBLBQYAAAAAAQABAD0AAAByAAAAAAA="));
         fixture.close();
         auto* library = new PhantomLibrary(&instances, &librarySettings);
+        library->setSelectedInstance(QStringLiteral("fabric-test"));
         PhantomHome home(library, {}, nullptr, captureCatalog);
         auto* tools = new QMenu(&home);
         auto* mode = tools->addAction("Fullscreen");
@@ -765,12 +769,15 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(libraryTabs->tabText(0), QStringLiteral("Обзор"));
         bool showsPlayTime = false;
         bool showsVersions = false;
+        bool showsNeoForge = false;
         for (const auto* label : library->findChildren<QLabel*>("phantomMuted")) {
             showsPlayTime |= label->text().contains(QStringLiteral("1 ч 2 мин"));
             showsVersions |= label->text().contains(QStringLiteral("Minecraft 1.21.1 · Fabric 0.16.0"));
+            showsNeoForge |= label->text().contains(QStringLiteral("NeoForge 21.1.1"));
         }
         QVERIFY(showsPlayTime);
         QVERIFY(showsVersions);
+        QVERIFY(showsNeoForge);
         for (const auto* label : libraryTabs->widget(0)->findChildren<QLabel*>())
             QVERIFY(!label->text().contains("javaw.exe"));
         QSignalSpy opened(library,&PhantomLibrary::pageRequested);
@@ -872,8 +879,8 @@ class PhantomHomeTest : public QObject {
         transfer.update(524288, 1048576);
         emit install->stepProgress(transfer);
         QCOMPARE(progressBar->value(), 500);
-        QVERIFY(launchStatus->toolTip().startsWith(QStringLiteral("Загрузка архива сборки · 50% · ")));
-        QVERIFY(launchStatus->toolTip().endsWith(QStringLiteral("128 KiB /s")));
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Загрузка архива сборки"));
+        QCOMPARE(library->findChild<QLabel*>("phantomProgressPercent")->text(), QStringLiteral("50%"));
         QVERIFY(!launchStatus->toolTip().contains(QStringLiteral("example.invalid")));
         QVERIFY(!launchStatus->toolTip().contains(QStringLiteral(".mrpack")));
         if (!captureDir.isEmpty() && size.width() == 1280)
@@ -881,18 +888,21 @@ class PhantomHomeTest : public QObject {
         install->setDetails(QStringLiteral("Downloading game files"));
         install->setProgress(20, 40);
         QCOMPARE(progressBar->value(), 500);
-        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Загрузка файлов Minecraft · 50%"));
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Загрузка файлов Minecraft"));
+        QCOMPARE(library->findChild<QLabel*>("phantomProgressPercent")->text(), QStringLiteral("50%"));
         transfer.status = QStringLiteral("Downloading required library files...");
         transfer.update(3, 4);
         emit install->stepProgress(transfer);
         install->setProgress(2, 5);
         QCOMPARE(progressBar->value(), 750);
-        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Библиотеки · 75%"));
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Библиотеки"));
+        QCOMPARE(library->findChild<QLabel*>("phantomProgressPercent")->text(), QStringLiteral("75%"));
         transfer.status = QStringLiteral("Getting the asset files from Mojang...");
         transfer.update(1, 10);
         emit install->stepProgress(transfer);
         QCOMPARE(progressBar->value(), 100);
-        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Ресурсы · 10%"));
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Ресурсы"));
+        QCOMPARE(library->findChild<QLabel*>("phantomProgressPercent")->text(), QStringLiteral("10%"));
         install->complete();
         QVERIFY(!library->installationActive());
         QVERIFY(!progressBar->isVisible());
@@ -909,7 +919,7 @@ class PhantomHomeTest : public QObject {
                 QCoreApplication::processEvents();
                 auto* popup = filter->view()->window();
                 QVERIFY(popup->isVisible());
-                QVERIFY(!popup->mask().contains(QPoint(0, 0)));
+                QVERIFY(popup->mask().isEmpty());
                 const auto* view = filter->view();
                 const auto current = view->currentIndex().isValid() ? view->currentIndex() : view->model()->index(filter->currentIndex(), 0);
                 const auto row = view->visualRect(current);

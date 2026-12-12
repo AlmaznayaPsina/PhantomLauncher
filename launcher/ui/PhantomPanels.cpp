@@ -175,6 +175,7 @@ QWidget* PhantomLibrary::resourcePanel(MinecraftInstance* instance)
     tree->setRootIsDecorated(false);
     tree->setUniformRowHeights(true);
     tree->setMinimumHeight(80);
+    tree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     tree->setItemDelegate(new MultiDecorationItemDelegate(tree));
     tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
     auto* proxy = new LibraryResources(tree);
@@ -190,6 +191,7 @@ QWidget* PhantomLibrary::resourcePanel(MinecraftInstance* instance)
     auto index = [=] { return proxy->mapToSource(tree->currentIndex().siblingAtColumn(0)); };
     auto changed = [=] {
         count->setText(local("Файлов: %1", "Files: %1").arg(proxy->rowCount()));
+        tree->setMinimumHeight(qMax(80, proxy->rowCount() * tree->sizeHintForRow(0) + tree->header()->height() + 8));
         toggle->setEnabled(index().isValid());
         remove->setEnabled(index().isValid());
     };
@@ -301,6 +303,8 @@ QWidget* PhantomLibrary::settingsPanel(MinecraftInstance* instance)
     page->setObjectName("phantomInstanceSettings");
     auto* form = new QFormLayout;
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setVerticalSpacing(5);
+    form->setHorizontalSpacing(10);
     layout->addLayout(form);
     auto* memory = new QHBoxLayout;
     auto* manual = new QCheckBox(local("Вручную", "Manual"));
@@ -315,7 +319,7 @@ QWidget* PhantomLibrary::settingsPanel(MinecraftInstance* instance)
     memory->addWidget(heap, 1);
     auto* amount = PhantomVisuals::label({});
     memory->addWidget(amount);
-    form->addRow(local("Максимум Java Heap", "Maximum Java heap"), memory);
+    form->addRow(local("Выделенная память", "Allocated memory"), memory);
     auto describe = [=] { amount->setText(QString::number(heap->value()) + local(" МиБ", " MiB")); };
     describe();
     auto saveHeap = [=] {
@@ -397,6 +401,7 @@ QWidget* PhantomLibrary::settingsPanel(MinecraftInstance* instance)
         if (key.endsWith("Height"))
             dimensions->addWidget(new QLabel("×"));
         auto* spin = new QSpinBox;
+        spin->setObjectName("phantomField");
         spin->setRange(120, 32768);
         spin->setValue(s->get(key).toInt());
         spin->setEnabled(!fullscreen->isChecked());

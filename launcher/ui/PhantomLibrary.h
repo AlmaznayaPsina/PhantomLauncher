@@ -87,6 +87,7 @@ class PhantomLibrary final : public QWidget {
     QString m_bannerRoot;
     QLabel* m_meta;
     QLabel* m_status;
+    QLabel* m_progressPercent;
     QLabel* m_license;
     QPushButton* m_connectAccount;
     QProgressBar* m_progress;
