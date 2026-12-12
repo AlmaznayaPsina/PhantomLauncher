@@ -374,6 +374,8 @@ class PhantomHomeTest : public QObject {
         }));
         auto* cover = partial->findChild<QLabel*>("discoverImage");
         QVERIFY(cover && cover->pixmap().isNull());
+        auto* cardTitle = partial->findChild<QLabel*>("discoverPanelTitle");
+        QVERIFY(cardTitle && !cardTitle->geometry().intersects(cover->geometry()));
         findAction(partial, "install")->click();
         QCOMPARE(installs.size(), 1);
         QCOMPARE(installs.last().file.fileId.toString(), "current");
@@ -381,6 +383,10 @@ class PhantomHomeTest : public QObject {
         findAction(partial, "details")->click();
         auto* tabs = discover.findChild<QTabWidget*>("discoverTabs");
         QVERIFY(tabs && tabs->isVisible());
+        auto* projectTitle = tabs->parentWidget()->findChild<QLabel*>("discoverProjectTitle");
+        QVERIFY(projectTitle);
+        auto* headerCover = projectTitle->parentWidget()->findChild<QLabel*>("discoverImage");
+        QVERIFY(headerCover && !projectTitle->geometry().intersects(headerCover->geometry()));
         findAction(&discover, "detailsInstall")->click();
         QCOMPARE(installs.size(), 2);
         findAction(&discover, "authorDescription")->click();

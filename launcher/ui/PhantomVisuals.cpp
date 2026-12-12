@@ -480,7 +480,7 @@ QString styleSheet(bool light)
         QFrame#phantomPanel { background: @surface@; border: 0; border-radius: %1px; }
         QLabel#phantomBrand, QLabel#phantomHeading, QLabel#discoverPanelTitle, QLabel#discoverGroupTitle { color: @text@; font-weight: bold; }
         QLabel#phantomBrand, QLabel#phantomHeading { font-size: 16px; }
-        QLabel#phantomTitle, QLabel#phantomCategoryTitle { font-size: 30px; font-weight: bold; color: @text@; }
+        QLabel#phantomTitle, QLabel#phantomCategoryTitle, QLabel#discoverProjectTitle { font-size: 30px; font-weight: bold; color: @text@; }
         QLabel#phantomMuted, QLabel#phantomDiscoverStatus { color: @muted@; font-size: 14px; }
         QLabel#discoverPanelTitle { font-size: 17px; }
         QLabel#discoverGroupTitle { font-size: 15px; }

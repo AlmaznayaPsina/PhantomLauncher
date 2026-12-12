@@ -177,7 +177,7 @@ QLabel* coverLabel()
 {
     auto* cover = label(QObject::tr("Нет обложки"), "discoverImage");
     cover->setAlignment(Qt::AlignCenter);
-    cover->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    cover->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     return cover;
 }
 
@@ -355,6 +355,7 @@ class DiscoverResultCard final : public QFrame {
     {
         m_layout->setDirection(grid ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         m_layout->setAlignment(cover, grid ? Qt::Alignment{} : Qt::AlignTop);
+        cover->setSizePolicy(grid ? QSizePolicy::Expanding : QSizePolicy::Fixed, QSizePolicy::Fixed);
         cover->setMinimumSize(grid ? 0 : 104, grid ? 124 : 104);
         cover->setMaximumSize(grid ? QWIDGETSIZE_MAX : 104, grid ? 124 : 104);
         if (!m_pixmap.isNull())
@@ -944,7 +945,7 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
     });
     headerRow->addWidget(cover, 0, Qt::AlignTop);
     auto* title = new QVBoxLayout;
-    title->addWidget(label(result.project.name, "phantomTitle"));
+    title->addWidget(label(result.project.name, "discoverProjectTitle"));
     title->addWidget(label(versionDetails(result.file), "phantomMuted"));
     auto* headerActions = new PhantomVisuals::ChipLayout;
     auto* install = button(tr("Установить сборку"), "phantomPrimary");
@@ -1139,7 +1140,7 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
     versionList->setHeaderLabels({ tr("Версия сборки"), tr("Minecraft"), tr("Загрузчик") });
     versionList->setRootIsDecorated(false);
     versionList->setUniformRowHeights(true);
-    versionList->setMinimumHeight(190);
+    versionList->setMinimumHeight(140);
     versionList->header()->setSectionResizeMode(QHeaderView::Stretch);
     versions->addWidget(versionList, 1);
     auto* installVersion = button(tr("Установить эту версию"), "phantomPrimary");
@@ -1152,6 +1153,7 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
         if (file.fileId == result.file.fileId)
             recommended = versionList->topLevelItemCount();
         auto* row = new QTreeWidgetItem(versionList, { packVersion(file), minecraftVersions(file), loaderDetails(file) });
+        row->setSizeHint(0, QSize(0, versionList->fontMetrics().height() + 10));
         row->setToolTip(0, packVersion(file).toHtmlEscaped());
         row->setToolTip(1, minecraftVersions(file).toHtmlEscaped());
     }
