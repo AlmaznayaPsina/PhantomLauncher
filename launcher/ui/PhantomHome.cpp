@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
+#include "PhantomLibrary.h"
 #include "PhantomHome.h"
 #include "DiscoverPage.h"
 #include "PhantomVisuals.h"
@@ -95,6 +96,11 @@ QString PhantomHome::bannerPath(const QString& root, const QString& section, con
 PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* parent, Discover::Catalog* catalog)
     : QWidget(parent), m_dataRoot(dataRoot), m_library(library)
 {
+    if (auto* phantomLibrary = qobject_cast<PhantomLibrary*>(library)) {
+        phantomLibrary->setBannerRoot(dataRoot);
+        connect(phantomLibrary, &PhantomLibrary::discoverRequested, this, &PhantomHome::showDiscover);
+    }
+
     setObjectName("phantomHome");
     setStyleSheet(PhantomVisuals::styleSheet());
 

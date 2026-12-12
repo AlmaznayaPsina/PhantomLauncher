@@ -782,7 +782,7 @@ class PhantomHomeTest : public QObject {
                 QCoreApplication::processEvents();
                 const auto emptyTitles = emptyLibrary->findChildren<QLabel*>("phantomTitle");
                 QVERIFY(std::any_of(emptyTitles.cbegin(), emptyTitles.cend(), [](const auto* title) {
-                    return title->text() == QStringLiteral("У тебя пока нет установленных сборок");
+                    return title->text() == QStringLiteral("У вас пока нет сборок");
                 }));
                 QVERIFY(emptyHome.grab().save(QDir(captureDir).filePath("library-empty.png")));
             }

@@ -2,6 +2,8 @@
 // Modified by Phantom Launcher on 2026-12-12.
 #include "PhantomVisuals.h"
 
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
@@ -615,12 +617,22 @@ void Banner::setSource(const QString& folder, const QString& name, bool compact,
         m_path = path;
         m_image = {};
         if (!path.isEmpty()) {
-            QImageReader image(path);
-            image.setAutoTransform(true);
-            const auto size = image.size();
-            if (size.isValid() && (size.width() > 1920 || size.height() > 1440))
-                image.setScaledSize(size.scaled(1920, 1440, Qt::KeepAspectRatio));
-            m_image = image.read();
+            auto* watcher = new QFutureWatcher<QImage>(this);
+            connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, path] {
+                if (m_path == path) {
+                    m_image = watcher->result();
+                    update();
+                }
+                watcher->deleteLater();
+            });
+            watcher->setFuture(QtConcurrent::run([path] {
+                QImageReader reader(path);
+                reader.setAutoTransform(true);
+                const auto size = reader.size();
+                if (size.isValid() && (size.width() > 1920 || size.height() > 1080))
+                    reader.setScaledSize(size.scaled(1920, 1080, Qt::KeepAspectRatio));
+                return reader.read();
+            }));
         }
     }
     update();

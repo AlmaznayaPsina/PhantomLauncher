@@ -20,11 +20,14 @@ class InstanceList;
 class SettingsObject;
 class MinecraftInstance;
 
+namespace PhantomVisuals { class Banner; }
+
 class PhantomLibrary final : public QWidget {
     Q_OBJECT
 
    public:
     PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent = nullptr);
+    void setBannerRoot(const QString& dataRoot);
     void addInstanceActions(const QList<QAction*>& actions);
     void setSelectedInstance(const QString& id);
     void watchLaunch(LaunchController* controller);
@@ -32,6 +35,7 @@ class PhantomLibrary final : public QWidget {
     void startInstallation(Task* task);
 
    signals:
+    void discoverRequested();
     void instanceSelected(const QString& id);
     void pageRequested(const QString& id, const QString& page);
     void playRequested(const QString& id);
@@ -60,6 +64,8 @@ class PhantomLibrary final : public QWidget {
     QLabel* m_summary;
     QLabel* m_cover;
     QLabel* m_title;
+    PhantomVisuals::Banner* m_emptyBanner;
+    QString m_bannerRoot;
     QLabel* m_meta;
     QLabel* m_status;
     QLabel* m_license;

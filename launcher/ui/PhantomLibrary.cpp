@@ -194,6 +194,18 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     heading->addWidget(m_cover);
     m_title = PhantomVisuals::label({}, "phantomTitle");
     heading->addWidget(m_title, 1);
+    m_emptyBanner = new PhantomVisuals::Banner;
+    m_emptyBanner->setObjectName("phantomLibraryEmptyBanner");
+    auto* emptyContent = new QVBoxLayout(m_emptyBanner);
+    emptyContent->setContentsMargins(22, 18, 22, 22);
+    emptyContent->addStretch();
+    auto* emptyTitle = PhantomVisuals::label(caption("У вас пока нет сборок", "You have no modpacks yet"), "phantomTitle");
+    emptyTitle->setStyleSheet("color: #E0E0E8;");
+    emptyContent->addWidget(emptyTitle);
+    auto* discover = button(caption("Перейти в Discover", "Open Discover"), true);
+    emptyContent->addWidget(discover, 0, Qt::AlignLeft);
+    connect(discover, &QPushButton::clicked, this, &PhantomLibrary::discoverRequested);
+    content->addWidget(m_emptyBanner, 1);
     content->addLayout(heading);
     m_tabs = new QTabWidget;
     m_tabs->setObjectName("phantomLibraryTabs");
@@ -369,6 +381,8 @@ void PhantomLibrary::addInstanceActions(const QList<QAction*>& actions)
 void PhantomLibrary::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    if (m_instances->count() == 0 && !m_bannerRoot.isEmpty())
+        m_emptyBanner->setSource(m_bannerRoot, "library_empty", false, false);
     refresh();
     scanSizes();
 }
@@ -662,6 +676,12 @@ void PhantomLibrary::setProgressTask(Task* task)
     }
 }
 
+void PhantomLibrary::setBannerRoot(const QString& dataRoot)
+{
+    if (!dataRoot.isEmpty())
+        m_bannerRoot = QDir(dataRoot).filePath("banners");
+}
+
 void PhantomLibrary::refreshDetails()
 {
     refreshLaunch();
@@ -672,10 +692,16 @@ void PhantomLibrary::refreshDetails()
     m_tabs->setVisible(instance != nullptr);
     m_cover->setVisible(instance != nullptr);
     m_actionsButton->setEnabled(instance != nullptr);
+    const bool empty = m_instances->count() == 0;
+    m_emptyBanner->setVisible(empty);
+    auto* layout = static_cast<QVBoxLayout*>(m_emptyBanner->parentWidget()->layout());
+    layout->setStretch(layout->count() - 1, empty ? 0 : 1);
+    m_title->setVisible(!empty);
+    if (empty && isVisible() && !m_bannerRoot.isEmpty())
+        m_emptyBanner->setSource(m_bannerRoot, "library_empty", false, false);
     if (!instance) {
         m_cover->clear();
-        m_title->setText(m_instances->count() == 0 ? caption("У тебя пока нет установленных сборок", "You have no installed modpacks yet")
-                                                  : caption("Выбери установку", "Select an installation"));
+        m_title->setText(caption("Выбери установку", "Select an installation"));
         m_meta->clear();
         return;
     }
