@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 #pragma once
 
 #include <QObject>
@@ -50,9 +50,9 @@ struct Relevance {
     int genres = 0;
     int experiences = 0;
     int refinements = 0;
-    int related = 0;
+    int support = 0;
 
-    auto score() const { return std::tuple(tier, genres, experiences, refinements, related); }
+    auto score() const { return std::tuple(tier, genres, experiences, refinements, support); }
 };
 
 struct SearchRoute {

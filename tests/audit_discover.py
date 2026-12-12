@@ -1,28 +1,35 @@
+# Modified by Phantom Launcher on 2026-12-12.
 """Capture live Modrinth candidates and file metadata for the Discover quality test."""
 
 import concurrent.futures
 import json
 import pathlib
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 BASE = "https://api.modrinth.com/v2"
 SCENARIOS = {
     "story-rpg": (
-        ["rpg", "story", "quest-chapters", "medieval", "bosses"],
-        [("rpg story", [], False), ("story campaign", ["quests"], False), ("rpg quests", [], False), ("rpg", [], True)],
+        ["rpg", "story", "quests", "bosses"],
+        [("rpg story", [], False), ("rpg bosses", ["quests"], False), ("rpg quests", [], False), ("rpg", [], True)],
     ),
     "character-rpg": (
-        ["rpg", "character-progression", "medium", "end-goal", "open-world", "medieval",
-         "bosses", "hours-100", "low-grind", "mods-300", "ru-quests"],
-        [("rpg progression", [], False), ("rpg quests", [], False), ("rpg", [], True)],
+        ["rpg", "character-progression", "open-world"],
+        [("rpg progression", [], False), ("rpg open world", [], False), ("rpg skill", [], False), ("rpg", [], True)],
     ),
-    "technology": (["technology", "automation"], [("automation", ["technology"], False), ("", ["technology"], True)]),
-    "magic": (["magic", "adventure"], [("magic", ["magic"], False), ("", ["magic"], True)]),
+    "medieval-rpg": (
+        ["rpg", "character-progression", "medieval", "bosses", "medium", "low-grind", "hours-100", "mods-300", "ru-quests"],
+        [("rpg progression", [], False), ("medieval rpg", [], False), ("rpg bosses", [], False),
+         ("rpg skill", [], False), ("rpg", [], True)],
+    ),
+    "technology": (["technology"], [("automation", ["technology"], False), ("tech", ["technology"], False), ("", ["technology"], True)]),
+    "magic": (["magic"], [("magic", ["magic"], False), ("spellcasting", [], False), ("", ["magic"], True)]),
     "hardcore": (
-        ["hardcore", "challenging"],
-        [("hardcore", [], False), ("permadeath", [], False), ("", ["challenging"], True)],
+        ["hardcore", "survival"],
+        [("hardcore survival", [], False), ("permadeath", [], False), ("hardcore", ["challenging"], True)],
     ),
     "vanilla-plus": (["vanilla-plus"], [("vanilla plus", [], False), ("vanilla+", [], True)]),
 }
@@ -31,8 +38,17 @@ SCENARIOS = {
 def fetch(path, **params):
     url = f"{BASE}/{path}?{urllib.parse.urlencode(params)}"
     request = urllib.request.Request(url, headers={"User-Agent": "AlmaznayaPsina/PhantomLauncher Discover relevance audit"})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.load(response)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            if attempt == 2 or (error.code != 429 and error.code < 500):
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
 
 
 def batches(ids, size=75):
@@ -49,15 +65,16 @@ def main():
         for name, (preferences, routes) in SCENARIOS.items():
             limit = min(25, 75 // len(routes))
 
-            def search(route):
+            def search(request):
+                offset, route = request
                 query, categories, updated = route
                 facets = [["project_type:modpack"]]
                 if categories:
                     facets.append([f"categories:{category}" for category in categories])
-                return fetch("search", query=query, facets=json.dumps(facets), limit=limit,
+                return fetch("search", offset=offset, query=query, facets=json.dumps(facets), limit=limit,
                              index="updated" if updated else "relevance")
 
-            pages = list(executor.map(search, routes))
+            pages = list(executor.map(search, [(offset, route) for offset in (0, limit) for route in routes]))
             scenarios[name] = dict(preferences=preferences, routes=routes, pages=pages, limit=limit)
             for page in pages:
                 for hit in page["hits"]:

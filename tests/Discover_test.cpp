@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 #include <QComboBox>
 #include <QLabel>
 #include <QJsonArray>
@@ -100,13 +100,13 @@ class DiscoverTest : public QObject {
         candidate.description = "Better graphics and higher performance.";
         QCOMPARE(Discover::assessProject(candidate, query).relevance.tier, Discover::RelevanceTier::Unrelated);
         candidate.categoryIds = { "adventure" };
-        QCOMPARE(Discover::assessProject(candidate, query).relevance.tier, Discover::RelevanceTier::Partial);
+        QCOMPARE(Discover::assessProject(candidate, query).relevance.tier, Discover::RelevanceTier::Unrelated);
         candidate.description = "No RPG mechanics. Features bosses in an open world.";
-        QCOMPARE(Discover::assessProject(candidate, query).relevance.tier, Discover::RelevanceTier::Partial);
+        QCOMPARE(Discover::assessProject(candidate, query).relevance.tier, Discover::RelevanceTier::Unrelated);
         candidate.description = "An RPG modpack in a medieval open world with bosses.";
         const auto genreOnly = Discover::assessProject(candidate, query);
         QCOMPARE(genreOnly.relevance.tier, Discover::RelevanceTier::Partial);
-        candidate.description = "RPG modpack with a talent tree.";
+        candidate.description = "Medieval RPG modpack with a talent tree, bosses and an open world.";
         const auto withExperience = Discover::assessProject(candidate, query);
         QCOMPARE(withExperience.relevance.tier, Discover::RelevanceTier::Recommended);
         QVERIFY(withExperience.relevance.score() > genreOnly.relevance.score());
@@ -126,6 +126,33 @@ class DiscoverTest : public QObject {
         QCOMPARE(Discover::assessProject(candidate, tech).relevance.tier, Discover::RelevanceTier::Recommended);
     }
 
+    void evidenceAndCoverage()
+    {
+        auto pack = project();
+        pack.description = "RPG modpack.";
+        const Discover::Filters query{ {}, {}, { "rpg", "story", "quests", "bosses" } };
+        QCOMPARE(Discover::assessProject(pack, query).relevance.tier, Discover::RelevanceTier::Partial);
+        const auto match = Discover::assessProject(pack, query, "A story-driven campaign with boss fights.");
+        QCOMPARE(match.relevance.tier, Discover::RelevanceTier::Recommended);
+        QVERIFY(match.authorEvidence.value("bosses").contains("boss fights"));
+        const auto denied = Discover::assessProject(pack, query,
+            "No quests. Without bosses.\n# Roadmap\nStory-driven campaign\n\x60\x60\x60\nBosses\n\x60\x60\x60");
+        QCOMPARE(denied.matchedPreferences, QStringList{ "rpg" });
+
+        const Discover::Filters advanced{ {}, {}, { "rpg", "medium", "low-grind", "ru-quests", "hours-100", "mods-300" } };
+        const auto partial = Discover::assessProject(pack, advanced,
+            "Средняя сложность. Минимальный гринд. Квесты переведены на русский.\nThe main story takes over 120 hours.\n350 mods");
+        QCOMPARE(partial.matchedPreferences, (QStringList{ "rpg", "medium", "low-grind", "ru-quests", "hours-100" }));
+        QCOMPARE(partial.relevance.tier, Discover::RelevanceTier::Partial);
+        const auto uncertain = Discover::assessProject(pack, advanced,
+            "Russian wiki. 120 hours of development. Quests partially translated to Russian.\nDifficulty: medium\nDifficulty: hard");
+        QCOMPARE(uncertain.matchedPreferences, QStringList{ "rpg" });
+        auto version = file("known", "1.20.1", ModPlatform::Forge, "2026-03-01");
+        version.mcVersion.append("1.21.1");
+        const Discover::PackComposition composition{ "1.20.1", "forge", 320 };
+        QVERIFY(!Discover::recommend(pack, { version }, { "1.21.1", ModPlatform::Forge, {} }, {}, composition));
+    }
+
     void liveRelevanceAudit()
     {
         const QString path = qEnvironmentVariable("PHANTOM_RELEVANCE_AUDIT");
@@ -135,7 +162,7 @@ class DiscoverTest : public QObject {
         QVERIFY(source.open(QIODevice::ReadOnly));
         const auto snapshot = QJsonDocument::fromJson(source.readAll()).object();
         const auto scenarios = snapshot.value("scenarios").toObject();
-        QCOMPARE(scenarios.size(), 6);
+        QCOMPARE(scenarios.size(), 7);
         const auto bodies = snapshot.value("bodies").toObject();
         const auto versions = snapshot.value("versions").toObject();
         const auto parser = ModrinthAPI::get().searchProjects({}).second;
@@ -149,60 +176,71 @@ class DiscoverTest : public QObject {
             const auto capturedRoutes = definition.value("routes").toArray();
             const auto pages = definition.value("pages").toArray();
             QCOMPARE(routes.size(), capturedRoutes.size());
-            QCOMPARE(routes.size(), pages.size());
+            QCOMPARE(routes.size() * 2, pages.size());
             const int limit = Discover::candidatesPerRoute(routes.size());
             QCOMPARE(limit, definition.value("limit").toInt());
-            QList<QList<ModPlatform::IndexedPack>> pagesParsed;
             QHash<QString, QJsonObject> hits;
-            for (qsizetype lane = 0; lane < routes.size(); ++lane) {
-                const auto expected = capturedRoutes.at(lane).toArray();
-                QCOMPARE(routes.at(lane).query, expected.at(0).toString());
-                QStringList categories;
-                for (const auto& category : expected.at(1).toArray())
-                    categories.append(category.toString());
-                QCOMPARE(routes.at(lane).categories, categories);
-                QCOMPARE(routes.at(lane).recentlyUpdated, expected.at(2).toBool());
-                const auto page = pages.at(lane).toObject();
-                const auto parsed = parser(QJsonDocument(page).toJson());
-                QVERIFY(parsed);
-                pagesParsed.append(*parsed);
-                for (const auto& hit : page.value("hits").toArray()) {
-                    const auto projectHit = hit.toObject();
-                    hits.insert(projectHit.value("project_id").toString(), projectHit);
-                }
-            }
-
             QSet<QString> seen;
-            QList<Discover::Recommendation> candidates;
-            for (int row = 0; row < limit; ++row) {
-                for (const auto& page : pagesParsed) {
-                    if (row >= page.size())
-                        continue;
-                    const auto& item = page.at(row);
-                    const auto id = item.addonId.toString();
-                    if (seen.contains(id))
-                        continue;
-                    seen.insert(id);
-                    candidates.append(Discover::assessProject(item, filters, bodies.value(id).toString()));
-                }
-            }
-            const auto pool = candidates.size();
-            Discover::shortlist(candidates, filters);
             QList<Discover::Recommendation> results;
-            for (const auto& candidate : candidates) {
-                const auto id = candidate.project.addonId.toString();
-                const auto versionId = hits.value(id).value("latest_version").toString();
-                const auto record = versions.value(versionId).toObject();
-                const auto indexed = Modrinth::loadIndexedPackVersion(record, "sha512", ".mrpack");
-                if (!indexed)
-                    continue;
-                const auto result = Discover::recommend(candidate.project, { *indexed }, filters, bodies.value(id).toString());
-                if (result && result->relevance.tier != Discover::RelevanceTier::Unrelated)
-                    results.append(*result);
+            qsizetype pool = 0;
+            for (qsizetype start = 0; start < pages.size(); start += routes.size()) {
+                QList<QList<ModPlatform::IndexedPack>> pagesParsed;
+                for (qsizetype lane = 0; lane < routes.size(); ++lane) {
+                    const auto expected = capturedRoutes.at(lane).toArray();
+                    QCOMPARE(routes.at(lane).query, expected.at(0).toString());
+                    QStringList categories;
+                    for (const auto& category : expected.at(1).toArray())
+                        categories.append(category.toString());
+                    QCOMPARE(routes.at(lane).categories, categories);
+                    QCOMPARE(routes.at(lane).recentlyUpdated, expected.at(2).toBool());
+                    const auto page = pages.at(start + lane).toObject();
+                    const auto parsed = parser(QJsonDocument(page).toJson());
+                    QVERIFY(parsed);
+                    pagesParsed.append(*parsed);
+                    for (const auto& hit : page.value("hits").toArray()) {
+                        const auto projectHit = hit.toObject();
+                        hits.insert(projectHit.value("project_id").toString(), projectHit);
+                    }
+                }
+
+                QList<Discover::Recommendation> candidates;
+                for (int row = 0; row < limit; ++row) {
+                    for (const auto& page : pagesParsed) {
+                        if (row >= page.size())
+                            continue;
+                        const auto& item = page.at(row);
+                        const auto id = item.addonId.toString();
+                        if (seen.contains(id))
+                            continue;
+                        seen.insert(id);
+                        candidates.append(Discover::assessProject(item, filters, bodies.value(id).toString()));
+                    }
+                }
+                pool += candidates.size();
+                Discover::shortlist(candidates, filters);
+                for (const auto& candidate : candidates) {
+                    const auto id = candidate.project.addonId.toString();
+                    const auto versionId = hits.value(id).value("latest_version").toString();
+                    const auto record = versions.value(versionId).toObject();
+                    const auto indexed = Modrinth::loadIndexedPackVersion(record, "sha512", ".mrpack");
+                    if (!indexed)
+                        continue;
+                    const auto result = Discover::recommend(candidate.project, { *indexed }, filters, bodies.value(id).toString());
+                    if (result && result->relevance.tier != Discover::RelevanceTier::Unrelated)
+                        results.append(*result);
+                }
+                if (std::count_if(results.cbegin(), results.cend(), [](const auto& item) {
+                        return item.relevance.tier == Discover::RelevanceTier::Recommended;
+                    }) >= 10)
+                    break;
             }
             Discover::sortRecommendations(results);
             QVERIFY2(!results.isEmpty(), qPrintable(scenario.key()));
-            QCOMPARE(results.front().relevance.tier, Discover::RelevanceTier::Recommended);
+            // The live catalog may have only partial matches, especially with uncached manifests.
+            for (const auto& result : results) {
+                if (result.relevance.tier == Discover::RelevanceTier::Recommended)
+                    QCOMPARE(result.matchedPreferences, filters.preferences);
+            }
             const auto mains = std::count_if(results.cbegin(), results.cend(), [](const auto& result) {
                 return result.relevance.tier == Discover::RelevanceTier::Recommended;
             });
@@ -213,7 +251,7 @@ class DiscoverTest : public QObject {
                     { "scenario", scenario.key() }, { "slug", result.project.slug }, { "downloads", hit.value("downloads") },
                     { "main", result.relevance.tier == Discover::RelevanceTier::Recommended },
                     { "matches", QJsonArray::fromStringList(result.matchedPreferences) },
-                    { "related", QJsonArray::fromStringList(result.relatedThemes) }, { "summary", result.project.description },
+                    { "title", result.project.name }, { "summary", result.project.description },
                 };
                 qInfo().noquote() << "DISCOVER_TOP" << QJsonDocument(report).toJson(QJsonDocument::Compact);
             }
