@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-FileCopyrightText: 2022 Sefa Eyeoglu <contact@scrumplex.net>
 // Modified by Phantom Launcher on 2026-12-11.
 //
@@ -1841,12 +1842,17 @@ QString Application::getMSAClientID()
 
 QString Application::getFlameAPIKey()
 {
-    QString keyOverride = m_settings->get("FlameKeyOverride").toString();
-    if (!keyOverride.isEmpty()) {
-        return keyOverride;
-    }
+    // An explicitly cleared session key also disables a previous local override.
+    const auto key = m_flameSessionKey.isNull() ? m_settings->get("FlameKeyOverride").toString().trimmed() : m_flameSessionKey;
+    if (key.contains('\r') || key.contains('\n'))
+        return {};
+    return key;
+}
 
-    return BuildConfig.FLAME_API_KEY;
+void Application::setFlameSessionKey(const QString& key)
+{
+    m_flameSessionKey = key.isEmpty() ? QStringLiteral("") : key.trimmed();
+    updateCapabilities();
 }
 
 QString Application::getModrinthAPIToken()

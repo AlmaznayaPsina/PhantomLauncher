@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -24,7 +25,7 @@ namespace Flame {
 class FileResolvingTask : public Task {
     Q_OBJECT
    public:
-    explicit FileResolvingTask(Flame::Manifest& toProcess);
+    explicit FileResolvingTask(Flame::Manifest& toProcess, bool allowFallback = true);
     ~FileResolvingTask() override = default;
 
     bool canAbort() const override { return true; }
@@ -43,6 +44,7 @@ class FileResolvingTask : public Task {
 
    private: /* data */
     Flame::Manifest m_manifest;
+    bool m_allowFallback;
     Task::Ptr m_task;
 };
 }  // namespace Flame

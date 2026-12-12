@@ -1,6 +1,8 @@
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #include "PhantomLibrary.h"
+#include "PhantomPackCatalog.h"
+#include "modplatform/flame/FlameAPI.h"
 
 #include <QAbstractItemView>
 #include <QComboBox>
@@ -26,11 +28,10 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
-#include <QProgressBar>
 #include <QPainter>
 #include <QPainterPath>
-#include <QBasicTimer>
-#include <QElapsedTimer>
+#include <cmath>
+#include <numbers>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollArea>
@@ -56,65 +57,101 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/auth/AccountList.h"
 
-namespace {
+// A single painter owns the track and fill. No native busy animation or
+// QProgressBar style sheet is allowed to paint into the same backing store.
+PhantomProgressBar::PhantomProgressBar()
+{
+    setObjectName("phantomProgress");
+    setFixedHeight(8);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
 
-class PhantomProgressBar final : public QProgressBar {
-   public:
-    using QProgressBar::QProgressBar;
-    void setAnimatedBusy(bool busy)
-    {
-        if (m_busy == busy)
-            return;
-        m_busy = busy;
-        if (busy) {
-            m_clock.start();
-            m_timer.start(16, this);
-        } else {
-            m_timer.stop();
-        }
-        update();
+void PhantomProgressBar::setValue(int value)
+{
+    m_value = std::clamp(value, -1, 1000);
+    if (isVisible() && !m_timer.isActive())
+        advance();
+}
+
+void PhantomProgressBar::setLaunching(bool launching)
+{
+    if (m_launching == launching)
+        return;
+    m_launching = launching;
+    if (isVisible())
+        advance();
+}
+
+void PhantomProgressBar::showEvent(QShowEvent*)
+{
+    m_clock.start();
+    m_previous = 0;
+    m_left = m_right = 0;
+    advance();
+}
+
+void PhantomProgressBar::hideEvent(QHideEvent*)
+{
+    m_timer.stop();
+}
+
+void PhantomProgressBar::timerEvent(QTimerEvent* event)
+{
+    if (event->timerId() == m_timer.timerId())
+        advance();
+    else
+        QWidget::timerEvent(event);
+}
+
+void PhantomProgressBar::advance()
+{
+    const auto now = m_clock.elapsed();
+    const bool busy = m_launching || m_value < 0;
+    // Keep both ends inside the track, including at the cycle boundary.
+    const qreal left = busy ? 0.35 * (1 - std::cos(2 * std::numbers::pi * (now % 2750) / 2750.0)) : 0;
+    const qreal right = busy ? left + 0.30 : m_value / 1000.0;
+    // Interpolate both edges when the stage or the total changes. A stalled
+    // event loop must not move the bar a full track in one frame.
+    const qreal weight = 1 - std::exp(-std::min<qint64>(now - m_previous, 32) / 72.0);
+    m_previous = now;
+    m_left += (left - m_left) * weight;
+    m_right += (right - m_right) * weight;
+    if (!busy && std::abs(left - m_left) + std::abs(right - m_right) < 0.0005) {
+        m_left = left;
+        m_right = right;
+        m_timer.stop();
+    } else if (!m_timer.isActive()) {
+        m_timer.start(16, Qt::PreciseTimer, this);
     }
-   protected:
-    void timerEvent(QTimerEvent* event) override
-    {
-        if (event->timerId() == m_timer.timerId()) {
-            update();
-            return;
-        }
-        QProgressBar::timerEvent(event);
-    }
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        const QRectF track = rect().adjusted(0.5, 0.5, -0.5, -0.5);
-        const qreal radius = track.height() / 2.0;
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor("#292832"));
-        painter.drawRoundedRect(track, radius, radius);
-        painter.save();
-        QPainterPath clip;
-        clip.addRoundedRect(track, radius, radius);
-        painter.setClipPath(clip);
-        painter.setBrush(QColor("#9855ED"));
-        QRectF chunk = track;
-        if (m_busy) {
-            chunk.setWidth(track.width() * 0.30);
-            const qreal phase = static_cast<qreal>(m_clock.elapsed() % 2750) / 2750.0;
-            chunk.moveLeft(track.left() - chunk.width() + phase * (track.width() + chunk.width()));
-        } else if (maximum() > minimum()) {
-            chunk.setWidth(track.width() * static_cast<qreal>(value() - minimum()) / (maximum() - minimum()));
-        } else {
-            chunk.setWidth(track.width() * 0.28);
-        }
-        painter.drawRoundedRect(chunk, radius, radius);
-        painter.restore();
-    }
-   private:
-    QBasicTimer m_timer;
-    QElapsedTimer m_clock;
-    bool m_busy = false;
-};
+    update();
+}
+
+void PhantomProgressBar::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const auto inset = 0.5 / devicePixelRatioF();
+    const auto track = QRectF(rect()).adjusted(inset, inset, -inset, -inset);
+    if (track.isEmpty())
+        return;
+    const auto radius = std::min(track.height(), track.width()) / 2;
+    QPainterPath outline;
+    outline.addRoundedRect(track, radius, radius);
+    painter.fillPath(outline, QColor("#292832"));
+    const auto length = track.width() * (m_right - m_left);
+    if (length <= 0)
+        return;
+    // At very low percentages grow a round dot instead of drawing a tall
+    // sliver with square corners. The parent supplies the transparent corners.
+    const auto diameter = std::min(length, track.height());
+    QRectF fill(track.left() + track.width() * m_left, track.center().y() - diameter / 2, length, diameter);
+    painter.setClipPath(outline);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(PhantomVisuals::accent));
+    painter.drawRoundedRect(fill, diameter / 2, diameter / 2);
+}
+
+namespace {
 
 QString caption(const char* ru, const char* en)
 {
@@ -134,7 +171,8 @@ QString installationStage(Task* task)
         return caption("Загрузка файлов Minecraft", "Downloading Minecraft files");
     if (downloadingArchive(status))
         return caption("Загрузка архива сборки", "Downloading the modpack archive");
-    if (status == QCoreApplication::translate("InstanceImportTask", "Проверка контрольной суммы сборки Modrinth"))
+    if (status == QCoreApplication::translate("InstanceImportTask", "Verifying modpack archive") ||
+        status == QCoreApplication::translate("InstanceImportTask", "Проверка контрольной суммы сборки Modrinth"))
         return caption("Проверка архива сборки", "Verifying the modpack archive");
     if (status == QCoreApplication::translate("InstanceImportTask", "Extracting modpack"))
         return caption("Распаковка сборки", "Extracting the modpack");
@@ -188,20 +226,23 @@ void PhantomLibrary::setCoverLoader(DiscoverPage* page)
 void PhantomLibrary::requestCover(MinecraftInstance* instance)
 {
     const auto id = instance->getManagedPackID();
-    if (!m_loader || instance->getManagedPackType() != "modrinth" || id.isEmpty() || m_originals.contains(id))
+    const auto type = instance->getManagedPackType();
+    const auto key = type + '/' + id;
+    if (!APPLICATION_DYN || !m_loader || id.isEmpty() || m_originals.contains(key))
         return;
-    m_originals.insert(id, {});
-    auto [job, project] = ModrinthAPI::get().getProjectTask(id, false, false);
+    if (type != "modrinth" && !(type == "flame" && APPLICATION->capabilities().testFlag(Application::SupportsFlame)))
+        return;
+    m_originals.insert(key, {});
+    auto [job, project] = type == "flame" ? FlameAPI::get().getProjectTask(id, false, false)
+                                          : ModrinthAPI::get().getProjectTask(id, false, false);
     auto* lifetime = new QObject(this);
-    connect(job.get(), &Task::finished, lifetime, [this, lifetime, job, project, id] {
+    connect(job.get(), &Task::finished, lifetime, [this, lifetime, job, project, key] {
         lifetime->deleteLater();
         if (job->wasSuccessful() && m_loader)
-            m_loader->loadPackCover(QUrl(project->logoUrl), this, [this, id](const QPixmap& image) {
-                if (!image.isNull()) {
-                    m_originals[id] = image;
-                    if (isVisible())
-                        refresh();
-                }
+            PhantomPackCatalog::loadCover(*project, this, [this, key](const QPixmap& image) {
+                m_originals[key] = image;
+                if (isVisible())
+                    refresh();
             });
     });
     job->start();
@@ -219,10 +260,10 @@ QPixmap PhantomLibrary::cover(MinecraftInstance* instance)
     if (!m_custom.value(path).isNull())
         return m_custom.value(path);
     const auto key = instance->iconKey();
-    if (APPLICATION_DYN && key != "default" && key != "grass" && key != "modrinth" && APPLICATION->icons()->getIconIndex(key) >= 0)
+    if (APPLICATION_DYN && key != "default" && key != "grass" && key != "modrinth" && key != "flame" && APPLICATION->icons()->getIconIndex(key) >= 0)
         return APPLICATION->icons()->getIcon(key).pixmap(96,96);
     requestCover(instance);
-    const auto original = m_originals.value(instance->getManagedPackID());
+    const auto original = m_originals.value(instance->getManagedPackType() + '/' + instance->getManagedPackID());
     if (!original.isNull())
         return original;
     const auto logo = QIcon(":/phantom.svg").pixmap(48,48);
@@ -368,12 +409,6 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     progressLine->addWidget(m_progressPercent);
     details->addLayout(progressLine);
     m_progress = new PhantomProgressBar;
-    m_progress->setObjectName("phantomProgress");
-    m_progress->setFixedHeight(8);
-    m_progress->setTextVisible(false);
-    auto progressPolicy = m_progress->sizePolicy();
-    progressPolicy.setRetainSizeWhenHidden(false);
-    m_progress->setSizePolicy(progressPolicy);
     m_progress->hide();
     m_progressPercent->hide();
     details->addWidget(m_progress);
@@ -620,11 +655,10 @@ void PhantomLibrary::refreshLaunch()
     const bool tracking = m_inFlightId.isEmpty() || m_inFlightId == m_selectedId;
     auto* controller = active ? active->launchController() : nullptr;
     const bool launching = controller && controller->getState() == Task::State::Running && !running && !m_installTask;
-    if (auto* bar = dynamic_cast<PhantomProgressBar*>(m_progress))
-        bar->setAnimatedBusy(launching);
+    m_progress->setLaunching(launching);
     const bool showProgress = m_installTask || launching || (m_progressTask && tracking && !running);
     m_progress->setVisible(showProgress);
-    m_progressPercent->setVisible(showProgress && !controller);
+    m_progressPercent->setVisible(showProgress && !launching && !m_progressPercent->text().isEmpty());
     m_cancel->setVisible(controller != nullptr || m_installTask);
     m_cancel->setEnabled(m_installTask ? m_installTask->canAbort() : controller && controller->canAbort());
     m_cancel->setText(m_installTask ? m_installAction : running ? caption("Остановить", "Stop") : caption("Отменить", "Cancel"));
@@ -779,23 +813,23 @@ void PhantomLibrary::setProgressTask(Task* task)
     m_progressTask = task;
     m_stepProgress = false;
     m_progressStatus.clear();
-    m_progress->setRange(0, 0);
-    m_progress->setVisible(task != nullptr);
+    m_progress->setValue(-1);
     m_progressPercent->clear();
-    m_progressPercent->setVisible(task != nullptr);
+    const auto setAmount = [this](qint64 completed, qint64 total) {
+        if (total <= 0) {
+            m_progress->setValue(-1);
+            m_progressPercent->clear();
+            return;
+        }
+        const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
+        m_progress->setValue(qRound(1000 * ratio));
+        m_progressPercent->setText(QStringLiteral("%1%").arg(static_cast<int>(100 * ratio)));
+    };
     if (task) {
         if (task == m_installTask) {
-            const auto update = [this, task](qint64 completed, qint64 total) {
+            const auto update = [this, task, setAmount](qint64 completed, qint64 total) {
                 m_progressStatus = installationStage(task);
-                if (total > 0) {
-                    const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
-                    m_progress->setRange(0, 1000);
-                    m_progress->setValue(qRound(1000 * ratio));
-                    m_progressPercent->setText(QStringLiteral("%1%").arg(static_cast<int>(100 * ratio)));
-                } else {
-                    m_progress->setRange(0, 0);
-                    m_progressPercent->clear();
-                }
+                setAmount(completed, total);
                 refreshLaunch();
             };
             const auto describe = [this, task, update] {
@@ -842,16 +876,9 @@ void PhantomLibrary::setProgressTask(Task* task)
         connect(task, &Task::finished, this, [this,task] {
             if (m_progressTask == task) setProgressTask(nullptr);
         });
-        const auto update = [this](qint64 completed, qint64 total) {
-            if (total <= 0) {
-                m_progress->setRange(0, 0);
-                m_progressPercent->clear();
-                return;
-            }
-            const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
-            m_progress->setRange(0, 1000);
-            m_progress->setValue(qRound(1000 * ratio));
-            m_progressPercent->setText(QStringLiteral("%1%").arg(static_cast<int>(100 * ratio)));
+        const auto update = [this, setAmount](qint64 completed, qint64 total) {
+            setAmount(completed, total);
+            refreshLaunch();
         };
         const auto describe = [this, task] {
             const auto stage = task->getStatus().isEmpty() ? task->getDetails() : task->getStatus();

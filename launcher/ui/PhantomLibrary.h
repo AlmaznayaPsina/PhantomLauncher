@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
 #include <QPixmap>
@@ -15,7 +17,32 @@ class QLineEdit;
 class QComboBox;
 class QMenu;
 class QPushButton;
-class QProgressBar;
+class PhantomProgressBar final : public QWidget {
+    Q_OBJECT
+
+   public:
+    PhantomProgressBar();
+    void setValue(int value);
+    int value() const { return m_value; }
+    void setLaunching(bool launching);
+
+   protected:
+    void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
+    void paintEvent(QPaintEvent*) override;
+    void timerEvent(QTimerEvent*) override;
+
+   private:
+    void advance();
+    QBasicTimer m_timer;
+    QElapsedTimer m_clock;
+    qint64 m_previous = 0;
+    int m_value = -1;
+    bool m_launching = false;
+    qreal m_left = 0;
+    qreal m_right = 0;
+};
+
 class QTabWidget;
 class Task;
 class LaunchController;
@@ -91,7 +118,7 @@ class PhantomLibrary final : public QWidget {
     QLabel* m_progressPercent;
     QLabel* m_license;
     QPushButton* m_connectAccount;
-    QProgressBar* m_progress;
+    PhantomProgressBar* m_progress;
     QTabWidget* m_tabs;
     QPointer<Task> m_progressTask;
     QPointer<Task> m_installTask;

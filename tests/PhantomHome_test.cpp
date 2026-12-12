@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #include <QComboBox>
+#include <QListWidget>
+#include <QUrlQuery>
+#include "ui/PhantomPackCatalog.h"
+#include "modplatform/flame/FlameAPI.h"
+#include "modplatform/flame/PackManifest.h"
+#include "net/ApiHeaderProxy.h"
 #include <QSlider>
 #include <QLineEdit>
 #include "minecraft/mod/ModFolderModel.h"
@@ -19,7 +25,6 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QScopeGuard>
@@ -202,6 +207,90 @@ class PhantomHomeTest : public QObject {
         Q_INIT_RESOURCE(multimc);
         Q_INIT_RESOURCE(prismlauncher);
         QVERIFY(QFile::exists(":/icons/multimc/scalable/phantom-chevron-down.svg"));
+    }
+
+    void packEndpoints()
+    {
+        ResourceAPI::SearchArgs args{ .type = ModPlatform::ResourceType::Modpack, .offset = 25 };
+        args.search = "RPG & C++ #1";
+        args.versions = std::vector<Version>{ Version("1.20.1") };
+        args.loaders = ModPlatform::Fabric;
+        args.categoryIds = QStringList{ "4475" };
+        const auto flame = FlameAPI::get().searchProjects(args).first.url;
+        const QUrlQuery query(flame);
+        QVERIFY(Net::ApiHeaderProxy::isFlameEndpoint(flame));
+        QCOMPARE(query.queryItemValue("classId"), "4471");
+        QCOMPARE(query.queryItemValue("gameId"), "432");
+        QCOMPARE(query.queryItemValue("index"), "25");
+        QCOMPARE(query.queryItemValue("searchFilter", QUrl::FullyDecoded), args.search.value());
+        QCOMPARE(query.queryItemValue("gameVersion"), "1.20.1");
+        QCOMPARE(query.queryItemValue("modLoaderTypes", QUrl::FullyDecoded), "[4]");
+        QCOMPARE(query.queryItemValue("categoryIds", QUrl::FullyDecoded), "[4475]");
+        args.categoryIds = QStringList{ "adventure" };
+        const auto mr = ModrinthAPI::get().searchProjects(args).first.url;
+        QVERIFY(!Net::ApiHeaderProxy::isFlameEndpoint(mr));
+        QVERIFY(!Net::ApiHeaderProxy::isFlameEndpoint(QUrl("https://edge.forgecdn.net/files/")));
+        QVERIFY(!Net::ApiHeaderProxy::isFlameEndpoint(QUrl("http://api.curseforge.com/v1/mods")));
+        QVERIFY(!Net::ApiHeaderProxy::isFlameEndpoint(QUrl("https://api.curseforge.com:8443/v1/mods")));
+        const auto facets = QUrlQuery(mr).queryItemValue("facets", QUrl::FullyDecoded);
+        QVERIFY(facets.contains("project_type:modpack"));
+        QVERIFY(facets.contains("categories:adventure"));
+        QVERIFY(facets.contains("categories:fabric"));
+        QVERIFY(facets.contains("versions:1.20.1"));
+        Flame::Minecraft target{};
+        target.modLoaders = { { "neoforge-21.1.1", true }, { "forge-47.4.0", false } };
+        QCOMPARE(Flame::selectedLoader(target), "neoforge-21.1.1");
+    }
+
+    void progressFrames()
+    {
+        QWidget panel;
+        panel.setStyleSheet("QWidget#testTrack {background: #101014;}");
+        panel.setObjectName("testTrack");
+        panel.resize(348, 20);
+        PhantomProgressBar bar;
+        bar.setParent(&panel);
+        bar.setGeometry(6, 6, 336, 8);
+        bar.setValue(0);
+        panel.show();
+        auto pixels = [&panel, &bar] {
+            const auto frame = panel.grab().toImage();
+            const auto scale = frame.devicePixelRatio();
+            int filled = 0;
+            for (int x = 0; x < frame.width(); ++x) {
+                for (int y = 0; y < frame.height(); ++y) {
+                    const auto pixel = frame.pixelColor(x, y);
+                    if (pixel.blue() < 130 || pixel.blue() - pixel.green() < 60)
+                        continue;
+                    const QPointF point((x + 0.5) / scale, (y + 0.5) / scale);
+                    const QRectF track(bar.geometry());
+                    if (!track.contains(point) || (qMin(point.x() - track.left(), track.right() - point.x()) < 1 &&
+                                                   qMin(point.y() - track.top(), track.bottom() - point.y()) < 1))
+                        return -1;
+                    ++filled;
+                }
+            }
+            return filled;
+        };
+        QCOMPARE(pixels(), 0);
+        bar.setValue(1000);
+        QTRY_VERIFY(pixels() > 1900);
+        const int full = pixels();
+        bar.setValue(10);
+        QVERIFY(pixels() > full / 2);
+        QTRY_VERIFY(pixels() > 0 && pixels() < full / 30);
+        bar.setValue(-1);
+        QTRY_VERIFY(pixels() > full / 5);
+        bar.setLaunching(true);
+        const auto first = panel.grab().toImage();
+        for (int i = 0; i < 12; ++i) {
+            bar.setValue(i % 2 ? 0 : 1000);
+            QTest::qWait(25);
+            QVERIFY(pixels() > 0);
+        }
+        QVERIFY(panel.grab().toImage() != first);
+        bar.hide();
+        QCOMPARE(pixels(), 0);
     }
 
     void localizedFileSizeUnits()
@@ -931,7 +1020,7 @@ class PhantomHomeTest : public QObject {
         library->watchLaunch(&progressController);
         emit progressController.progressTaskChanged(&sample);
         sample.setProgress(3'000'000'000LL, 4'000'000'000LL);
-        const auto* progressBar = library->findChild<QProgressBar*>("phantomProgress");
+        const auto* progressBar = library->findChild<PhantomProgressBar*>("phantomProgress");
         QVERIFY(progressBar && progressBar->isVisible());
         QCOMPARE(progressBar->value(), 750);
         sample.start();
@@ -1040,10 +1129,24 @@ class PhantomHomeTest : public QObject {
         QVERIFY(modSource && modSource->isVisible());
         modSource->setCurrentIndex(1);
         openCatalog->click();
-        QCOMPARE(catalog.size(), 1);
-        QCOMPARE(catalog.first().at(0).toString(), QString("rpg"));
-        QVERIFY(catalog.first().at(1).toBool());
-        QVERIFY(catalog.first().at(2).toBool());
+        QCOMPARE(catalog.size(), 0);
+        auto* page = home.packCatalog();
+        QVERIFY(page->isVisible());
+        QCOMPARE(page->findChild<QLineEdit*>("phantomField")->text(), QString("rpg"));
+        auto* source = page->findChild<QComboBox*>("phantomField");
+        QVERIFY(source);
+        QCOMPARE(source->currentText(), "CurseForge");
+        auto* results = page->findChild<QListWidget*>("phantomPackResults");
+        QVERIFY(results && results->count() == 0);
+        QVERIFY(!page->findChild<QPushButton*>("phantomPrimary")->isHidden());
+        if (!captureDir.isEmpty())
+            QVERIFY(home.grab().save(QDir(captureDir).filePath("catalog-key-%1.png").arg(size.width())));
+        source->setCurrentIndex(0);
+        QCOMPARE(source->currentText(), "Modrinth");
+        QCOMPARE(results->count(), 0);
+        source->setCurrentIndex(1);
+        QCOMPARE(source->currentText(), "CurseForge");
+        QCOMPARE(results->count(), 0);
     }
 };
 

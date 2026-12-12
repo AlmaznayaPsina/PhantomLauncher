@@ -1,7 +1,9 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
 #include "PhantomLibrary.h"
 #include "PhantomHome.h"
+#include "PhantomPackCatalog.h"
 #include "DiscoverPage.h"
 #include "PhantomVisuals.h"
 
@@ -191,6 +193,12 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_pages = new QStackedWidget;
     m_discoverPage = new DiscoverPage(m_dataRoot, nullptr, catalog);
     m_pages->addWidget(m_discoverPage);
+    m_packCatalog = new PhantomPackCatalog;
+    m_pages->addWidget(m_packCatalog);
+    connect(m_packCatalog, &PhantomPackCatalog::backRequested, this, [this](bool flame) {
+        m_modSource->setCurrentIndex(flame ? 1 : 0);
+        selectCategory(Mods, m_category);
+    });
     m_categoriesPage = new QWidget;
     auto* body = new QVBoxLayout(m_categoriesPage);
     body->setContentsMargins(24, 22, 24, 22);
@@ -306,7 +314,13 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     modsLayout->addLayout(modsRow);
     m_controls->addWidget(mods);
     connect(openCatalog, &QPushButton::clicked, this, [this] {
-        emit modCatalogRequested(categories[Mods][m_category].search, m_modKind->currentIndex() == 1, m_modSource->currentIndex() == 1);
+        const auto& query = categories[Mods][m_category].search;
+        if (m_modKind->currentIndex() == 0) {
+            emit modCatalogRequested(query);
+            return;
+        }
+        m_pages->setCurrentWidget(m_packCatalog);
+        m_packCatalog->open(query, m_modSource->currentIndex() == 1);
     });
     connect(m_modKind, &QComboBox::currentIndexChanged, this, [this](int index) { m_modSource->setVisible(index == 1); });
 
@@ -453,6 +467,7 @@ void PhantomHome::setVersions(const QList<QPair<QString, QString>>& versions)
 {
     m_versions = versions;
     m_discoverPage->setVersions(versions);
+    m_packCatalog->setVersions(versions);
     refreshVersions();
 }
 

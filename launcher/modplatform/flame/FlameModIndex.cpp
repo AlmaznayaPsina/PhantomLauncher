@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 #include "FlameModIndex.h"
 
 #include <algorithm>
@@ -12,6 +13,7 @@ QString enumToString(int hashAlgorithm)
 {
     switch (hashAlgorithm) {
         default:
+            return {};
         case 1:
             return "sha1";
         case 2:
@@ -110,11 +112,12 @@ Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(const QJson
     for (auto h : hashList) {
         auto hashEntry = h.toObject();
         auto hashTypes = ModPlatform::ProviderCapabilities::hashType(ModPlatform::ResourceProvider::FLAME);
-        auto hashAlgo = enumToString(hashEntry["algo"].toInt(1));
+        auto hashAlgo = enumToString(hashEntry["algo"].toInt());
         if (hashTypes.contains(hashAlgo)) {
             TRY_INTO(file.hash, Json::requireString(hashEntry, "value"))
             file.hashType = hashAlgo;
-            break;
+            if (hashAlgo == "sha1")
+                break;
         }
     }
 

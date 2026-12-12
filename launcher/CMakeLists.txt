@@ -817,6 +817,8 @@ SET(LAUNCHER_SOURCES
     ui/PhantomVisuals.h
     ui/PhantomVisuals.cpp
     ui/PhantomHome.h
+    ui/PhantomPackCatalog.h
+    ui/PhantomPackCatalog.cpp
     ui/PhantomWelcome.cpp
     ui/PhantomWelcome.h
     ui/PhantomLibrary.cpp

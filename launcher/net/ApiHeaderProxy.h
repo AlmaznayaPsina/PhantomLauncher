@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -62,13 +63,19 @@ class ApiHeaderProxy : public HeaderProxy {
     ~ApiHeaderProxy() override = default;
 
    public:
+    static bool isFlameEndpoint(const QUrl& url)
+    {
+        const QUrl api(BuildConfig.FLAME_BASE_URL);
+        return url.scheme() == "https" && url.host() == api.host() && url.port(443) == 443 &&
+               url.userInfo().isEmpty() && url.path().startsWith(api.path() + '/');
+    }
+
     QList<HeaderPair> headers(const QNetworkRequest& request) const override
     {
         QList<HeaderPair> hdrs;
         const auto host = request.url().host();
 
-        if (APPLICATION->capabilities() & Application::SupportsFlame &&
-            (host == QUrl(BuildConfig.FLAME_BASE_URL).host() || host == BuildConfig.FLAME_DOWNLOAD_HOST)) {
+        if (isFlameEndpoint(request.url()) && (APPLICATION->capabilities() & Application::SupportsFlame)) {
             hdrs.append({ .headerName = "x-api-key", .headerValue = APPLICATION->getFlameAPIKey().toUtf8() });
         } else if (host == QUrl(BuildConfig.MODRINTH_PROD_URL).host() || host == QUrl(BuildConfig.MODRINTH_STAGING_URL).host()) {
             QString token = APPLICATION->getModrinthAPIToken();

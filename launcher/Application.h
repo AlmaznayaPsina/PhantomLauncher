@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
 /*
@@ -161,6 +162,7 @@ class Application : public QApplication {
 
     QString getMSAClientID();
     QString getFlameAPIKey();
+    void setFlameSessionKey(const QString& key);
     QString getModrinthAPIToken();
     QString getUserAgent();
 
@@ -260,6 +262,7 @@ class Application : public QApplication {
     QString m_rootPath;
     QString m_dataPath;
     Status m_status = Application::StartingUp;
+    QString m_flameSessionKey;
     Capabilities m_capabilities;
     bool m_portable = false;
 

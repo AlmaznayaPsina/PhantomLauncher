@@ -45,6 +45,7 @@
 
 #include "MainWindow.h"
 #include "PhantomHome.h"
+#include "PhantomPackCatalog.h"
 #include "PhantomLibrary.h"
 #include "PhantomVisuals.h"
 #include "DiscoverPage.h"
@@ -2012,23 +2013,37 @@ void MainWindow::setupPhantomHome()
     });
     connect(m_phantomHome, &PhantomHome::versionsRequested, this, &MainWindow::loadPhantomVersions);
     connect(m_phantomHome, &PhantomHome::playRequested, this, &MainWindow::playVanilla);
-    connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search, bool packs, bool curseForge) {
-        if (packs) {
-            if (curseForge && !(APPLICATION->capabilities() & Application::SupportsFlame)) {
-                const bool ru = PhantomVisuals::russian();
-                CustomMessageBox::selectable(this, ru ? QStringLiteral("Нужен ключ CurseForge API") : QStringLiteral("CurseForge API key required"),
-                    ru ? QStringLiteral("Добавьте разрешённый ключ CurseForge API в Настройки → API, затем повторно откройте каталог.")
-                       : QStringLiteral("Add an authorized CurseForge API key in Settings → APIs, then reopen the catalog."),
-                    QMessageBox::Information)->exec();
-                APPLICATION->ShowGlobalSettings(this, "apis");
-                if (APPLICATION->capabilities() & Application::SupportsFlame)
-                    addInstance({}, {}, search, true);
-                return;
-            }
-            addInstance({}, {}, search, curseForge);
-        } else if (requireSelectedInstance()) {
+    connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search) {
+        if (requireSelectedInstance())
             APPLICATION->showInstanceWindow(m_selectedInstance, "mods")->openModCatalog(search);
+    });
+    connect(m_phantomHome->packCatalog(), &PhantomPackCatalog::installRequested, this,
+            [this](ModPlatform::IndexedPack project, ModPlatform::IndexedVersion file, QString minecraft, QString loader) {
+        if (m_phantomLibrary->installationActive()) {
+            m_phantomHome->showLibrary();
+            return;
         }
+        const bool flame = project.provider == ModPlatform::ResourceProvider::FLAME;
+        if (!APPLICATION->updatesAreAllowed() || project.addonId != file.addonId || !PhantomPackCatalog::validArchive(file, flame))
+            return;
+        const auto source = flame ? QStringLiteral("CurseForge") : QStringLiteral("Modrinth");
+        const auto ru = PhantomVisuals::russian();
+        const auto prompt = (ru ? QStringLiteral("Установить «%1» из %2?\n\n%3") : QStringLiteral("Install “%1” from %2?\n\n%3"))
+                                .arg(project.name, source, file.getVersionDisplayString());
+        if (!PhantomVisuals::confirm(this, ru ? QStringLiteral("Установка сборки") : QStringLiteral("Install modpack"), prompt,
+                                    ru ? QStringLiteral("Установить") : QStringLiteral("Install")))
+            return;
+
+        QMap<QString, QString> metadata{
+            { "pack_id", project.addonId.toString() }, { "pack_version_id", file.fileId.toString() },
+            { "catalog_source", source }, { "catalog_hash_type", file.hashType }, { "catalog_hash", file.hash },
+            { "catalog_minecraft", minecraft }, { "catalog_loader", loader }
+        };
+        auto* task = new InstanceImportTask(QUrl(file.downloadUrl), true, this, std::move(metadata));
+        task->setOriginalName(project.name, file.version);
+        task->setGroup(source);
+        task->setIcon(QStringLiteral("default"));
+        instanceFromInstanceTask(task);
     });
     connect(m_phantomHome, &PhantomHome::worldsRequested, this, [this] {
         if (requireSelectedInstance())

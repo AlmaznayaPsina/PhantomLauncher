@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 #include "PackManifest.h"
 #include "Json.h"
 
@@ -55,6 +56,17 @@ Result<> loadManifestV1(Flame::Manifest& pack, const QJsonObject& manifest)
     return {};
 }
 }  // namespace
+
+QString Flame::selectedLoader(const Minecraft& minecraft)
+{
+    QString fallback;
+    for (const auto& loader : minecraft.modLoaders) {
+        if (loader.primary)
+            return loader.id;
+        fallback = loader.id;
+    }
+    return fallback;
+}
 
 Result<> Flame::loadManifest(Flame::Manifest& m, const QString& filepath)
 {

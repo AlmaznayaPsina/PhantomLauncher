@@ -488,10 +488,10 @@ QString styleSheet(bool light)
         QComboBox#phantomField::down-arrow, QComboBox#phantomModKind::down-arrow, QComboBox#phantomModSource::down-arrow {
             image: url(:/icons/multimc/scalable/phantom-chevron-down.svg); width: 12px; height: 8px; }
         QWidget#phantomLibrary, QWidget#phantomLibraryDetails { background: @canvas@; color: @text@; }
-        QListWidget#phantomLibraryList { background: @surface@; color: @text@; border: 0; outline: none; }
-        QListWidget#phantomLibraryList::item { padding: 5px 8px; border-radius: 7px; }
-        QListWidget#phantomLibraryList::item:selected { background: #30243F; color: @text@; }
-        QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
+        QListWidget#phantomPackResults, QListWidget#phantomLibraryList { background: @surface@; color: @text@; border: 0; outline: none; }
+        QListWidget#phantomPackResults::item, QListWidget#phantomLibraryList::item { padding: 5px 8px; border-radius: 7px; }
+        QListWidget#phantomPackResults::item:selected, QListWidget#phantomLibraryList::item:selected { background: #30243F; color: @text@; }
+        QListWidget#phantomPackResults::item:hover:!selected, QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
         QLabel#phantomLibraryCover { background: @surface@; border-radius: 8px; }
         QTabWidget#phantomLibraryTabs::pane, QTabWidget#discoverTabs::pane { background: @surface@; border: 0; border-radius: 8px; margin-top: 3px; }
         QTabWidget#phantomLibraryTabs QTabBar::tab, QTabWidget#discoverTabs QTabBar::tab { background: #252531; color: @text@;
@@ -541,8 +541,6 @@ QString styleSheet(bool light)
         QWidget#phantomLibrary QScrollBar::add-line:vertical, QWidget#phantomLibrary QScrollBar::sub-line:vertical { height: 0; }
         QWidget#phantomDiscover QScrollBar::add-page:vertical, QWidget#phantomDiscover QScrollBar::sub-page:vertical,
         QWidget#phantomLibrary QScrollBar::add-page:vertical, QWidget#phantomLibrary QScrollBar::sub-page:vertical { background: transparent; }
-        QProgressBar#phantomProgress { border: 0; border-radius: 4px; background: #282833; }
-        QProgressBar#phantomProgress::chunk { background: @accent@; border-radius: 4px; }
     )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent).replace("@primary@", primary)
       .replace("@text@", textColor).replace("@muted@", muted).replace("@focus@", focusColor);
     if (light) {

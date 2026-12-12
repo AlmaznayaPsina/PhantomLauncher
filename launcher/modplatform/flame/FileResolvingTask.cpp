@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -34,7 +35,9 @@
 
 #include "Application.h"
 
-Flame::FileResolvingTask::FileResolvingTask(Flame::Manifest& toProcess) : m_manifest(toProcess) {}
+Flame::FileResolvingTask::FileResolvingTask(Flame::Manifest& toProcess, bool allowFallback)
+    : m_manifest(toProcess), m_allowFallback(allowFallback)
+{}
 
 bool Flame::FileResolvingTask::abort()
 {
@@ -49,6 +52,10 @@ void Flame::FileResolvingTask::executeTask()
 {
     if (m_manifest.files.isEmpty()) {  // no file to resolve so leave it empty and emit success immediately
         emitSucceeded();
+        return;
+    }
+    if (!(APPLICATION->capabilities() & Application::SupportsFlame)) {
+        emitFailed(tr("A CurseForge API key is required to resolve the files in this ZIP."));
         return;
     }
     setStatus(tr("Resolving mod IDs..."));
@@ -107,8 +114,8 @@ void Flame::FileResolvingTask::netJobFinished(QByteArray* response)
             TRY_INTO(const auto& version,
                      Json::requireObject(file).and_then([](const auto& v) { return FlameMod::loadIndexedPackVersion(v); }))
             auto fileid = version.fileId.toInt();
-            Q_ASSERT(fileid != 0);
-            Q_ASSERT(m_manifest.files.contains(fileid));
+            if (!fileid || !m_manifest.files.contains(fileid) || m_manifest.files[fileid].projectId != version.addonId.toInt())
+                return std::unexpected(tr("The file does not belong to the requested project."));
             m_manifest.files[fileid].version = version;
             auto url = QUrl(version.downloadUrl, QUrl::TolerantMode);
             if (!url.isValid() && "sha1" == version.hashType && !version.hash.isEmpty()) {
@@ -125,7 +132,14 @@ void Flame::FileResolvingTask::netJobFinished(QByteArray* response)
             return;
         }
     }
-    if (hashes.isEmpty()) {
+    for (const auto& file : std::as_const(m_manifest.files)) {
+        if (!file.version.fileId.isValid() && file.required) {
+            emitFailed(tr("CurseForge did not return required file %1.").arg(file.fileId));
+            return;
+        }
+    }
+    m_manifest.files.removeIf([](auto it) { return !it.value().version.fileId.isValid(); });
+    if (hashes.isEmpty() || !m_allowFallback || !APPLICATION->settings()->get("FallbackMRBlockedMods").toBool()) {
         getFlameProjects();
         return;
     }
