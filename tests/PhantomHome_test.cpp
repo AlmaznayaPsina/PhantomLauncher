@@ -31,6 +31,9 @@
 #include "ui/PhantomHome.h"
 #include "ui/PhantomLibrary.h"
 #include "InstanceList.h"
+#include "InstanceTask.h"
+#include "minecraft/update/LibrariesTask.h"
+#include "minecraft/AssetsUtils.h"
 #include "LaunchController.h"
 #include "minecraft/Component.h"
 #include "minecraft/auth/AccountList.h"
@@ -46,9 +49,21 @@ namespace {
 class SampleProgressTask final : public Task {
    public:
     void complete() { emitSucceeded(); }
+    void interrupt() { emitFailed("Connection lost"); }
 
    private:
     void executeTask() override {}
+};
+
+class PreparationProbe final : public InstanceTask {
+   public:
+    shared_qobject_ptr<SampleProgressTask> download = makeShared<SampleProgressTask>();
+    void executeTask() override
+    {
+        setAbortable(true);
+        download->setAbortable(true);
+        startPreparation(download);
+    }
 };
 
 class CaptureCatalog final : public Discover::Catalog {
@@ -165,6 +180,69 @@ class PhantomHomeTest : public QObject {
         QCoreApplication::processEvents();
         QVERIFY(!popup.mask().contains(popup.rect().bottomRight()));
         QVERIFY(popup.mask().contains(QPoint(popup.width() - 3, popup.height() / 2)));
+    }
+
+    void preparationOutcomes()
+    {
+        PreparationProbe failed;
+        QSignalSpy success(&failed, &Task::succeeded);
+        failed.start();
+        failed.download->interrupt();
+        QCOMPARE(failed.getState(), Task::State::Failed);
+        QVERIFY(failed.failReason().contains("Connection lost"));
+        QCOMPARE(success.count(), 0);
+
+        PreparationProbe cancelled;
+        cancelled.start();
+        QVERIFY(cancelled.abort());
+        QCOMPARE(cancelled.getState(), Task::State::AbortedByUser);
+
+        PreparationProbe retry;
+        retry.start();
+        retry.download->complete();
+        QVERIFY(retry.wasSuccessful());
+    }
+
+    void cachedAssetWithoutNetwork()
+    {
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
+        const auto original = QDir::currentPath();
+        const auto restore = qScopeGuard([original] { QDir::setCurrent(original); });
+        QVERIFY(QDir::setCurrent(cache.path()));
+        AssetObject asset;
+        asset.hash = QStringLiteral("a9993e364706816aba3e25717850c26c9cd0d89d");
+        asset.size = 3;
+        QVERIFY(QDir().mkpath(QFileInfo(asset.getLocalPath()).path()));
+        QFile file(asset.getLocalPath());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("abc"), qint64(3));
+        file.close();
+        QVERIFY(!asset.getDownloadAction());
+    }
+
+    void sharedLibraryCache()
+    {
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
+        QFile client(cache.filePath("client.jar"));
+        QFile library(cache.filePath("library.jar"));
+        const QStringList paths{ client.fileName(), library.fileName() };
+        QVERIFY(!LibrariesTask::filesPresent(paths));
+        for (auto* file : { &client, &library }) {
+            QVERIFY(file->open(QIODevice::WriteOnly));
+            QCOMPARE(file->write("data"), qint64(4));
+            file->close();
+        }
+        QVERIFY(LibrariesTask::filesPresent(paths));
+        QVERIFY(LibrariesTask::filesPresent(paths));
+        QVERIFY(library.remove());
+        QVERIFY(!LibrariesTask::filesPresent(paths));
+        QVERIFY(library.open(QIODevice::WriteOnly));
+        QVERIFY(!LibrariesTask::filesPresent(paths));
+        QCOMPARE(library.write("data"), qint64(4));
+        library.close();
+        QVERIFY(LibrariesTask::filesPresent(paths));
     }
 
     void cachedOwnership()
@@ -445,6 +523,17 @@ class PhantomHomeTest : public QObject {
         install->setProgress(20, 40);
         QCOMPARE(progressBar->value(), 500);
         QCOMPARE(launchStatus->toolTip(), QStringLiteral("Загрузка файлов Minecraft · 50%"));
+        transfer.status = QStringLiteral("Downloading required library files...");
+        transfer.update(3, 4);
+        emit install->stepProgress(transfer);
+        install->setProgress(2, 5);
+        QCOMPARE(progressBar->value(), 750);
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Библиотеки · 75%"));
+        transfer.status = QStringLiteral("Getting the asset files from Mojang...");
+        transfer.update(1, 10);
+        emit install->stepProgress(transfer);
+        QCOMPARE(progressBar->value(), 100);
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Ресурсы · 10%"));
         install->complete();
         QVERIFY(!library->installationActive());
         QVERIFY(!progressBar->isVisible());

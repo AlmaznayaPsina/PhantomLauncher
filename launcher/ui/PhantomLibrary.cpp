@@ -522,7 +522,7 @@ void PhantomLibrary::startInstallation(Task* task)
     connect(task, &Task::finished, this, [this, task] {
         if (task->wasSuccessful()) {
             const auto warnings = task->warnings();
-            m_launchMessage = warnings.isEmpty() ? caption("Установка завершена", "Installation complete") : warnings.join('\n');
+            m_launchMessage = warnings.isEmpty() ? caption("Установка создана", "Instance created") : warnings.join('\n');
         } else if (task->getState() == Task::State::AbortedByUser) {
             m_launchMessage = caption("Установка отменена", "Installation cancelled");
         } else {
@@ -587,19 +587,39 @@ void PhantomLibrary::setProgressTask(Task* task)
                 refreshLaunch();
             };
             const auto describe = [this, task, update] {
+                if (m_stepProgress && task->getDetails() == QCoreApplication::translate("InstanceTask", "Downloading game files"))
+                    return;
                 if (!m_progressStatus.startsWith(installationStage(task))) {
                     m_stepProgress = false;
                     update(0, 0, false, {});
                 }
             };
             connect(task, &Task::status, this, describe);
-            connect(task, &Task::details, this, describe);
+            connect(task, &Task::details, this, [this, task, describe] {
+                if (task->getDetails() == QCoreApplication::translate("InstanceTask", "Downloading game files"))
+                    m_stepProgress = false;
+                describe();
+            });
             connect(task, &Task::progress, this, [this, update](qint64 completed, qint64 total) {
                 if (!m_stepProgress)
                     update(completed, total, false, {});
             });
             connect(task, &Task::stepProgress, this, [this, task, update](const TaskStepProgress& step) {
-                if (step.state == TaskStepState::Running && downloadingArchive(task->getStatus())) {
+                if (task->getDetails() == QCoreApplication::translate("InstanceTask", "Downloading game files")) {
+                    QString stage;
+                    if (step.status == QCoreApplication::translate("LibrariesTask", "Downloading required library files..."))
+                        stage = caption("Библиотеки", "Libraries");
+                    else if (step.status == QCoreApplication::translate("AssetUpdateTask", "Updating assets index..."))
+                        stage = caption("Индекс ресурсов", "Asset index");
+                    else if (step.status.startsWith(QCoreApplication::translate("AssetUpdateTask", "Getting the asset files from %1...").section("%1", 0, 0)))
+                        stage = caption("Ресурсы", "Assets");
+                    if (!stage.isEmpty() && step.state == TaskStepState::Running) {
+                        m_stepProgress = true;
+                        update(step.current, step.total, false, {});
+                        m_progressStatus.replace(0, installationStage(task).size(), stage);
+                        refreshLaunch();
+                    }
+                } else if (step.state == TaskStepState::Running && downloadingArchive(task->getStatus())) {
                     m_stepProgress = true;
                     update(step.current, step.total, true, archiveSpeed(step.details));
                 }

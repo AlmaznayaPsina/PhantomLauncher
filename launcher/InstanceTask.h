@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 #pragma once
 
 #include <QDir>
@@ -53,6 +54,7 @@ class InstanceTask : public Task {
     void setOverride(bool override, const QString& instanceIdToOverride = {});
 
     void scheduleToDelete(QWidget* parent, const QDir& dir, const QString& path, bool checkDisabled = false);
+    void startPreparation(Task::Ptr task);
     void downloadFiles(MinecraftInstance* inst);
 
    public slots:

@@ -1,4 +1,7 @@
+// Modified by Phantom Launcher on 2026-12-12.
 #include "AssetUpdateTask.h"
+#include <QFile>
+#include <QCryptographicHash>
 
 #include "BuildConfig.h"
 #include "launch/LaunchStep.h"
@@ -24,6 +27,15 @@ void AssetUpdateTask::executeTask()
     auto assets = profile->getMinecraftAssets();
     QUrl indexUrl = assets->url;
     QString localPath = assets->id + ".json";
+    QFile cached("assets/indexes/" + localPath);
+    if (cached.open(QIODevice::ReadOnly)) {
+        const auto digest = QCryptographicHash::hash(cached.readAll(), QCryptographicHash::Sha1).toHex();
+        cached.close();
+        if (assets->sha1.isEmpty() || digest == assets->sha1.toLatin1().toLower()) {
+            assetIndexFinished();
+            return;
+        }
+    }
     auto job = makeShared<NetJob>(tr("Asset index for %1").arg(m_inst->name()), APPLICATION->network());
 
     auto metacache = APPLICATION->metacache();

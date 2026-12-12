@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 #include "InstanceTask.h"
 #include <QDir>
 
@@ -136,11 +136,12 @@ void InstanceTask::scheduleToDelete(QWidget* parent, const QDir& dir, const QStr
 void InstanceTask::downloadFiles(MinecraftInstance* inst)
 {
     if (!APPLICATION->settings()->get("DownloadGameFilesDuringInstanceCreation").toBool()) {
+        logWarning(tr("Instance created. Game file preparation was disabled."));
         emitSucceeded();
         return;
     }
     setAbortable(true);
-    setAbortButtonText(tr("Skip"));
+    setAbortButtonText(tr("Cancel"));
     qDebug() << "Downloading game files";
 
     auto updateTasks = inst->createUpdateTask();
@@ -153,18 +154,26 @@ void InstanceTask::downloadFiles(MinecraftInstance* inst)
     for (const auto& t : updateTasks) {
         task->addTask(t);
     }
-    connect(task.get(), &Task::finished, this, [this, task] {
+    startPreparation(task);
+}
+
+void InstanceTask::startPreparation(Task::Ptr task)
+{
+    m_gameFilesTask = task;
+    connect(task.get(), &Task::finished, this, [this] {
         if (!isRunning()) {
             return;
         }
-        if (!task->wasSuccessful() && task->getState() != Task::State::AbortedByUser)
-            logWarning(tr("Could not download game files: %1").arg(task->failReason()));
-        emitSucceeded();
+        if (m_gameFilesTask->wasSuccessful())
+            emitSucceeded();
+        else if (m_gameFilesTask->getState() == Task::State::AbortedByUser)
+            emitAborted();
+        else
+            emitFailed(tr("Could not prepare game files: %1").arg(m_gameFilesTask->failReason()));
     });
     propagateFromOther(task.get());
     setDetails(tr("Downloading game files"));
 
-    m_gameFilesTask = task;
     m_gameFilesTask->start();
 }
 

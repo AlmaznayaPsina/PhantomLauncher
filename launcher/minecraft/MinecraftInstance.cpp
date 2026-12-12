@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -1224,7 +1225,9 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
             process->appendStep(makeShared<TaskStepWrapper>(pptr, t));
         }
     } else {
+        process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<LibrariesTask>(this, true)));
         process->appendStep(makeShared<EnsureOfflineLibraries>(pptr, this));
+        process->appendStep(makeShared<TaskStepWrapper>(pptr, makeShared<AssetUpdateTask>(this)));
     }
 
     // if there are any jar mods
