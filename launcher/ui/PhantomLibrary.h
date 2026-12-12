@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <QHash>
+#include <QPointer>
+#include <QStringList>
+#include <QWidget>
+
+class QLabel;
+class QListWidget;
+class QLineEdit;
+class QComboBox;
+class QMenu;
+class QPushButton;
+class QProgressBar;
+class QTabWidget;
+class Task;
+class LaunchController;
+class InstanceList;
+class SettingsObject;
+class MinecraftInstance;
+
+class PhantomLibrary final : public QWidget {
+    Q_OBJECT
+
+   public:
+    PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent = nullptr);
+    void addInstanceActions(const QList<QAction*>& actions);
+    void setSelectedInstance(const QString& id);
+    void watchLaunch(LaunchController* controller);
+    bool installationActive() const;
+    void startInstallation(Task* task);
+
+   signals:
+    void instanceSelected(const QString& id);
+    void pageRequested(const QString& id, const QString& page);
+    void playRequested(const QString& id);
+    void cancelRequested(const QString& id);
+    void licenseRequested();
+
+   protected:
+    void showEvent(QShowEvent* event) override;
+
+   private:
+    void refresh();
+    void refreshDetails();
+    void refreshLaunch();
+    void setProgressTask(Task* task);
+    void scanSizes();
+    void chooseCover();
+    QString coverPath() const;
+    MinecraftInstance* selected() const;
+
+    InstanceList* m_instances;
+    SettingsObject* m_settings;
+    QListWidget* m_list;
+    QComboBox* m_filter;
+    QComboBox* m_sort;
+    QLineEdit* m_search;
+    QLabel* m_summary;
+    QLabel* m_cover;
+    QLabel* m_title;
+    QLabel* m_meta;
+    QLabel* m_status;
+    QLabel* m_license;
+    QPushButton* m_connectAccount;
+    QProgressBar* m_progress;
+    QTabWidget* m_tabs;
+    QPointer<Task> m_progressTask;
+    QPointer<Task> m_installTask;
+    QString m_installAction;
+    QString m_launchMessage;
+    QString m_progressStatus;
+    QPushButton* m_play;
+    QPushButton* m_cancel;
+    QPushButton* m_favorite;
+    QMenu* m_actions;
+    QPushButton* m_actionsButton;
+    QString m_selectedId;
+    QString m_inFlightId;
+    QStringList m_favorites;
+    QStringList m_order;
+    QHash<QString, qint64> m_sizes;
+    bool m_scanning = false;
+    bool m_scanAgain = false;
+    bool m_refreshQueued = false;
+    bool m_stepProgress = false;
+};

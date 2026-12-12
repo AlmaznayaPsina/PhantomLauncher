@@ -1,0 +1,8 @@
+<!DOCTYPE RCC>
+<!-- Modified by Phantom Launcher on 2026-12-10. -->
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file>@Launcher_AppID@.svg</file>
+        <file>phantom.svg</file>
+    </qresource>
+</RCC>

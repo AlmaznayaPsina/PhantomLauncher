@@ -1,0 +1,808 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-12.
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QDialog>
+#include <QFrame>
+#include <QScrollBar>
+#include <QTextBrowser>
+#include <QFile>
+#include <QFileInfo>
+#include <QPixmap>
+#include <QDir>
+#include <QLabel>
+#include <QLocale>
+#include <QMenu>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QTabWidget>
+#include <QTest>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <algorithm>
+
+#include "PhantomDataPaths.h"
+#include "ui/DiscoverPage.h"
+#include "modplatform/modrinth/ModrinthAPI.h"
+#include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QPainter>
+#include "ui/themes/DarkTheme.h"
+#include <QApplication>
+#include <QScreen>
+#include <QFontDatabase>
+#include "ui/PhantomHome.h"
+#include "ui/PhantomLibrary.h"
+#include "InstanceList.h"
+#include "InstanceTask.h"
+#include "minecraft/update/LibrariesTask.h"
+#include "minecraft/AssetsUtils.h"
+#include "LaunchController.h"
+#include "minecraft/Component.h"
+#include "minecraft/auth/AccountList.h"
+#include "minecraft/PackProfile.h"
+#include "minecraft/VersionFile.h"
+#include "settings/INISettingsObject.h"
+#include <QListWidget>
+#include <QScrollArea>
+#include "ui/PhantomVisuals.h"
+
+namespace {
+
+class SampleProgressTask final : public Task {
+   public:
+    void complete() { emitSucceeded(); }
+    void interrupt() { emitFailed("Connection lost"); }
+
+   private:
+    void executeTask() override {}
+};
+
+class PreparationProbe final : public InstanceTask {
+   public:
+    shared_qobject_ptr<SampleProgressTask> download = makeShared<SampleProgressTask>();
+    void executeTask() override
+    {
+        setAbortable(true);
+        download->setAbortable(true);
+        startPreparation(download);
+    }
+};
+
+class CaptureCatalog final : public Discover::Catalog {
+   public:
+    explicit CaptureCatalog(const QJsonObject& snapshot) : m_snapshot(snapshot) {}
+
+    void search(const Discover::Filters& filters, int) override
+    {
+        ResourceAPI::SearchArgs args{};
+        args.type = ModPlatform::ResourceType::Modpack;
+        const auto parser = ModrinthAPI::get().searchProjects(args).second;
+        const auto projects = parser(QJsonDocument(m_snapshot.value("search").toObject()).toJson(QJsonDocument::Compact));
+        QList<Discover::Recommendation> matches;
+        const auto details = m_snapshot.value("details").toObject();
+        if (projects) {
+            for (const auto& project : *projects) {
+                const auto versions = m_snapshot.value("versions").toObject().value(project.addonId.toString()).toArray();
+                QList<ModPlatform::IndexedVersion> candidates;
+                for (const auto& version : versions) {
+                    const auto indexed = Modrinth::loadIndexedPackVersion(version.toObject(), "sha512", ".mrpack");
+                    if (indexed)
+                        candidates.append(*indexed);
+                }
+                const auto data = details.value(project.addonId.toString());
+                const auto presentation = Discover::readProjectDetails(data.toObject());
+                if (auto recommendation = Discover::recommend(project, candidates, filters, presentation.body)) {
+                    if (data.isObject())
+                        recommendation->details = presentation;
+                    matches.append(*recommendation);
+                }
+            }
+        }
+        emit pageReady(matches, false, false);
+    }
+
+   private:
+    QJsonObject m_snapshot;
+};
+
+QPushButton* findAction(QWidget* widget, const QString& id)
+{
+    for (auto* candidate : widget->findChildren<QPushButton*>()) {
+        if (candidate->property("discoverAction").toString() == id && candidate->isVisible())
+            return candidate;
+    }
+    return nullptr;
+}
+
+class PagedCatalog final : public Discover::Catalog {
+   public:
+    void search(const Discover::Filters& filters, int offset) override
+    {
+        offsets.append(offset);
+        if (failNext) {
+            failNext = false;
+            emit failed("Modrinth unavailable");
+            return;
+        }
+
+        auto partial = sample(0, Discover::RelevanceTier::Partial, filters);
+        QList<Discover::Recommendation> results{ partial };
+        if (offset > 0) {
+            for (int i = 1; i < 10; ++i)
+                results.append(sample(i, Discover::RelevanceTier::Recommended, filters));
+        }
+        emit pageReady(results, offset == 0, false);
+    }
+
+    static Discover::Recommendation sample(int number, Discover::RelevanceTier tier, const Discover::Filters& filters)
+    {
+        Discover::Recommendation result{};
+        result.project.addonId = QString("pack%1").arg(number);
+        result.project.slug = result.project.addonId.toString();
+        result.project.name = QString("Pack %1").arg(number);
+        result.project.description = QStringLiteral("Long player-facing description with an update. ").repeated(200);
+        result.requestedVersion = filters.version;
+        result.requestedLoader = "Fabric";
+        result.file.addonId = result.project.addonId;
+        result.file.fileId = "current";
+        result.file.versionNumber = "2.0";
+        result.file.mcVersion = { "1.21.1" };
+        result.file.loaders = ModPlatform::Fabric;
+        result.file.fileName = "current.mrpack";
+        auto older = result.file;
+        older.fileId = "older";
+        older.versionNumber = "1.0";
+        result.compatibleVersions = { result.file, older };
+        result.relevance.tier = tier;
+        result.confirmedPreferences = { "quests" };
+        result.details = Discover::ProjectDetails{ QStringLiteral("# Guide\n\nFollow the quest book.\n\n").repeated(250), {} };
+        if (number == 1) {
+            result.details->gallery.append({ QUrl("https://cdn.modrinth.com/thumbnail.png"),
+                                             QUrl("https://cdn.modrinth.com/original.png"), "Quest hub" });
+        }
+        return result;
+    }
+
+    QList<int> offsets;
+    bool failNext = false;
+};
+
+}  // namespace
+
+class PhantomHomeTest : public QObject {
+    Q_OBJECT
+
+   private slots:
+    void initTestCase()
+    {
+        Q_INIT_RESOURCE(multimc);
+        QVERIFY(QFile::exists(":/icons/multimc/scalable/phantom-chevron-down.svg"));
+    }
+
+    void portableIsolation()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QDir directory(root.path());
+        QVERIFY(directory.mkdir("UserData"));
+        QFile legacy(directory.filePath("prismlauncher.cfg"));
+        QVERIFY(legacy.open(QIODevice::WriteOnly));
+        legacy.close();
+        QVERIFY(PhantomDataPaths::portableDirectory(root.path()).isEmpty());
+
+        QFile marker(directory.filePath("portable.txt"));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        marker.close();
+        QCOMPARE(PhantomDataPaths::portableDirectory(root.path()), directory.filePath("PhantomData"));
+        QVERIFY(legacy.exists());
+        QVERIFY(directory.exists("UserData"));
+    }
+
+    void bannerResolution()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QDir directory(root.path());
+        QVERIFY(directory.mkpath("banners/mods"));
+        QVERIFY(PhantomHome::bannerPath(root.path(), "mods", "magic").isEmpty());
+        QFile image(directory.filePath("banners/mods/magic.jpg"));
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        image.close();
+        QCOMPARE(PhantomHome::bannerPath(root.path(), "mods", "magic"), image.fileName());
+        QVERIFY(PhantomHome::bannerPath(root.path(), "mods", "technology").isEmpty());
+        const auto folder = directory.filePath("banners/mods");
+        QFile windowed(QDir(folder).filePath("magic-windowed.png"));
+        QFile fullScreen(QDir(folder).filePath("minecraft-fullscreen.webp"));
+        QVERIFY(windowed.open(QIODevice::WriteOnly));
+        QVERIFY(fullScreen.open(QIODevice::WriteOnly));
+        QCOMPARE(PhantomVisuals::Banner::bannerPath(folder, "magic", false, false), windowed.fileName());
+        QCOMPARE(PhantomVisuals::Banner::bannerPath(folder, "magic", true, true), image.fileName());
+        QCOMPARE(PhantomVisuals::Banner::bannerPath(folder, "technology", true, true), fullScreen.fileName());
+    }
+
+    void popupShape()
+    {
+        QMenu popup;
+        popup.addAction("Test");
+        PhantomVisuals::prepareMenu(&popup);
+        popup.show();
+        QCoreApplication::processEvents();
+        QVERIFY(!popup.mask().contains(QPoint(0, 0)));
+        QVERIFY(popup.mask().contains(popup.rect().center()));
+        popup.resize(popup.width() + 40, popup.height() + 10);
+        QCoreApplication::processEvents();
+        QVERIFY(!popup.mask().contains(popup.rect().bottomRight()));
+        QVERIFY(popup.mask().contains(QPoint(popup.width() - 3, popup.height() / 2)));
+    }
+
+    void preparationOutcomes()
+    {
+        PreparationProbe failed;
+        QSignalSpy success(&failed, &Task::succeeded);
+        failed.start();
+        failed.download->interrupt();
+        QCOMPARE(failed.getState(), Task::State::Failed);
+        QVERIFY(failed.failReason().contains("Connection lost"));
+        QCOMPARE(success.count(), 0);
+
+        PreparationProbe cancelled;
+        cancelled.start();
+        QVERIFY(cancelled.abort());
+        QCOMPARE(cancelled.getState(), Task::State::AbortedByUser);
+
+        PreparationProbe retry;
+        retry.start();
+        retry.download->complete();
+        QVERIFY(retry.wasSuccessful());
+    }
+
+    void cachedAssetWithoutNetwork()
+    {
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
+        const auto original = QDir::currentPath();
+        const auto restore = qScopeGuard([original] { QDir::setCurrent(original); });
+        QVERIFY(QDir::setCurrent(cache.path()));
+        AssetObject asset;
+        asset.hash = QStringLiteral("a9993e364706816aba3e25717850c26c9cd0d89d");
+        asset.size = 3;
+        QVERIFY(QDir().mkpath(QFileInfo(asset.getLocalPath()).path()));
+        QFile file(asset.getLocalPath());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("abc"), qint64(3));
+        file.close();
+        QVERIFY(!asset.getDownloadAction());
+    }
+
+    void sharedLibraryCache()
+    {
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
+        QFile client(cache.filePath("client.jar"));
+        QFile library(cache.filePath("library.jar"));
+        const QStringList paths{ client.fileName(), library.fileName() };
+        QVERIFY(!LibrariesTask::filesPresent(paths));
+        for (auto* file : { &client, &library }) {
+            QVERIFY(file->open(QIODevice::WriteOnly));
+            QCOMPARE(file->write("data"), qint64(4));
+            file->close();
+        }
+        QVERIFY(LibrariesTask::filesPresent(paths));
+        QVERIFY(LibrariesTask::filesPresent(paths));
+        QVERIFY(library.remove());
+        QVERIFY(!LibrariesTask::filesPresent(paths));
+        QVERIFY(library.open(QIODevice::WriteOnly));
+        QVERIFY(!LibrariesTask::filesPresent(paths));
+        QCOMPARE(library.write("data"), qint64(4));
+        library.close();
+        QVERIFY(LibrariesTask::filesPresent(paths));
+    }
+
+    void cachedOwnership()
+    {
+        AccountList accounts;
+        const auto local = MinecraftAccount::createOffline("PhantomTest");
+        accounts.addAccount(local);
+        accounts.setDefaultAccount(local);
+        QVERIFY(!local->ownsMinecraft());
+        QCOMPARE(LaunchController::initialLaunchMode(nullptr, LaunchMode::Normal), LaunchMode::Demo);
+        QCOMPARE(LaunchController::initialLaunchMode(local, LaunchMode::Demo), LaunchMode::Demo);
+        QCOMPARE(LaunchController::initialLaunchMode(local, LaunchMode::Offline), LaunchMode::Offline);
+        const auto restored = MinecraftAccount::loadFromJsonV3(local->saveToJson());
+        QVERIFY(restored);
+        auto session = std::make_shared<AuthSession>();
+        session->launchMode = LaunchController::initialLaunchMode(restored, LaunchMode::Normal);
+        restored->fillSession(session);
+        QCOMPARE(session->launchMode, LaunchMode::Offline);
+        QCOMPARE(session->player_name, QStringLiteral("PhantomTest"));
+        QCOMPARE(session->uuid, local->profileId());
+        QVERIFY(!session->uuid.isEmpty());
+        QCOMPARE(session->access_token, QStringLiteral("0"));
+        QCOMPARE(session->user_type, QStringLiteral("offline"));
+
+        auto microsoftData = local->saveToJson();
+        microsoftData.insert("type", "MSA");
+        microsoftData.remove("entitlement");
+        const auto legacy = MinecraftAccount::loadFromJsonV3(microsoftData);
+        QVERIFY(legacy);
+        QVERIFY(!legacy->hasRecordedOwnership());
+        QVERIFY(!legacy->saveToJson().contains("entitlement"));
+
+        microsoftData.insert("entitlement", QJsonObject{{ "ownsMinecraft", true }, { "canPlayMinecraft", true }});
+        const auto owner = MinecraftAccount::loadFromJsonV3(microsoftData);
+        QVERIFY(owner);
+        QVERIFY(owner->hasRecordedOwnership());
+        QCOMPARE(LaunchController::initialLaunchMode(owner, LaunchMode::Normal), LaunchMode::Normal);
+        QCOMPARE(LaunchController::initialLaunchMode(owner, LaunchMode::Offline), LaunchMode::Offline);
+        microsoftData.insert("entitlement", QJsonObject{{ "ownsMinecraft", false }, { "canPlayMinecraft", false }});
+        const auto unlicensed = MinecraftAccount::loadFromJsonV3(microsoftData);
+        QVERIFY(unlicensed);
+        QCOMPARE(LaunchController::initialLaunchMode(unlicensed, LaunchMode::Normal), LaunchMode::Demo);
+    }
+
+    void discoverResultsAndDetails()
+    {
+        auto* catalog = new PagedCatalog;
+        DiscoverPage discover({}, nullptr, catalog);
+        discover.setStyleSheet(PhantomVisuals::styleSheet(false));
+        discover.resize(1280, 720);
+        discover.show();
+        discover.restoreFilters({ { "preferences", QJsonArray{ "quests", "magic" } }, { "version", "1.21.1" }, { "view", "grid" } });
+
+        QList<Discover::Recommendation> installs;
+        connect(&discover, &DiscoverPage::installRequested, &discover, [&installs](const auto& selection) {
+            installs.append(selection);
+        });
+        auto* search = findAction(&discover, "search");
+        QVERIFY(search);
+        search->click();
+        QCoreApplication::processEvents();
+        QVERIFY(findAction(&discover, "grid")->isChecked());
+        findAction(&discover, "list")->click();
+        QCOMPARE(discover.savedFilters().value("view").toString(), "list");
+
+        auto* partial = discover.findChild<QFrame*>("discoverCard");
+        QVERIFY(partial && partial->isVisible());
+        const auto hints = discover.findChildren<QLabel*>("phantomMuted");
+        QVERIFY(std::any_of(hints.cbegin(), hints.cend(), [](const auto* hint) {
+            return hint->isVisible() && hint->text().startsWith(QStringLiteral("Полных совпадений"));
+        }));
+        auto* cover = partial->findChild<QLabel*>("discoverImage");
+        QVERIFY(cover && cover->pixmap().isNull());
+        auto* cardTitle = partial->findChild<QLabel*>("discoverPanelTitle");
+        QVERIFY(cardTitle && !cardTitle->geometry().intersects(cover->geometry()));
+        findAction(partial, "install")->click();
+        QCOMPARE(installs.size(), 1);
+        QCOMPARE(installs.last().file.fileId.toString(), "current");
+
+        findAction(partial, "details")->click();
+        auto* tabs = discover.findChild<QTabWidget*>("discoverTabs");
+        QVERIFY(tabs && tabs->isVisible());
+        auto* projectTitle = tabs->parentWidget()->findChild<QLabel*>("discoverProjectTitle");
+        QVERIFY(projectTitle);
+        auto* headerCover = projectTitle->parentWidget()->findChild<QLabel*>("discoverImage");
+        QVERIFY(headerCover && !projectTitle->geometry().intersects(headerCover->geometry()));
+        findAction(&discover, "detailsInstall")->click();
+        QCOMPARE(installs.size(), 2);
+        findAction(&discover, "authorDescription")->click();
+        auto* author = tabs->findChild<QTextBrowser*>("discoverAuthorText");
+        QVERIFY(author && author->isVisible());
+        QVERIFY(author->toPlainText().trimmed().endsWith(QStringLiteral("Follow the quest book.")));
+        tabs->setCurrentIndex(1);
+        QVERIFY(!findAction(tabs, "preview"));
+        tabs->setCurrentIndex(2);
+        auto* versions = tabs->findChild<QTreeWidget*>("discoverVersions");
+        QVERIFY(versions);
+        QCOMPARE(versions->topLevelItemCount(), 2);
+        versions->setCurrentItem(versions->topLevelItem(1));
+        findAction(tabs, "installVersion")->click();
+        QCOMPARE(installs.size(), 3);
+        QCOMPARE(installs.last().file.fileId.toString(), "older");
+        QCOMPARE(installs.last().requestedVersion, "1.21.1");
+        QCOMPARE(installs.last().requestedLoader, "Fabric");
+        findAction(&discover, "back")->click();
+
+        catalog->failNext = true;
+        auto* more = findAction(&discover, "more");
+        QVERIFY(more);
+        more->click();
+        const auto* status = discover.findChild<QLabel*>("phantomDiscoverStatus");
+        QVERIFY(status->isVisible() && status->text().contains("Modrinth"));
+        QCOMPARE(discover.findChildren<QFrame*>("discoverCard").size(), 1);
+        QVERIFY(more->isEnabled());
+        more->click();
+        QCOMPARE(catalog->offsets, (QList{ 0, ResourceAPI::SearchPageSize, ResourceAPI::SearchPageSize }));
+        QVERIFY(partial->isVisible());
+        QCOMPARE(discover.findChildren<QFrame*>("discoverCard").size(), 10);
+        findAction(&discover, "grid")->click();
+        auto* scroll = discover.findChild<QScrollArea*>("discoverScroll");
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        auto* recommended = findAction(&discover, "details");
+        for (auto* card : discover.findChildren<QFrame*>("discoverCard")) {
+            if (card->property("projectId").toString() == "pack1")
+                recommended = findAction(card, "details");
+        }
+        QVERIFY(recommended);
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum() / 2);
+        const auto position = scroll->verticalScrollBar()->value();
+        const auto filters = discover.savedFilters();
+        recommended->click();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        auto* gallery = discover.findChild<QTabWidget*>("discoverTabs");
+        QVERIFY(gallery && gallery->isVisible());
+        gallery->setCurrentIndex(1);
+        auto* preview = findAction(gallery, "preview");
+        QVERIFY(preview);
+        preview->click();
+        auto* zoom = discover.findChild<QDialog*>("discoverZoom");
+        QVERIFY(zoom && zoom->isVisible());
+        zoom->close();
+        findAction(&discover, "back")->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(scroll->verticalScrollBar()->value(), position);
+        QCOMPARE(discover.savedFilters(), filters);
+    }
+
+    void layout_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("1280x720") << QSize(1280, 720);
+        QTest::newRow("1680x1050") << QSize(1680, 1050);
+        QTest::newRow("1920x1080") << QSize(1920, 1080);
+    }
+
+    void layout()
+    {
+        QFETCH(QSize, size);
+        const auto previousLocale = QLocale();
+        const auto restoreLocale = qScopeGuard([previousLocale] { QLocale::setDefault(previousLocale); });
+        QLocale::setDefault(QLocale(QLocale::Russian));
+        const auto captureDir = qEnvironmentVariable("PHANTOM_VISUAL_CAPTURES");
+        if (!captureDir.isEmpty()) {
+            const QDir fonts(qEnvironmentVariable("QT_QPA_FONTDIR"));
+            for (const auto* filename : { "segoeui.ttf", "segoeuib.ttf", "seguisym.ttf" }) {
+                const auto fontPath = fonts.filePath(filename);
+                if (QFile::exists(fontPath))
+                    QFontDatabase::addApplicationFont(fontPath);
+            }
+            QApplication::setFont(QFont(QStringLiteral("Segoe UI")));
+            QApplication::setStyle("Fusion");
+            QApplication::setPalette(DarkTheme().colorScheme());
+        }
+        QJsonObject snapshot;
+        if (!captureDir.isEmpty()) {
+            QFile snapshotFile(qEnvironmentVariable("PHANTOM_MODRINTH_SNAPSHOT"));
+            QVERIFY2(snapshotFile.open(QIODevice::ReadOnly), qPrintable(snapshotFile.errorString()));
+            snapshot = QJsonDocument::fromJson(snapshotFile.readAll()).object();
+            QVERIFY(!snapshot.isEmpty());
+        }
+        auto* captureCatalog = snapshot.isEmpty() ? nullptr : new CaptureCatalog(snapshot);
+        QTemporaryDir libraryRoot;
+        QVERIFY(libraryRoot.isValid());
+        INISettingsObject librarySettings(libraryRoot.filePath("launcher.cfg"));
+        librarySettings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
+        librarySettings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
+        librarySettings.registerSetting("PhantomLibraryManualSort", false);
+        for (const auto* setting : { "ShowGameTime", "RecordGameTime", "PreLoadCommand", "PreLaunchCommand", "WrapperCommand",
+                                     "PostExitCommand", "ShowConsole", "AutoCloseConsole", "ShowConsoleOnError", "LogPrePostOutput",
+                                     "ConsoleMaxLines", "ConsoleOverflowStop", "JavaPath", "JvmArgs", "IgnoreJavaCompatibility",
+                                     "JavaSignature", "JavaArchitecture", "JavaRealArchitecture", "JavaVersion", "JavaVendor",
+                                     "LaunchMaximized", "MinecraftWinWidth", "MinecraftWinHeight", "MinMemAlloc", "PermGen",
+                                     "LowMemWarning", "UseNativeOpenAL", "CustomOpenALPath", "UseNativeGLFW", "CustomGLFWPath",
+                                     "UseNativeSDL", "CustomSDLPath", "EnableFeralGamemode", "EnableMangoHud", "UseDiscreteGpu",
+                                     "UseZink", "CloseAfterLaunch", "QuitAfterGameStop", "OnlineFixes", "Env" })
+            librarySettings.registerSetting(setting);
+        librarySettings.registerSetting("MaxMemAlloc", 4096);
+        QDir root(libraryRoot.path());
+        for (const auto* id : { "vanilla-test", "fabric-test" }) {
+            QVERIFY(root.mkpath(id));
+            QFile config(root.filePath(QString(id) + "/instance.cfg"));
+            QVERIFY(config.open(QIODevice::WriteOnly));
+            config.write(id == QStringLiteral("fabric-test") ? "name=Fabric test installation\nlastLaunchTime=1767600000000\ntotalTimePlayed=3720\n"
+                                                             : "name=Vanilla test installation\n");
+        }
+        InstanceList instances(&librarySettings, { root.absolutePath() });
+        QCOMPARE(instances.loadList(), InstanceList::NoError);
+        QCOMPARE(instances.count(), 2);
+        for (int i = 0; i < instances.count(); ++i) {
+            auto* installed = instances.at(i);
+            installed->settings();
+            auto* profile = installed->getPackProfile();
+            const auto addComponent = [profile](const QString& id, const QString& version) {
+                auto file = std::make_shared<VersionFile>();
+                file->uid = id;
+                file->version = version;
+                profile->appendComponent(makeShared<Component>(profile, id, file));
+            };
+            addComponent("net.minecraft", "1.21.1");
+            if (installed->id() == QStringLiteral("fabric-test"))
+                addComponent("net.fabricmc.fabric-loader", "0.16.0");
+        }
+        auto* library = new PhantomLibrary(&instances, &librarySettings);
+        PhantomHome home(library, {}, nullptr, captureCatalog);
+        auto* tools = new QMenu(&home);
+        auto* mode = tools->addAction("Fullscreen");
+        mode->setObjectName("phantomFullScreen");
+        mode->setCheckable(true);
+        home.setUtilitiesMenu(tools);
+        home.setAnimationsEnabled(false);
+        home.resize(size);
+        home.show();
+        QCoreApplication::processEvents();
+
+        const auto* banner = home.discover()->findChild<QLabel*>("phantomTitle");
+        QVERIFY(banner && banner->isVisible());
+        QCOMPARE(home.size(), size);
+        QVERIFY(home.rect().contains(QRect(banner->mapTo(&home, QPoint()), banner->size())));
+
+        QVERIFY(home.discover()->isVisible());
+        if (!captureDir.isEmpty()) {
+            QVERIFY(QDir().mkpath(captureDir));
+            const bool compact = DiscoverPage::usesCompactLayout(home.discover()->size());
+            mode->setChecked(!compact);
+            const auto suffix = QString("%1x%2-%3.png").arg(size.width()).arg(size.height()).arg(compact ? "windowed" : "wide");
+            const auto capture = [&](const QString& name, const QPixmap& pixels) {
+                return pixels.save(QDir(captureDir).filePath(name + "-" + suffix));
+            };
+
+            auto* discover = home.discover();
+            discover->setVersions({ { "1.20.1", "release" } });
+            discover->restoreFilters({ { "preferences", snapshot.value("preferences").toArray() },
+                                       { "version", snapshot.value("minecraft").toString() },
+                                       { "loader", static_cast<int>(ModPlatform::Forge) } });
+            QCoreApplication::processEvents();
+            QVERIFY(capture("quick", home.grab()));
+
+            auto* mods = home.findChild<QToolButton*>("phantomTab_mods");
+            QVERIFY(mods && mods->menu());
+            auto* popup = mods->menu();
+            popup->popup(mods->mapToGlobal(QPoint(0, mods->height() + 4)));
+            QCoreApplication::processEvents();
+            popup->setActiveAction(popup->actions().constFirst());
+            auto popupShot = home.grab();
+            {
+                QPainter painter(&popupShot);
+                painter.drawPixmap(home.mapFromGlobal(popup->mapToGlobal(QPoint())), popup->grab());
+            }
+            QVERIFY(capture("menu", popupShot));
+            popup->hide();
+
+            QList<QPushButton*> modes;
+            for (auto* candidate : discover->findChildren<QPushButton*>()) {
+                if (candidate->objectName() == "phantomMode")
+                    modes.append(candidate);
+            }
+            QCOMPARE(modes.size(), 2);
+            modes.at(1)->click();
+            QCoreApplication::processEvents();
+            QVERIFY(capture("advanced", home.grab()));
+
+            if (captureCatalog) {
+                auto* search = findAction(discover, "search");
+                QVERIFY(search && search->isEnabled());
+                search->click();
+                const QDir assets(QFileInfo(qEnvironmentVariable("PHANTOM_MODRINTH_SNAPSHOT")).absolutePath());
+                const auto fillCovers = [&] {
+                    for (auto* cover : discover->findChildren<QLabel*>("discoverImage")) {
+                        const auto id = cover->property("coverProjectId").toString();
+                        if (id.isEmpty())
+                            continue;
+                        const QPixmap pixels(assets.filePath(id + ".cover"));
+                        if (!pixels.isNull())
+                            cover->setPixmap(pixels.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    }
+                };
+                const auto captureDiscover = [&](const QString& modeName) {
+                    const auto save = [&](const QString& view) {
+                        QCoreApplication::processEvents();
+                        return home.grab().save(QDir(captureDir).filePath(
+                            view + "-" + QString::number(size.width()) + "x" + QString::number(size.height()) + "-" + modeName + ".png"));
+                    };
+                    findAction(discover, "list")->click();
+                    fillCovers();
+                    QVERIFY(save("discover-list"));
+                    findAction(discover, "grid")->click();
+                    QVERIFY(save("discover-grid"));
+                    auto* details = findAction(discover, "details");
+                    QVERIFY(details);
+                    QVERIFY(home.rect().contains(QRect(details->mapTo(&home, QPoint()), details->size())));
+                    details->click();
+                    auto* tabs = discover->findChild<QTabWidget*>("discoverTabs");
+                    QVERIFY(tabs && tabs->isVisible());
+                    QVERIFY(save("discover-overview"));
+                    tabs->setCurrentIndex(1);
+                    for (auto* preview : tabs->findChildren<QPushButton*>()) {
+                        if (preview->property("discoverAction").toString() != "preview")
+                            continue;
+                        const auto url = preview->property("galleryUrl").toUrl();
+                        const auto key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex());
+                        const QPixmap pixels(assets.filePath(key + ".gallery"));
+                        if (!pixels.isNull()) {
+                            preview->setIcon(QIcon(pixels));
+                            preview->setText({});
+                        }
+                    }
+                    QVERIFY(save("discover-gallery"));
+                    tabs->setCurrentIndex(2);
+                    QVERIFY(save("discover-versions"));
+                    findAction(discover, "back")->click();
+                    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                };
+                QVERIFY(!banner->isVisible());
+                mode->setChecked(false);
+                captureDiscover("windowed");
+                mode->setChecked(true);
+                QCOMPARE(QApplication::primaryScreen()->size(), size);
+                home.showFullScreen();
+                QTRY_VERIFY(home.isFullScreen());
+                QTRY_COMPARE(home.size(), size);
+                captureDiscover("fullscreen");
+                home.showNormal();
+                QTRY_VERIFY(!home.isFullScreen());
+                mode->setChecked(!compact);
+            }
+        }
+        auto* vanillaTab = home.findChild<QToolButton*>("phantomTab_vanilla");
+        QVERIFY(vanillaTab && vanillaTab->menu());
+        vanillaTab->menu()->actions().at(0)->trigger();
+        QPushButton* play = nullptr;
+        for (auto* candidate : home.findChildren<QPushButton*>()) {
+            if (candidate->property("vanillaPlay").toBool())
+                play = candidate;
+        }
+        QVERIFY(play && !play->isEnabled());
+        home.setVersions({ { "release-test", "release" }, { "snapshot-test", "snapshot" }, { "alpha-test", "alpha" },
+                           { "experiment-test", "experiment" } });
+        QSignalSpy launches(&home, &PhantomHome::playRequested);
+        play->click();
+        QCOMPARE(launches.size(), 1);
+        QCOMPARE(launches.takeFirst().at(0).toString(), QString("release-test"));
+
+        vanillaTab->menu()->actions().at(1)->trigger();
+        play->click();
+        QCOMPARE(launches.size(), 1);
+        QCOMPARE(launches.takeFirst().at(0).toString(), QString("snapshot-test"));
+        vanillaTab->menu()->actions().at(2)->trigger();
+        play->click();
+        QCOMPARE(launches.size(), 1);
+        QCOMPARE(launches.takeFirst().at(0).toString(), QString("alpha-test"));
+
+        home.showLibrary();
+        QVERIFY(home.libraryVisible());
+        QCoreApplication::processEvents();
+        const auto* list = library->findChild<QListWidget*>("phantomLibraryList");
+        const auto* details = library->findChild<QScrollArea*>();
+        QVERIFY(list && details && list->isVisible() && details->isVisible());
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Fabric test installation"));
+        auto* libraryTabs = library->findChild<QTabWidget*>("phantomLibraryTabs");
+        QVERIFY(libraryTabs && libraryTabs->isVisible());
+        QCOMPARE(libraryTabs->count(), 4);
+        QCOMPARE(libraryTabs->tabText(0), QStringLiteral("Обзор"));
+        bool showsPlayTime = false;
+        bool showsVersions = false;
+        for (const auto* label : library->findChildren<QLabel*>("phantomMuted")) {
+            showsPlayTime |= label->text().contains(QStringLiteral("1 ч 2 мин"));
+            showsVersions |= label->text().contains(QStringLiteral("Minecraft 1.21.1 · Fabric 0.16.0"));
+        }
+        QVERIFY(showsPlayTime);
+        QVERIFY(showsVersions);
+        const auto* launchStatus = library->findChild<QLabel*>("phantomLaunchStatus");
+        QVERIFY(launchStatus);
+        LaunchController progressController;
+        SampleProgressTask sample;
+        library->watchLaunch(&progressController);
+        emit progressController.progressTaskChanged(&sample);
+        sample.setProgress(3'000'000'000LL, 4'000'000'000LL);
+        const auto* progressBar = library->findChild<QProgressBar*>("phantomProgress");
+        QVERIFY(progressBar && progressBar->isVisible());
+        QCOMPARE(progressBar->value(), 750);
+        emit progressController.progressTaskChanged(nullptr);
+        QVERIFY(!progressBar->isVisible());
+        auto* install = new SampleProgressTask;
+        library->startInstallation(install);
+        QTRY_VERIFY(install->isRunning());
+        QVERIFY(library->installationActive());
+        install->setStatus(QStringLiteral("Downloading modpack:\nhttps://example.invalid/pack.mrpack"));
+        TaskStepProgress transfer;
+        transfer.status = QStringLiteral("pack.mrpack");
+        transfer.details = QStringLiteral("512 KiB / 1 MiB\n128 KiB /s (4s)");
+        transfer.update(524288, 1048576);
+        emit install->stepProgress(transfer);
+        QCOMPARE(progressBar->value(), 500);
+        QVERIFY(launchStatus->toolTip().startsWith(QStringLiteral("Загрузка архива сборки · 50% · ")));
+        QVERIFY(launchStatus->toolTip().endsWith(QStringLiteral("128 KiB /s")));
+        QVERIFY(!launchStatus->toolTip().contains(QStringLiteral("example.invalid")));
+        QVERIFY(!launchStatus->toolTip().contains(QStringLiteral(".mrpack")));
+        if (!captureDir.isEmpty() && size.width() == 1280)
+            QVERIFY(home.grab().save(QDir(captureDir).filePath("library-installation-progress.png")));
+        install->setDetails(QStringLiteral("Downloading game files"));
+        install->setProgress(20, 40);
+        QCOMPARE(progressBar->value(), 500);
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Загрузка файлов Minecraft · 50%"));
+        transfer.status = QStringLiteral("Downloading required library files...");
+        transfer.update(3, 4);
+        emit install->stepProgress(transfer);
+        install->setProgress(2, 5);
+        QCOMPARE(progressBar->value(), 750);
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Библиотеки · 75%"));
+        transfer.status = QStringLiteral("Getting the asset files from Mojang...");
+        transfer.update(1, 10);
+        emit install->stepProgress(transfer);
+        QCOMPARE(progressBar->value(), 100);
+        QCOMPARE(launchStatus->toolTip(), QStringLiteral("Ресурсы · 10%"));
+        install->complete();
+        QVERIFY(!library->installationActive());
+        QVERIFY(!progressBar->isVisible());
+        QVERIFY(list->mapTo(library, QPoint()).x() < details->mapTo(library, QPoint()).x());
+        if (!captureDir.isEmpty()) {
+            const bool compact = DiscoverPage::usesCompactLayout(home.discover()->size());
+            const auto shotName = QString("library-%1x%2-%3.png").arg(size.width()).arg(size.height())
+                                      .arg(compact ? "windowed" : "wide");
+            QVERIFY(home.grab().save(QDir(captureDir).filePath(shotName)));
+            if (compact) {
+                auto* filter = library->findChild<QComboBox*>("phantomField");
+                QVERIFY(filter);
+                filter->showPopup();
+                QCoreApplication::processEvents();
+                auto* popup = filter->view()->window();
+                QVERIFY(popup->isVisible());
+                QVERIFY(!popup->mask().contains(QPoint(0, 0)));
+                const auto* view = filter->view();
+                const auto current = view->currentIndex().isValid() ? view->currentIndex() : view->model()->index(filter->currentIndex(), 0);
+                const auto row = view->visualRect(current);
+                const auto pixels = view->viewport()->grab().toImage();
+                QVERIFY(row.isValid());
+                const auto point = QPoint(row.center().x(), row.center().y()) * pixels.devicePixelRatio();
+                QCOMPARE(pixels.pixelColor(point), QColor("#30243F"));
+                QVERIFY(popup->grab().save(QDir(captureDir).filePath("library-filter-popup.png")));
+                filter->hidePopup();
+
+                auto* menu = library->findChild<QMenu*>("phantomLibraryActions");
+                QVERIFY(menu);
+                auto* actions = qobject_cast<QPushButton*>(menu->parentWidget());
+                QVERIFY(actions);
+                QTest::mouseClick(actions, Qt::LeftButton);
+                QTRY_VERIFY(menu->isVisible());
+                QVERIFY(menu->grab().save(QDir(captureDir).filePath("library-actions-menu.png")));
+                menu->hide();
+
+                InstanceList emptyInstances(&librarySettings, {});
+                auto* emptyLibrary = new PhantomLibrary(&emptyInstances, &librarySettings);
+                PhantomHome emptyHome(emptyLibrary, {}, nullptr);
+                emptyHome.setAnimationsEnabled(false);
+                emptyHome.resize(size);
+                emptyHome.show();
+                emptyHome.showLibrary();
+                QCoreApplication::processEvents();
+                const auto emptyTitles = emptyLibrary->findChildren<QLabel*>("phantomTitle");
+                QVERIFY(std::any_of(emptyTitles.cbegin(), emptyTitles.cend(), [](const auto* title) {
+                    return title->text() == QStringLiteral("У тебя пока нет установленных сборок");
+                }));
+                QVERIFY(emptyHome.grab().save(QDir(captureDir).filePath("library-empty.png")));
+            }
+        }
+        auto* modTab = home.findChild<QToolButton*>("phantomTab_mods");
+        QVERIFY(modTab && modTab->menu());
+        modTab->menu()->actions().at(1)->trigger();
+        QVERIFY(!home.libraryVisible());
+        QCOMPARE(home.findChild<QLabel*>("phantomCategoryTitle")->text(), QString("RPG"));
+        auto* modKind = home.findChild<QComboBox*>("phantomModKind");
+        auto* openCatalog = home.findChild<QPushButton*>("phantomOpenCatalog");
+        QVERIFY(modKind && openCatalog);
+        QSignalSpy catalog(&home, &PhantomHome::modCatalogRequested);
+        modKind->setCurrentIndex(1);
+        openCatalog->click();
+        QCOMPARE(catalog.size(), 1);
+        QCOMPARE(catalog.first().at(0).toString(), QString("rpg"));
+        QVERIFY(catalog.first().at(1).toBool());
+    }
+};
+
+QTEST_MAIN(PhantomHomeTest)
+#include "PhantomHome_test.moc"

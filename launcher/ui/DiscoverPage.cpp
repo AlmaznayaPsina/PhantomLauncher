@@ -1,0 +1,1190 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Modified by Phantom Launcher on 2026-12-12.
+#include "DiscoverPage.h"
+
+#include <QButtonGroup>
+#include <QCache>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDir>
+#include <QFrame>
+#include <QFutureWatcher>
+#include <QHeaderView>
+#include <QGridLayout>
+#include <QImageReader>
+#include <QJsonArray>
+#include <QLabel>
+#include <QPixmap>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QQueue>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QStackedWidget>
+#include <QTabWidget>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QTreeWidget>
+#include <utility>
+#include <QVBoxLayout>
+#include <QtConcurrentRun>
+
+#include "Application.h"
+#include "HardwareInfo.h"
+#include "PhantomVisuals.h"
+
+using PhantomVisuals::label;
+
+namespace {
+
+QFrame* panel()
+{
+    auto* frame = new QFrame;
+    frame->setObjectName("phantomPanel");
+    return frame;
+}
+
+QPushButton* button(const QString& caption, const QString& role = "phantomSecondary")
+{
+    auto* control = new QPushButton(caption);
+    control->setObjectName(role);
+    return control;
+}
+
+QComboBox* field(QVBoxLayout* layout, const QString& caption)
+{
+    auto* control = new QComboBox;
+    control->setObjectName("phantomField");
+    control->setAccessibleName(caption);
+    PhantomVisuals::prepareComboBox(control);
+    auto* captionWidget = label(caption);
+    captionWidget->setBuddy(control);
+    layout->addWidget(captionWidget);
+    layout->addWidget(control);
+    return control;
+}
+
+QString tagName(const QString& tag)
+{
+    static const QHash<QString, QString> names{
+        { "adventure", QObject::tr("Исследование") },
+        { "magic", QObject::tr("Магия") },
+        { "technology", QObject::tr("Технологии") },
+        { "quests", QObject::tr("Квесты") },
+        { "challenging", QObject::tr("Высокая сложность") },
+        { "combat", QObject::tr("Боевая система") },
+        { "vanilla-plus", QObject::tr("Vanilla+") },
+        { "rpg", QObject::tr("RPG") },
+        { "survival", QObject::tr("Выживание") },
+        { "hardcore", QObject::tr("Хардкор") },
+        { "horror", QObject::tr("Хоррор") },
+        { "story", QObject::tr("Сюжет") },
+        { "sandbox", QObject::tr("Свободная игра") },
+        { "character-progression", QObject::tr("Развитие персонажа") },
+        { "easy", QObject::tr("Спокойная") },
+        { "medium", QObject::tr("Средняя") },
+        { "end-goal", QObject::tr("Конечная цель") },
+        { "full-story", QObject::tr("Полный сюжет") },
+        { "quest-chapters", QObject::tr("Главы квестов") },
+        { "skills", QObject::tr("Навыки") },
+        { "open-progression", QObject::tr("Свободная") },
+        { "open-world", QObject::tr("Открытый") },
+        { "custom-map", QObject::tr("Авторская карта") },
+        { "worldgen", QObject::tr("Новая генерация") },
+        { "dungeons", QObject::tr("Подземелья") },
+        { "skyblock", QObject::tr("SkyBlock") },
+        { "medieval", QObject::tr("Средневековье") },
+        { "fantasy", QObject::tr("Фэнтези") },
+        { "post-apocalyptic", QObject::tr("Постапокалипсис") },
+        { "modern", QObject::tr("Современность") },
+        { "bosses", QObject::tr("Боссы") },
+        { "new-combat", QObject::tr("Новый бой") },
+        { "realistic-survival", QObject::tr("Реалистичное выживание") },
+        { "automation", QObject::tr("Автоматизация") },
+        { "building", QObject::tr("Строительство") },
+        { "low-grind", QObject::tr("Минимальный") },
+        { "moderate-grind", QObject::tr("Умеренный") },
+        { "long-grind", QObject::tr("Долгая прогрессия") },
+        { "ru-quests", QObject::tr("Русский") },
+        { "en-quests", QObject::tr("Английский") },
+        { "hours-0", QObject::tr("До 20 ч") },
+        { "hours-20", QObject::tr("20–49 ч") },
+        { "hours-50", QObject::tr("50–99 ч") },
+        { "hours-100", QObject::tr("100+ ч") },
+        { "mods-0", QObject::tr("До 50") },
+        { "mods-50", QObject::tr("50–149") },
+        { "mods-150", QObject::tr("150–299") },
+        { "mods-300", QObject::tr("300+") },
+    };
+    return names.value(tag, tag);
+}
+
+QString matchName(const QString& id)
+{
+    if (id == "open-world")
+        return QObject::tr("Открытый мир");
+    if (id == "open-progression")
+        return QObject::tr("Свободная прогрессия");
+    if (id.endsWith("-grind"))
+        return QObject::tr("Гринд · %1").arg(tagName(id));
+    if (id.endsWith("-quests") && (id.startsWith("ru-") || id.startsWith("en-")))
+        return QObject::tr("Язык квестов · %1").arg(tagName(id));
+    if (id.startsWith("hours-"))
+        return QObject::tr("Основной сюжет · %1").arg(tagName(id));
+    if (id.startsWith("mods-"))
+        return QObject::tr("Файлы модов · %1").arg(tagName(id));
+    if (id == "easy" || id == "medium")
+        return QObject::tr("Сложность · %1").arg(tagName(id));
+    return tagName(id);
+}
+
+QString loaderDetails(const ModPlatform::IndexedVersion& file)
+{
+    QStringList loaders;
+    for (const auto flag : ModPlatform::modLoaderTypesToList(file.loaders))
+        loaders.append(ModPlatform::getModLoaderAsString(flag));
+    return loaders.isEmpty() ? QObject::tr("Загрузчик не указан") : loaders.join(", ");
+}
+
+QString minecraftVersions(const ModPlatform::IndexedVersion& file)
+{
+    QStringList versions = file.mcVersion;
+    versions.removeDuplicates();
+    return versions.join(", ");
+}
+
+QString versionDetails(const ModPlatform::IndexedVersion& file)
+{
+    return QObject::tr("Minecraft %1 · %2").arg(minecraftVersions(file), loaderDetails(file));
+}
+
+QString packVersion(const ModPlatform::IndexedVersion& file)
+{
+    return file.versionNumber.isEmpty() ? file.version : file.versionNumber;
+}
+
+QString summary(const QString& description)
+{
+    const auto text = description.simplified();
+    return text.isEmpty() ? QObject::tr("Краткое описание отсутствует.") : text;
+}
+
+QLabel* coverLabel()
+{
+    auto* cover = label(QObject::tr("Нет обложки"), "discoverImage");
+    cover->setAlignment(Qt::AlignCenter);
+    cover->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    return cover;
+}
+
+QScrollArea* detailTab(QTabWidget* tabs, const QString& title, QVBoxLayout*& layout)
+{
+    auto* scroll = new QScrollArea;
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* content = panel();
+    layout = new QVBoxLayout(content);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(12);
+    scroll->setWidget(content);
+    tabs->addTab(scroll, title);
+    return scroll;
+}
+
+class AuthorDescription final : public QTextBrowser {
+   public:
+    using QTextBrowser::QTextBrowser;
+
+   protected:
+    QVariant loadResource(int, const QUrl&) override { return {}; }
+};
+
+void openWebLink(const QUrl& url)
+{
+    if (url.isValid() && url.scheme() == "https" && !url.host().isEmpty() && url.userInfo().isEmpty())
+        QDesktopServices::openUrl(url);
+}
+
+}  // namespace
+
+class DiscoverImageLoader final : public QObject {
+   public:
+    using QObject::QObject;
+
+    void load(const QUrl& url, int size, QWidget* target, std::function<void(const QPixmap&)> callback)
+    {
+        if (!APPLICATION_DYN || !url.isValid() || url.scheme() != "https" || url.host() != "cdn.modrinth.com" ||
+            !url.userInfo().isEmpty()) {
+            callback({});
+            return;
+        }
+
+        const auto key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex());
+        const auto imageKey = key + '/' + QString::number(size);
+        if (const auto* cached = m_decoded.object(imageKey)) {
+            callback(*cached);
+            return;
+        }
+        auto& pending = m_requests[url];
+        if (pending.isEmpty())
+            m_queue.enqueue(url);
+        pending.append({ imageKey, size, target, std::move(callback) });
+        startNext();
+    }
+
+   private:
+    struct ImageRequest {
+        QString imageKey;
+        int size;
+        QPointer<QWidget> target;
+        std::function<void(const QPixmap&)> callback;
+    };
+
+    void startNext()
+    {
+        while (m_jobs.size() < 4 && !m_queue.isEmpty()) {
+            const auto url = m_queue.dequeue();
+            auto& requests = m_requests[url];
+            requests.removeIf([](const ImageRequest& request) { return request.target.isNull(); });
+            if (requests.isEmpty()) {
+                m_requests.remove(url);
+                continue;
+            }
+            const auto key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex());
+            const auto entry = APPLICATION->metacache()->resolveEntry("general", "discover/images/" + key);
+            const auto action = Net::Request::makeCached(url, entry);
+            auto job = makeShared<NetJob>(tr("Изображения Modrinth"), APPLICATION->network());
+            job->setAskRetry(false);
+            job->addNetAction(action);
+            auto* jobId = job.get();
+            connect(jobId, &Task::finished, this, [this, jobId, action, entry, url] {
+                QTimer::singleShot(0, this, [this, jobId, action, entry, url] {
+                    m_jobs.remove(jobId);
+                    const auto requests = m_requests.take(url);
+                    for (const auto& request : requests) {
+                        if (!request.target)
+                            continue;
+                        if (action->wasSuccessful())
+                            decode(entry->getFullPath(), request);
+                        else
+                            request.callback({});
+                    }
+                    startNext();
+                });
+            });
+            m_jobs.insert(jobId, job);
+            job->start();
+        }
+    }
+
+    void decode(const QString& path, const ImageRequest& request)
+    {
+        auto* watcher = new QFutureWatcher<QImage>(this);
+        connect(watcher, &QFutureWatcher<QImage>::finished, this, [this, watcher, request] {
+            const auto image = watcher->result();
+            watcher->deleteLater();
+            const auto pixmap = QPixmap::fromImage(image);
+            if (!pixmap.isNull())
+                m_decoded.insert(request.imageKey, new QPixmap(pixmap), static_cast<qsizetype>(image.sizeInBytes()));
+            if (request.target)
+                request.callback(pixmap);
+        });
+        watcher->setFuture(QtConcurrent::run([path, size = request.size] {
+            QImageReader reader(path);
+            reader.setAutoTransform(true);
+            const auto original = reader.size();
+            if (!original.isValid())
+                return QImage{};
+            if (original.width() > size || original.height() > size)
+                reader.setScaledSize(original.scaled(size, size, Qt::KeepAspectRatio));
+            return reader.read();
+        }));
+    }
+
+    QQueue<QUrl> m_queue;
+    QHash<QUrl, QList<ImageRequest>> m_requests;
+    QHash<NetJob*, NetJob::Ptr> m_jobs;
+    QCache<QString, QPixmap> m_decoded{ 32 * 1024 * 1024 };
+};
+
+class DiscoverResultCard final : public QFrame {
+   public:
+    explicit DiscoverResultCard(const Discover::Recommendation& recommendation)
+        : result(recommendation), cover(coverLabel()), details(button(tr("Подробнее"))),
+          install(button(tr("Установить"), "phantomPrimary"))
+    {
+        setObjectName("discoverCard");
+        setProperty("projectId", result.project.addonId.toString());
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+        cover->setProperty("coverProjectId", result.project.addonId.toString());
+        details->setProperty("discoverAction", "details");
+        details->setAccessibleName(tr("Подробнее о сборке «%1»").arg(result.project.name));
+        install->setProperty("discoverAction", "install");
+        install->setAccessibleName(tr("Установить сборку «%1»").arg(result.project.name));
+        m_layout = new QBoxLayout(QBoxLayout::LeftToRight, this);
+        m_layout->setContentsMargins(14, 14, 14, 14);
+        m_layout->setSpacing(14);
+        m_layout->addWidget(cover, 0, Qt::AlignTop);
+        auto* content = new QVBoxLayout;
+        content->setSpacing(6);
+        m_layout->addLayout(content, 1);
+        content->addWidget(label(result.project.name, "discoverPanelTitle"));
+        content->addWidget(label(versionDetails(result.file), "phantomMuted"));
+        const auto description = summary(result.project.description);
+        content->addWidget(label(description.size() > 260 ? description.left(257).trimmed() + QStringLiteral("…") : description));
+        if (!result.confirmedPreferences.isEmpty()) {
+            auto* chips = new PhantomVisuals::ChipLayout;
+            for (const auto& preference : result.confirmedPreferences)
+                chips->addWidget(label(matchName(preference), "discoverMatch"));
+            content->addLayout(chips);
+        }
+        content->addStretch();
+        auto* actions = new QHBoxLayout;
+        actions->addWidget(details);
+        actions->addWidget(install);
+        actions->addStretch(1);
+        content->addLayout(actions);
+    }
+
+    void setGridMode(bool grid)
+    {
+        m_layout->setDirection(grid ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        m_layout->setAlignment(cover, grid ? Qt::Alignment{} : Qt::AlignTop);
+        cover->setSizePolicy(grid ? QSizePolicy::Expanding : QSizePolicy::Fixed, QSizePolicy::Fixed);
+        cover->setMinimumSize(grid ? 0 : 104, grid ? 124 : 104);
+        cover->setMaximumSize(grid ? QWIDGETSIZE_MAX : 104, grid ? 124 : 104);
+        if (!m_pixmap.isNull())
+            setCover(m_pixmap);
+    }
+
+    void setCover(const QPixmap& pixmap)
+    {
+        if (pixmap.isNull())
+            return;
+        m_pixmap = pixmap;
+        const int extent = cover->minimumHeight() - 8;
+        cover->setPixmap(pixmap.scaled(extent, extent, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+
+    Discover::Recommendation result;
+    QLabel* cover;
+    QPushButton* details;
+    QPushButton* install;
+    bool coverRequested = false;
+
+   private:
+    QBoxLayout* m_layout;
+    QPixmap m_pixmap;
+};
+
+DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::Catalog* catalog)
+    : QWidget(parent), m_dataRoot(dataRoot), m_catalog(catalog ? catalog : new Discover::Catalog)
+{
+    m_catalog->setParent(this);
+    setObjectName("phantomDiscover");
+    m_images = new DiscoverImageLoader(this);
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    m_pages = new QStackedWidget;
+    root->addWidget(m_pages);
+    auto* searchPage = new QWidget;
+    m_pages->addWidget(searchPage);
+    auto* outer = new QVBoxLayout(searchPage);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    m_scroll = new QScrollArea;
+    m_scroll->setObjectName("discoverScroll");
+    m_scroll->setWidgetResizable(true);
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* contents = new QWidget;
+    contents->setObjectName("discoverCanvas");
+    m_grid = new QGridLayout(contents);
+    m_grid->setContentsMargins(PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter);
+    m_grid->setSpacing(PhantomVisuals::spacing);
+    m_scroll->setWidget(contents);
+    outer->addWidget(m_scroll, 1);
+
+    m_presentation = new QWidget;
+    auto* presentation = new QVBoxLayout(m_presentation);
+    presentation->setContentsMargins(0, 0, 0, 0);
+    presentation->setSpacing(12);
+    m_banner = new PhantomVisuals::Banner;
+    m_banner->setProperty("discoverBanner", true);
+    presentation->addWidget(m_banner);
+    m_hardware = panel();
+    auto* hardware = new QHBoxLayout(m_hardware);
+    hardware->setContentsMargins(15, 8, 15, 8);
+    auto* hardwareIcon = new QLabel;
+    hardwareIcon->setPixmap(PhantomVisuals::icon(PhantomVisuals::Icon::Settings).pixmap(20, 20));
+    hardware->addWidget(hardwareIcon);
+    auto* hardwareCopy = new QVBoxLayout;
+    hardwareCopy->setSpacing(3);
+    hardwareCopy->addWidget(label(tr("Твой компьютер"), "discoverPanelTitle"));
+    const auto ram = HardwareInfo::totalRamMiB();
+    hardwareCopy->addWidget(label(ram ? tr("ОЗУ: %1 ГиБ").arg(locale().toString(static_cast<double>(ram) / 1024.0, 'f', 1))
+                                      : tr("Не удалось определить объём ОЗУ."), "phantomMuted"));
+    hardware->addLayout(hardwareCopy, 1);
+    presentation->addWidget(m_hardware);
+    auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
+    bannerLayout->setContentsMargins(24, 24, 24, 18);
+    bannerLayout->addStretch();
+    auto* bannerTitle = label(tr("Phantom Discover"), "phantomTitle");
+    bannerTitle->setStyleSheet("color: #E0E0E8;");
+    bannerLayout->addWidget(bannerTitle);
+    auto* tagline = label(tr("Подбор сборок под ваш стиль игры"));
+    tagline->setStyleSheet("color: #E0E0E8;");
+    bannerLayout->addWidget(tagline);
+
+    m_filters = panel();
+    m_filters->setProperty("discoverFilters", true);
+    m_filters->setFocusPolicy(Qt::StrongFocus);
+    auto* filters = new QVBoxLayout(m_filters);
+    m_modes = new QWidget;
+    auto* modes = new QHBoxLayout(m_modes);
+    modes->setContentsMargins(0, 0, 0, 0);
+    modes->setSpacing(10);
+    auto* history = new QButtonGroup(this);
+    m_quick = button(tr("Быстрый поиск"), "phantomMode");
+    m_advanced = button(tr("Расширенный поиск"), "phantomMode");
+    for (auto* mode : { m_quick, m_advanced }) {
+        mode->setCheckable(true);
+        history->addButton(mode);
+        modes->addWidget(mode);
+    }
+    modes->addStretch();
+    filters->setContentsMargins(16, 16, 16, 16);
+    filters->setSpacing(6);
+    auto chips = [this](QVBoxLayout* layout, const QString& heading,
+                        std::initializer_list<const char*> options) {
+        layout->addSpacing(5);
+        layout->addWidget(label(heading, "discoverGroupTitle"));
+        auto* row = new PhantomVisuals::ChipLayout;
+        for (const auto* preference : options) {
+            const QString id = QString::fromLatin1(preference);
+            auto* chip = new PhantomVisuals::Chip(tagName(id));
+            chip->setProperty("preference", id);
+            m_preferences.append(chip);
+            connect(chip, &QPushButton::toggled, this, [this, chip, id](bool checked) {
+                for (auto* peer : m_preferences) {
+                    if (peer != chip && peer->property("preference").toString() == id) {
+                        const QSignalBlocker blocker(peer);
+                        peer->setChecked(checked);
+                    }
+                }
+                emit filtersChanged(savedFilters());
+            });
+            row->addWidget(chip);
+        }
+        layout->addLayout(row);
+    };
+    chips(filters, tr("Жанр"), { "vanilla-plus", "rpg", "survival", "hardcore", "technology", "magic", "horror" });
+    chips(filters, tr("Игровой опыт"), { "story", "quests", "adventure", "sandbox", "character-progression" });
+    chips(filters, tr("Сложность"), { "easy", "medium", "challenging" });
+
+    m_requirements = new QFrame;
+    auto* criteria = new QVBoxLayout(m_requirements);
+    criteria->setContentsMargins(0, 8, 0, 0);
+    chips(criteria, tr("Прогрессия"), { "end-goal", "full-story", "quest-chapters", "skills", "open-progression" });
+    chips(criteria, tr("Мир"), { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" });
+    chips(criteria, tr("Атмосфера"), { "medieval", "fantasy", "post-apocalyptic", "modern" });
+    chips(criteria, tr("Механики"), { "bosses", "new-combat", "realistic-survival", "automation", "building", "magic" });
+    chips(criteria, tr("Основной сюжет · время"), { "hours-0", "hours-20", "hours-50", "hours-100" });
+    chips(criteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
+    chips(criteria, tr("Обязательные файлы модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
+    chips(criteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
+    criteria->addWidget(label(tr("Строгие требования"), "phantomHeading"));
+    m_version = field(criteria, tr("Версия Minecraft"));
+    m_version->setProperty("discoverCriterion", "version");
+    m_version->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_version->setMinimumContentsLength(12);
+    m_version->addItem(tr("Любая"), QString());
+    m_loader = field(criteria, tr("Загрузчик"));
+    m_loader->addItem(tr("Любой"), 0);
+    for (const auto loader : { ModPlatform::Forge, ModPlatform::Fabric, ModPlatform::NeoForge, ModPlatform::Quilt })
+        m_loader->addItem(ModPlatform::getModLoaderAsString(loader), static_cast<int>(loader));
+    filters->addWidget(m_requirements);
+    filters->addWidget(label(tr("Все параметры необязательны."), "phantomMuted"));
+
+    m_resultsPanel = panel();
+    auto* results = new QVBoxLayout(m_resultsPanel);
+    results->setContentsMargins(16, 16, 16, 16);
+    results->setSpacing(10);
+    auto* resultModes = new QButtonGroup(this);
+    m_listMode = button(tr("Список"), "discoverViewMode");
+    m_gridMode = button(tr("Сетка"), "discoverViewMode");
+    m_listMode->setProperty("discoverAction", "list");
+    m_gridMode->setProperty("discoverAction", "grid");
+    for (auto* mode : { m_listMode, m_gridMode }) {
+        mode->setCheckable(true);
+        resultModes->addButton(mode);
+        connect(mode, &QPushButton::clicked, this, [this] {
+            layoutCards();
+            emit filtersChanged(savedFilters());
+        });
+    }
+    m_listMode->setChecked(true);
+    m_edit = button(tr("Изменить фильтры"));
+    m_edit->setProperty("discoverAction", "edit");
+    auto* tools = new QWidget;
+    auto* toolbar = new QHBoxLayout(tools);
+    toolbar->setContentsMargins(0, 0, 0, 0);
+    toolbar->addWidget(label(tr("Результаты"), "phantomTitle"), 1);
+    for (auto* control : { m_listMode, m_gridMode, m_edit })
+        toolbar->addWidget(control);
+    results->addWidget(tools);
+
+    m_filterSummary = label({}, "phantomMuted");
+    m_filterSummary->setProperty("discoverSummary", true);
+    results->addWidget(m_filterSummary);
+
+    auto makeSection = [results](const QString& name, QWidget*& section, QGridLayout*& cards) {
+        section = new QWidget;
+        auto* column = new QVBoxLayout(section);
+        column->setContentsMargins(0, 6, 0, 0);
+        auto* title = label(name, "phantomHeading");
+        column->addWidget(title);
+        cards = new QGridLayout;
+        cards->setSpacing(10);
+        column->addLayout(cards);
+        results->addWidget(section);
+        section->hide();
+        return column;
+    };
+    makeSection(tr("Рекомендации"), m_recommendations, m_recommendedCards);
+    auto* partial = makeSection(tr("Частичные совпадения"), m_partial, m_partialCards);
+    m_partialHint = label({}, "phantomMuted");
+    partial->insertWidget(1, m_partialHint);
+
+    m_status = label({}, "phantomMuted");
+    m_status->setObjectName("phantomDiscoverStatus");
+    results->addWidget(m_status);
+    m_more = button(tr("Найти ещё сборки"));
+    m_more->setProperty("discoverAction", "more");
+    results->addWidget(m_more, 0, Qt::AlignLeft);
+    results->addStretch(1);
+
+    auto* bottom = new QFrame;
+    m_actions = bottom;
+    bottom->setObjectName("discoverActions");
+    auto* actions = new QHBoxLayout(bottom);
+    actions->setContentsMargins(0, 10, 0, 0);
+    m_progress = new QProgressBar;
+    m_progress->setObjectName("phantomProgress");
+    m_progress->setAccessibleName(tr("Поиск и проверка файлов сборок"));
+    m_progress->setRange(0, 0);
+    m_progress->setTextVisible(false);
+    m_progress->setFixedHeight(5);
+    actions->addWidget(m_progress);
+    m_cancel = button(tr("Отменить поиск"));
+    m_cancel->setProperty("discoverAction", "cancel");
+    actions->addWidget(m_cancel);
+    m_search = button(tr("Подобрать сборки"), "phantomPrimary");
+    m_search->setProperty("discoverAction", "search");
+    actions->addWidget(m_search, 1);
+    filters->addWidget(bottom);
+    setBusy(false);
+    m_resultsPanel->hide();
+
+    connect(m_quick, &QPushButton::clicked, this, [this] { setAdvanced(false, true); });
+    connect(m_advanced, &QPushButton::clicked, this, [this] { setAdvanced(true, true); });
+    for (auto* combo : { m_version, m_loader })
+        connect(combo, &QComboBox::currentIndexChanged, this, [this] { emit filtersChanged(savedFilters()); });
+    connect(m_edit, &QPushButton::clicked, this, [this] {
+        m_showResults = false;
+        updateLayout();
+        m_scroll->ensureWidgetVisible(m_filters);
+        (m_advanced->isChecked() ? m_advanced : m_quick)->setFocus();
+    });
+    connect(m_search, &QPushButton::clicked, this, [this] {
+        m_query = currentFilters();
+        qDeleteAll(std::exchange(m_cards, {}));
+        m_seenProjects.clear();
+        m_recommendations->hide();
+        m_partial->hide();
+        m_hasMore = false;
+        request(0);
+    });
+    connect(m_more, &QPushButton::clicked, this, [this] { request(m_offset + ResourceAPI::SearchPageSize); });
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        m_catalog->cancel();
+        setBusy(false);
+        m_status->setText(tr("Поиск отменён."));
+        m_status->show();
+    });
+    connect(m_catalog, &Discover::Catalog::pageReady, this, &DiscoverPage::addResults);
+    connect(m_catalog, &Discover::Catalog::failed, this, [this](const QString&) {
+        setBusy(false);
+        m_status->setText(tr("Modrinth недоступен или вернул неполные данные. Повторите поиск позже."));
+        m_status->show();
+        if (!m_detailPage)
+            m_scroll->ensureWidgetVisible(m_status);
+    });
+    connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, &DiscoverPage::loadVisibleCovers);
+    connect(m_scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, &DiscoverPage::loadVisibleCovers);
+    m_searchColumn = new QWidget;
+    auto* column = new QVBoxLayout(m_searchColumn);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(12);
+    column->addWidget(m_modes);
+    column->addWidget(m_filters);
+    column->addWidget(m_resultsPanel);
+    updateLayout();
+}
+
+bool DiscoverPage::usesCompactLayout(const QSize& size)
+{
+    return size.width() < 1160 || size.height() < 620;
+}
+
+void DiscoverPage::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    updateLayout();
+    if (m_showResults)
+        QTimer::singleShot(0, this, &DiscoverPage::layoutCards);
+}
+
+void DiscoverPage::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    updateLayout();
+    QTimer::singleShot(0, this, &DiscoverPage::loadVisibleCovers);
+}
+
+void DiscoverPage::updateLayout()
+{
+    const bool compact = usesCompactLayout(size());
+    if (m_layoutInitialized && m_compact == compact && m_resultsLayout == m_showResults)
+        return;
+
+    m_compact = compact;
+    m_resultsLayout = m_showResults;
+    m_layoutInitialized = true;
+    setProperty("compactLayout", compact);
+    for (auto* child : { m_presentation, m_searchColumn })
+        m_grid->removeWidget(child);
+
+    const int padding = compact ? 12 : 24;
+    m_grid->setContentsMargins(padding, padding, padding, padding);
+    m_grid->setHorizontalSpacing(compact ? 8 : 20);
+    m_grid->setVerticalSpacing(compact ? 8 : 12);
+    m_bannerLayout->setContentsMargins(compact ? 14 : 24, 14, compact ? 14 : 24, compact ? 14 : 24);
+    m_banner->setFixedHeight(compact ? 94 : 430);
+    m_presentation->layout()->setSpacing(compact ? 8 : 12);
+    refreshBanner();
+    m_grid->setColumnStretch(0, compact || m_resultsLayout ? 1 : 75);
+    m_grid->setColumnStretch(1, compact || m_resultsLayout ? 0 : 140);
+    m_grid->setRowStretch(0, m_resultsLayout ? 1 : 0);
+    m_grid->setRowStretch(4, m_resultsLayout ? 0 : 1);
+    m_searchColumn->layout()->setSpacing(compact ? 6 : 12);
+    m_searchColumn->layout()->setAlignment(m_resultsLayout ? Qt::Alignment{} : Qt::AlignTop);
+    m_filters->layout()->setContentsMargins(compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16);
+    m_grid->addWidget(m_presentation, 0, 0, 1, compact ? 2 : 1, Qt::AlignTop);
+    if (m_resultsLayout)
+        m_grid->addWidget(m_searchColumn, 0, 0, 1, 2);
+    else
+        m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1);
+    m_presentation->setVisible(!m_resultsLayout);
+    m_resultsPanel->setVisible(m_resultsLayout);
+    m_modes->setVisible(!m_resultsLayout);
+    m_filters->setVisible(!m_resultsLayout);
+    m_filterSummary->setVisible(m_resultsLayout);
+    if (m_resultsLayout)
+        updateFilterSummary();
+    setAdvanced(m_explicitMode && m_advanced->isChecked());
+}
+
+void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
+{
+    m_explicitMode |= explicitChoice;
+    m_quick->setChecked(!advanced);
+    m_advanced->setChecked(advanced);
+    m_requirements->setVisible(advanced);
+    const bool stickyActions = advanced || m_compact || m_resultsLayout;
+    if (stickyActions)
+        static_cast<QVBoxLayout*>(m_pages->widget(0)->layout())->addWidget(m_actions);
+    else
+        static_cast<QVBoxLayout*>(m_filters->layout())->addWidget(m_actions);
+    const int padding = stickyActions ? 24 : 0;
+    m_actions->layout()->setContentsMargins(padding, 4, padding, stickyActions ? 8 : 0);
+    m_search->setVisible(!m_resultsLayout);
+    m_actions->setVisible(!m_resultsLayout || m_busy);
+}
+
+void DiscoverPage::setFullScreenBanner(bool fullScreen)
+{
+    m_fullScreenBanner = fullScreen;
+    refreshBanner();
+}
+
+void DiscoverPage::refreshBanner()
+{
+    m_banner->setSource(QDir(m_dataRoot).filePath("banners/discover"), "minecraft", m_compact, m_fullScreenBanner);
+}
+
+void DiscoverPage::updateFilterSummary()
+{
+    QStringList filters;
+    for (const auto& preference : m_query.preferences)
+        filters.append(tagName(preference));
+    if (!m_query.version.isEmpty())
+        filters.append(tr("Minecraft %1").arg(m_query.version));
+    for (const auto loader : ModPlatform::modLoaderTypesToList(m_query.loader))
+        filters.append(ModPlatform::getModLoaderAsString(loader));
+    m_filterSummary->setText(filters.isEmpty() ? tr("Все сборки · без фильтров") : filters.join(QStringLiteral("  ·  ")));
+}
+
+void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
+{
+    const auto selected = m_version->currentData().toString();
+    const QSignalBlocker blocker(m_version);
+    m_version->clear();
+    m_version->addItem(tr("Любая"), QString());
+    for (const auto& [version, type] : versions) {
+        if (type == "release")
+            m_version->addItem(version, version);
+    }
+    if (!selected.isEmpty() && m_version->findData(selected) < 0)
+        m_version->addItem(selected, selected);
+    m_version->setCurrentIndex(qMax(0, m_version->findData(selected)));
+}
+
+void DiscoverPage::restoreFilters(const QJsonObject& saved)
+{
+    const QSignalBlocker versionBlock(m_version);
+    const QSignalBlocker loaderBlock(m_loader);
+    const auto tags = saved.value("preferences").toArray();
+    for (auto* chip : m_preferences) {
+        const QSignalBlocker blocker(chip);
+        const auto id = chip->property("preference").toString();
+        chip->setChecked(tags.contains(QJsonValue(id)) || id == saved.value("genre").toString() ||
+                         id == saved.value("experience").toString());
+    }
+    const auto version = saved.value("version").toString();
+    if (!version.isEmpty() && m_version->findData(version) < 0)
+        m_version->addItem(version, version);
+    m_version->setCurrentIndex(qMax(0, m_version->findData(version)));
+    m_loader->setCurrentIndex(qMax(0, m_loader->findData(saved.value("loader").toInt())));
+    (saved.value("view").toString() == "grid" ? m_gridMode : m_listMode)->setChecked(true);
+    if (m_showResults)
+        layoutCards();
+}
+
+QJsonObject DiscoverPage::savedFilters() const
+{
+    QJsonArray tags;
+    for (auto* chip : m_preferences) {
+        const auto id = chip->property("preference").toString();
+        if (chip->isChecked() && !tags.contains(QJsonValue(id)))
+            tags.append(id);
+    }
+    return { { "preferences", tags },
+             { "version", m_version->currentData().toString() },
+             { "loader", m_loader->currentData().toInt() },
+             { "view", m_gridMode->isChecked() ? QStringLiteral("grid") : QStringLiteral("list") } };
+}
+
+Discover::Filters DiscoverPage::currentFilters() const
+{
+    QStringList preferences;
+    for (const auto& tag : savedFilters().value("preferences").toArray())
+        preferences.append(tag.toString());
+    return { m_version->currentData().toString(),
+             static_cast<ModPlatform::ModLoaderType>(m_loader->currentData().toInt()), preferences };
+}
+
+void DiscoverPage::request(int offset)
+{
+    if (!m_showResults) {
+        m_showResults = true;
+        updateLayout();
+        m_scroll->verticalScrollBar()->setValue(0);
+    }
+    setBusy(true);
+    m_status->setText(tr("Подбираем сборки и проверяем файлы…"));
+    m_status->show();
+    // Only advance pagination after a response. Retry/Cancel leaves the previous page intact.
+    m_requestedOffset = offset;
+    m_catalog->search(m_query, offset);
+}
+
+void DiscoverPage::setBusy(bool busy)
+{
+    m_busy = busy;
+    m_search->setEnabled(!busy);
+    m_more->setVisible(m_hasMore);
+    m_more->setEnabled(!busy);
+    m_cancel->setVisible(busy);
+    m_progress->setVisible(busy);
+    m_actions->setVisible(!m_resultsLayout || busy);
+    m_edit->setEnabled(!busy);
+}
+
+void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bool more, bool incomplete)
+{
+    const int previousScroll = m_scroll->verticalScrollBar()->value();
+    for (const auto& item : results) {
+        const auto id = item.project.addonId.toString();
+        if (id.isEmpty() || m_seenProjects.contains(id) || item.relevance.tier == Discover::RelevanceTier::Unrelated)
+            continue;
+        m_seenProjects.insert(id);
+        auto* card = new DiscoverResultCard(item);
+        connect(card->details, &QPushButton::clicked, this, [this, card] {
+            showDetails(card->result, card->details, card->cover->pixmap());
+        });
+        connect(card->install, &QPushButton::clicked, this, [this, card] {
+            const auto selected = card->result;
+            emit installRequested(selected);
+        });
+        m_cards.append(card);
+    }
+    m_offset = m_requestedOffset;
+    m_hasMore = more;
+    setBusy(false);
+    layoutCards();
+
+    QString status;
+    if (m_cards.isEmpty())
+        status = more ? tr("В проверенных результатах совпадений пока нет. Можно продолжить поиск.")
+                      : tr("Подходящие сборки не найдены. Попробуйте изменить фильтры.");
+    if (incomplete) {
+        if (!status.isEmpty())
+            status += ' ';
+        status += tr("Часть данных Modrinth недоступна.");
+    }
+    m_status->setText(status);
+    m_status->setVisible(!status.isEmpty());
+    m_scroll->verticalScrollBar()->setValue(previousScroll);
+    if (m_requestedOffset == 0) {
+        if (!m_cards.isEmpty())
+            m_cards.first()->details->setFocus();
+        else
+            m_edit->setFocus();
+    }
+}
+
+void DiscoverPage::layoutCards()
+{
+    const bool grid = m_gridMode->isChecked();
+    const int columns = grid ? qBound(1, (m_scroll->viewport()->width() - 50) / 280, 5) : 1;
+    const bool changed = columns != m_cardColumns || m_gridCards != grid;
+    m_cardColumns = columns;
+    m_gridCards = grid;
+
+    int recommended = 0;
+    int partial = 0;
+    for (auto* card : m_cards) {
+        const bool isPartial = card->result.relevance.tier == Discover::RelevanceTier::Partial;
+        auto* target = isPartial ? m_partialCards : m_recommendedCards;
+        const int index = isPartial ? partial++ : recommended++;
+        if (changed || target->indexOf(card) == -1) {
+            target->removeWidget(card);
+            card->setGridMode(grid);
+            target->addWidget(card, index / columns, index % columns);
+        }
+    }
+    for (auto* section : { m_recommendedCards, m_partialCards }) {
+        for (int column = 0; column < 5; ++column)
+            section->setColumnStretch(column, column < columns ? 1 : 0);
+    }
+    m_recommendations->setVisible(recommended > 0);
+    m_partial->setVisible(partial > 0);
+    m_partialHint->setText(recommended == 0
+                               ? tr("Полных совпадений не найдено. Ниже сборки с частью совпадений или близкими темами.")
+                               : tr("Совпала часть предпочтений или найдены близкие темы."));
+    QTimer::singleShot(0, this, &DiscoverPage::loadVisibleCovers);
+}
+
+void DiscoverPage::loadVisibleCovers()
+{
+    if (!m_showResults || m_detailPage || !isVisible())
+        return;
+
+    const auto viewport = m_scroll->viewport();
+    const auto visible = viewport->rect().adjusted(0, -180, 0, 180);
+    for (auto* card : m_cards) {
+        if (card->coverRequested || !card->isVisible() || !visible.intersects(QRect(card->mapTo(viewport, QPoint()), card->size())))
+            continue;
+        card->coverRequested = true;
+        m_images->load(QUrl(card->result.project.logoUrl), 256, card, [card](const QPixmap& pixmap) {
+            card->setCover(pixmap);
+        });
+    }
+}
+
+void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButton* opener, const QPixmap& thumbnail)
+{
+    m_resultsScroll = m_scroll->verticalScrollBar()->value();
+    m_detailsOpener = opener;
+    m_detailPage = new QWidget;
+    auto* page = new QVBoxLayout(m_detailPage);
+    page->setContentsMargins(PhantomVisuals::gutter, 12, PhantomVisuals::gutter, 12);
+    page->setSpacing(10);
+    auto* back = button(tr("← К результатам"));
+    back->setProperty("discoverAction", "back");
+    page->addWidget(back, 0, Qt::AlignLeft);
+    connect(back, &QPushButton::clicked, this, &DiscoverPage::closeDetails);
+
+    auto* header = panel();
+    auto* headerRow = new QHBoxLayout(header);
+    headerRow->setContentsMargins(14, 12, 14, 12);
+    headerRow->setSpacing(16);
+    auto* cover = coverLabel();
+    cover->setFixedSize(104, 104);
+    if (!thumbnail.isNull())
+        cover->setPixmap(thumbnail.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    m_images->load(QUrl(result.project.logoUrl), 256, cover, [cover](const QPixmap& pixmap) {
+        if (!pixmap.isNull())
+            cover->setPixmap(pixmap.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    });
+    headerRow->addWidget(cover, 0, Qt::AlignTop);
+    auto* title = new QVBoxLayout;
+    title->addWidget(label(result.project.name, "discoverProjectTitle"));
+    title->addWidget(label(versionDetails(result.file), "phantomMuted"));
+    auto* headerActions = new PhantomVisuals::ChipLayout;
+    auto* install = button(tr("Установить сборку"), "phantomPrimary");
+    install->setProperty("discoverAction", "detailsInstall");
+    headerActions->addWidget(install);
+    connect(install, &QPushButton::clicked, this, [this, result] {
+        const auto selected = result;
+        emit installRequested(selected);
+    });
+    auto* original = button(tr("Проект на Modrinth"));
+    const auto slug = result.project.slug.isEmpty() ? result.project.addonId.toString() : result.project.slug;
+    QUrl projectUrl(QStringLiteral("https://modrinth.com"));
+    projectUrl.setPath(QStringLiteral("/modpack/") + slug);
+    connect(original, &QPushButton::clicked, this, [projectUrl] { openWebLink(projectUrl); });
+    headerActions->addWidget(original);
+    title->addLayout(headerActions);
+    headerRow->addLayout(title, 1);
+    page->addWidget(header);
+
+    auto* tabs = new QTabWidget;
+    tabs->setObjectName("discoverTabs");
+    page->addWidget(tabs, 1);
+    QVBoxLayout* overview;
+    detailTab(tabs, tr("Обзор"), overview);
+    const auto description = summary(result.project.description);
+    overview->addWidget(label(tr("О сборке"), "phantomHeading"));
+    auto* descriptionLabel = label(description);
+    descriptionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    overview->addWidget(descriptionLabel);
+    if (!m_query.preferences.isEmpty()) {
+        overview->addWidget(label(tr("Почему тебе подходит"), "phantomHeading"));
+        if (!result.confirmedPreferences.isEmpty()) {
+            QStringList matches;
+            for (const auto& id : result.confirmedPreferences)
+                matches.append(matchName(id));
+            overview->addWidget(label(tr("Совпали с твоими предпочтениями · %1").arg(matches.join(QStringLiteral(" · ")))));
+        } else {
+            overview->addWidget(label(tr("Ни одно из выбранных предпочтений не подтверждено."), "phantomMuted"));
+        }
+        if (result.relevance.tier == Discover::RelevanceTier::Partial) {
+            QStringList themes;
+            for (const auto& id : result.relatedThemes)
+                themes.append(matchName(id));
+            overview->addWidget(label(themes.isEmpty() ? tr("Для остальных предпочтений не хватило данных.")
+                                                       : tr("Близкие темы в каталоге · %1").arg(themes.join(QStringLiteral(" · "))),
+                                      "phantomMuted"));
+        }
+    }
+
+    auto* facts = new QWidget;
+    auto* factLayout = new PhantomVisuals::ChipLayout;
+    facts->setLayout(factLayout);
+    auto addFact = [factLayout](const QString& name, const QString& value, const QString& source = {}) {
+        auto* tile = new QFrame;
+        tile->setObjectName("discoverCard");
+        auto* content = new QVBoxLayout(tile);
+        content->setContentsMargins(12, 8, 12, 8);
+        content->setSpacing(4);
+        content->addWidget(label(name, "phantomMuted"));
+        content->addWidget(label(value));
+        tile->setToolTip(source.toHtmlEscaped());
+        factLayout->addWidget(tile);
+    };
+    if (result.composition) {
+        addFact(tr("Файлы модов в проверенной версии"),
+                tr("%1 обязательных · %2 необязательных").arg(result.composition->requiredMods).arg(result.composition->optionalMods));
+    }
+    const QList<QPair<QString, QStringList>> authorFields{
+        { tr("Сложность"), { "easy", "medium", "challenging" } },
+        { tr("Длительность основного сюжета"), { "hours-0", "hours-20", "hours-50", "hours-100" } },
+        { tr("Язык квестов"), { "ru-quests", "en-quests" } },
+    };
+    for (const auto& [name, ids] : authorFields) {
+        QStringList values;
+        QStringList sources;
+        for (const auto& id : ids) {
+            if (result.authorFacts.contains(id)) {
+                values.append(tagName(id));
+                sources.append(result.authorFacts.value(id));
+            }
+        }
+        if (!values.isEmpty())
+            addFact(name, values.join(QStringLiteral(" · ")), sources.join('\n'));
+    }
+    if (!result.authorMemoryAmount.isEmpty())
+        addFact(tr("ОЗУ для игры · совет автора"), result.authorMemoryAmount, result.authorMemory);
+    if (result.estimatedMemoryMiB)
+        addFact(tr("ОЗУ для игры · оценка Phantom"),
+                tr("%1–%2 МиБ").arg(result.estimatedMemoryMiB->first).arg(result.estimatedMemoryMiB->second));
+    if (factLayout->count() > 0) {
+        overview->addWidget(label(tr("Характеристики"), "phantomHeading"));
+        overview->addWidget(facts);
+    } else {
+        delete facts;
+    }
+
+    if (result.details && !result.details->body.trimmed().isEmpty()) {
+        auto* toggle = button(tr("Оригинальное описание автора"));
+        toggle->setProperty("discoverAction", "authorDescription");
+        toggle->setCheckable(true);
+        overview->addWidget(toggle, 0, Qt::AlignLeft);
+        auto* body = new AuthorDescription;
+        body->setObjectName("discoverAuthorText");
+        body->setMinimumHeight(280);
+        body->setOpenLinks(false);
+        body->hide();
+        const auto markdown = result.details->body;
+        connect(toggle, &QPushButton::toggled, body, [body, markdown](bool expanded) {
+            if (expanded && body->document()->isEmpty()) {
+                auto formatting = QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub);
+                formatting.setFlag(QTextDocument::MarkdownNoHTML);
+                body->document()->setMarkdown(markdown, formatting);
+                body->moveCursor(QTextCursor::Start);
+            }
+            body->setVisible(expanded);
+        });
+        connect(body, &QTextBrowser::anchorClicked, this, &openWebLink);
+        overview->addWidget(body);
+    }
+    overview->addStretch(1);
+
+    QVBoxLayout* gallery;
+    detailTab(tabs, tr("Скриншоты"), gallery);
+    if (!result.details) {
+        gallery->addWidget(label(tr("Галерея Modrinth сейчас недоступна. Повторите поиск позже."), "phantomMuted"));
+    } else if (result.details->gallery.isEmpty()) {
+        gallery->addWidget(label(tr("Автор не добавил скриншоты в галерею Modrinth."), "phantomMuted"));
+    } else {
+        auto* images = new PhantomVisuals::ChipLayout;
+        images->setSpacing(12);
+        gallery->addLayout(images);
+        QList<QPair<QPushButton*, QUrl>> thumbnails;
+        for (const auto& entry : result.details->gallery) {
+            auto* preview = button(tr("Нет изображения"));
+            preview->setProperty("discoverAction", "preview");
+            preview->setProperty("galleryUrl", entry.thumbnail);
+            preview->setToolTip(entry.caption.toHtmlEscaped());
+            preview->setAccessibleName(entry.caption.isEmpty() ? tr("Увеличить скриншот") : entry.caption);
+            preview->setFixedSize(220, 136);
+            preview->setIconSize(QSize(192, 112));
+            images->addWidget(preview);
+            thumbnails.append({ preview, entry.thumbnail });
+            connect(preview, &QPushButton::clicked, this, [this, entry, preview] {
+                auto* zoom = new QDialog(m_detailPage);
+                zoom->setAttribute(Qt::WA_DeleteOnClose);
+                zoom->setWindowTitle(tr("Скриншот Modrinth"));
+                zoom->setObjectName("discoverZoom");
+                auto* column = new QVBoxLayout(zoom);
+                auto* image = coverLabel();
+                image->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+                image->setText(tr("Загружаем скриншот…"));
+                const auto initial = preview->icon().pixmap(preview->iconSize());
+                if (!initial.isNull())
+                    image->setPixmap(initial);
+                column->addWidget(image, 1);
+                if (!entry.caption.isEmpty())
+                    column->addWidget(label(entry.caption));
+                auto* close = button(tr("Закрыть"));
+                column->addWidget(close, 0, Qt::AlignRight);
+                connect(close, &QPushButton::clicked, zoom, &QDialog::close);
+                zoom->resize(qBound(320, width() - 96, 1260), qBound(240, height() - 64, 820));
+                zoom->open();
+                m_images->load(entry.original, 1440, image, [image, initial](const QPixmap& pixmap) {
+                    if (!pixmap.isNull())
+                        image->setPixmap(pixmap.scaled(image->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    else if (initial.isNull())
+                        image->setText(tr("Скриншот не удалось загрузить."));
+                });
+            });
+        }
+        connect(tabs, &QTabWidget::currentChanged, this, [this, thumbnails, loaded = false](int index) mutable {
+            if (index != 1 || loaded)
+                return;
+            loaded = true;
+            for (const auto& [preview, url] : thumbnails) {
+                preview->setText(tr("Загружаем…"));
+                m_images->load(url, 384, preview, [preview](const QPixmap& pixmap) {
+                    preview->setText(pixmap.isNull() ? tr("Изображение недоступно") : QString());
+                    if (!pixmap.isNull())
+                        preview->setIcon(QIcon(pixmap));
+                });
+            }
+        });
+    }
+    gallery->addStretch(1);
+
+    QVBoxLayout* versions;
+    detailTab(tabs, tr("Версии"), versions);
+    auto* versionList = new QTreeWidget;
+    versionList->setObjectName("discoverVersions");
+    versionList->setAccessibleName(tr("Совместимые версии сборки"));
+    versionList->setHeaderLabels({ tr("Версия сборки"), tr("Minecraft"), tr("Загрузчик") });
+    versionList->setRootIsDecorated(false);
+    versionList->setUniformRowHeights(true);
+    versionList->setMinimumHeight(140);
+    versionList->header()->setSectionResizeMode(QHeaderView::Stretch);
+    versions->addWidget(versionList, 1);
+    auto* installVersion = button(tr("Установить эту версию"), "phantomPrimary");
+    installVersion->setProperty("discoverAction", "installVersion");
+    versions->addWidget(installVersion, 0, Qt::AlignLeft);
+
+    const auto compatible = result.compatibleVersions.isEmpty() ? QList{ result.file } : result.compatibleVersions;
+    int recommended = 0;
+    for (const auto& file : compatible) {
+        if (file.fileId == result.file.fileId)
+            recommended = versionList->topLevelItemCount();
+        auto* row = new QTreeWidgetItem(versionList, { packVersion(file), minecraftVersions(file), loaderDetails(file) });
+        row->setSizeHint(0, QSize(0, versionList->fontMetrics().height() + 10));
+        row->setToolTip(0, packVersion(file).toHtmlEscaped());
+        row->setToolTip(1, minecraftVersions(file).toHtmlEscaped());
+    }
+    versionList->setCurrentItem(versionList->topLevelItem(recommended));
+    connect(installVersion, &QPushButton::clicked, this, [this, versionList, result, compatible] {
+        const auto row = versionList->indexOfTopLevelItem(versionList->currentItem());
+        if (row < 0)
+            return;
+        auto selected = result;
+        selected.file = compatible.at(row);
+        if (selected.file.fileId != result.file.fileId) {
+            selected.composition.reset();
+            selected.estimatedMemoryMiB.reset();
+        }
+        emit installRequested(selected);
+    });
+
+    m_pages->addWidget(m_detailPage);
+    m_pages->setCurrentWidget(m_detailPage);
+    back->setFocus();
+}
+
+void DiscoverPage::closeDetails()
+{
+    auto* detail = m_detailPage;
+    m_detailPage = nullptr;
+    m_pages->setCurrentIndex(0);
+    m_pages->removeWidget(detail);
+    detail->deleteLater();
+    if (m_detailsOpener)
+        m_detailsOpener->setFocus();
+    m_scroll->verticalScrollBar()->setValue(m_resultsScroll);
+    QTimer::singleShot(0, this, &DiscoverPage::loadVisibleCovers);
+}
