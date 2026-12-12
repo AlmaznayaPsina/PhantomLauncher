@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 /*
  *  Prism Launcher - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -909,14 +909,11 @@ void MainWindow::playLibraryInstance(MinecraftInstance* instance)
 {
     if (!instance || m_phantomLibrary->installationActive())
         return;
-    const auto* accounts = APPLICATION->accounts();
     const auto account = LaunchController::selectedAccount(APPLICATION->accounts(), instance);
-    if (!account)
+    const auto mode = LaunchController::initialLaunchMode(account, LaunchMode::Normal);
+    if (mode == LaunchMode::Demo)
         return;
-    const bool local = account->accountType() == AccountType::Offline;
-    if (local ? !LaunchController::hasOfflineEntitlement(accounts) : !account->ownsMinecraft())
-        return;
-    if (APPLICATION->launch(instance, local ? LaunchMode::Offline : LaunchMode::Normal, nullptr, account) && instance->launchController()) {
+    if (APPLICATION->launch(instance, mode, nullptr, account) && instance->launchController()) {
         instance->launchController()->setInlineProgress();
         m_phantomLibrary->watchLaunch(instance->launchController());
     }

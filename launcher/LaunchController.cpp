@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -92,12 +92,10 @@ void LaunchController::decideAccount()
     if (m_inlineProgress || (m_accountToUse && m_accountToUse->accountType() == AccountType::Offline))
         return;
 
-    if (!accounts->anyAccountIsValid()) {
-        // Tell the user they need to log in at least one account in order to play.
+    if (accounts->count() == 0) {
         auto reply = CustomMessageBox::selectable(m_parentWidget, tr("No Accounts"),
-                                                  tr("In order to play Minecraft, you must have at least one Microsoft "
-                                                     "account which owns Minecraft logged in. "
-                                                     "Would you like to open the account manager to add an account now?"),
+                                                  tr("Add a local profile for an existing installation or a Microsoft account to download Minecraft. "
+                                                     "Open the account manager?"),
                                                   QMessageBox::Information, QMessageBox::Yes | QMessageBox::No)
                          ->exec();
 
@@ -110,7 +108,7 @@ void LaunchController::decideAccount()
         }
     }
 
-    if (!m_accountToUse && accounts->anyAccountIsValid()) {
+    if (!m_accountToUse && accounts->count() > 0) {
         // If no default account is set, ask the user which one to use.
         ProfileSelectDialog selectDialog(tr("Which account would you like to use?"), ProfileSelectDialog::GlobalDefaultCheckbox,
                                          m_parentWidget);
@@ -134,41 +132,22 @@ MinecraftAccountPtr LaunchController::selectedAccount(AccountList* accounts, Min
     return index < 0 ? accounts->defaultAccount() : accounts->at(index);
 }
 
-bool LaunchController::hasOfflineEntitlement(const AccountList* accounts)
+LaunchMode LaunchController::initialLaunchMode(const MinecraftAccountPtr& account, LaunchMode requested)
 {
-    for (int i = 0; i < accounts->count(); ++i) {
-        const auto account = accounts->at(i);
-        if (!account || !account->hasRecordedOwnership())
-            continue;
-        switch (account->accountState()) {
-            case AccountState::Unchecked:
-            case AccountState::Working:
-            case AccountState::Online:
-            case AccountState::Offline:
-                return true;
-            default:
-                break;
-        }
-    }
-    return false;
+    if (!account || requested == LaunchMode::Demo)
+        return LaunchMode::Demo;
+    // A local identity can only use the offline pipeline for already installed files.
+    if (account->accountType() == AccountType::Offline)
+        return LaunchMode::Offline;
+    return account->ownsMinecraft() ? requested : LaunchMode::Demo;
 }
 
 LaunchDecision LaunchController::decideLaunchMode(bool afterRefresh)
 {
-    if (!m_accountToUse || m_wantedLaunchMode == LaunchMode::Demo) {
-        m_actualLaunchMode = LaunchMode::Demo;
+    m_actualLaunchMode = initialLaunchMode(m_accountToUse, m_wantedLaunchMode);
+    if (m_actualLaunchMode == LaunchMode::Demo || m_accountToUse->accountType() == AccountType::Offline)
         return LaunchDecision::Continue;
-    }
 
-    const auto* accounts = APPLICATION->accounts();
-    if (m_accountToUse->accountType() == AccountType::Offline) {
-        m_actualLaunchMode = hasOfflineEntitlement(accounts) ? LaunchMode::Offline : LaunchMode::Demo;
-        return LaunchDecision::Continue;
-    }
-    if (!m_accountToUse->ownsMinecraft()) {
-        m_actualLaunchMode = LaunchMode::Demo;
-        return LaunchDecision::Continue;
-    }
     const auto accountToCheck = m_accountToUse;
 
     auto state = accountToCheck->accountState();

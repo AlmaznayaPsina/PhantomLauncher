@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #include "PhantomWelcome.h"
 
@@ -142,8 +143,8 @@ bool createLocalProfile(Application& app, QWidget* parent, bool russian, bool li
             "Некоторые возможности Minecraft будут недоступны. Например, подключение к Hypixel и другим серверам, требующим официальной авторизации.",
             "Some Minecraft features will be unavailable, such as joining Hypixel or other servers that require official authentication.")));
         warning->addWidget(PhantomVisuals::label(textFor(
-            "Для полной версии нужно один раз войти с Microsoft-аккаунтом, которому принадлежит Minecraft. После проверки лицензии и загрузки файлов можно играть офлайн под локальным никнеймом.",
-            "To play the full game, sign in once with a Microsoft account that owns Minecraft. After the license is verified and the files are downloaded, you can play offline with your local username.")));
+            "Для локальной игры нужна лицензия Minecraft и уже загруженные файлы установки. Вход в Microsoft для запуска не требуется.",
+            "Local play requires a Minecraft license and an existing installation with all game files. You can launch it without signing in to Microsoft.")));
         layout->insertWidget(layout->count() - 1, info);
         layout->insertWidget(layout->count() - 1, PhantomVisuals::label(textFor(
             "Подключить аккаунт Microsoft можно в любое время в разделе «Профиль».",

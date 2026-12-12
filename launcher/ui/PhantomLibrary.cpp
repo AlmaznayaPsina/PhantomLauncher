@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #include "PhantomLibrary.h"
 
@@ -471,18 +472,18 @@ void PhantomLibrary::refreshLaunch()
     if (instance && APPLICATION_DYN) {
         auto* accounts = APPLICATION->accounts();
         const auto account = LaunchController::selectedAccount(accounts, instance);
-        verifyLicense = !account || (account->accountType() == AccountType::Offline ? !LaunchController::hasOfflineEntitlement(accounts)
-                                                                                  : !account->ownsMinecraft());
-        firstOfflineLaunch = account && account->accountType() == AccountType::Offline && instance->lastLaunch() <= 0;
+        const auto mode = LaunchController::initialLaunchMode(account, LaunchMode::Normal);
+        verifyLicense = mode == LaunchMode::Demo;
+        firstOfflineLaunch = mode == LaunchMode::Offline && instance->lastLaunch() <= 0;
     }
     m_license->setVisible(verifyLicense || firstOfflineLaunch);
     m_connectAccount->setVisible(verifyLicense || firstOfflineLaunch);
     if (verifyLicense)
-        m_license->setText(caption("Чтобы играть, один раз подтвердите владение Minecraft через Microsoft.",
-                                   "To play, verify Minecraft ownership once through Microsoft."));
+        m_license->setText(caption("Выберите локальный профиль для установленной игры или подключите Microsoft с лицензией Minecraft.",
+                                   "Choose a local profile for an installed game or connect a Microsoft account that owns Minecraft."));
     else if (firstOfflineLaunch)
-        m_license->setText(caption("Если файлы этой установки ещё не загружены, сначала запустите её с аккаунтом Microsoft.",
-                                   "If this installation still needs game files, launch it with your Microsoft account first."));
+        m_license->setText(caption("Локальный запуск использует готовые файлы игры. Для их загрузки войдите в Microsoft.",
+                                   "Local play uses existing game files. Sign in with Microsoft to download them."));
     m_play->setEnabled(instance && instance->canLaunch() && APPLICATION_DYN && APPLICATION->updatesAreAllowed() && !verifyLicense &&
                        !m_installTask);
     if (!controller)

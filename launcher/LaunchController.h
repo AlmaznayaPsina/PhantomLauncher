@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -77,7 +77,7 @@ class LaunchController : public Task {
     bool canAbort() const override;
     void setInlineProgress() { m_inlineProgress = true; }
     static MinecraftAccountPtr selectedAccount(AccountList* accounts, MinecraftInstance* instance);
-    static bool hasOfflineEntitlement(const AccountList* accounts);
+    static LaunchMode initialLaunchMode(const MinecraftAccountPtr& account, LaunchMode requested);
 
    signals:
     void progressTaskChanged(Task* task);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 #include <QComboBox>
 #include <QFile>
 #include <QFileInfo>
@@ -173,7 +173,21 @@ class PhantomHomeTest : public QObject {
         const auto local = MinecraftAccount::createOffline("PhantomTest");
         accounts.addAccount(local);
         accounts.setDefaultAccount(local);
-        QVERIFY(!LaunchController::hasOfflineEntitlement(&accounts));
+        QVERIFY(!local->ownsMinecraft());
+        QCOMPARE(LaunchController::initialLaunchMode(nullptr, LaunchMode::Normal), LaunchMode::Demo);
+        QCOMPARE(LaunchController::initialLaunchMode(local, LaunchMode::Demo), LaunchMode::Demo);
+        QCOMPARE(LaunchController::initialLaunchMode(local, LaunchMode::Offline), LaunchMode::Offline);
+        const auto restored = MinecraftAccount::loadFromJsonV3(local->saveToJson());
+        QVERIFY(restored);
+        auto session = std::make_shared<AuthSession>();
+        session->launchMode = LaunchController::initialLaunchMode(restored, LaunchMode::Normal);
+        restored->fillSession(session);
+        QCOMPARE(session->launchMode, LaunchMode::Offline);
+        QCOMPARE(session->player_name, QStringLiteral("PhantomTest"));
+        QCOMPARE(session->uuid, local->profileId());
+        QVERIFY(!session->uuid.isEmpty());
+        QCOMPARE(session->access_token, QStringLiteral("0"));
+        QCOMPARE(session->user_type, QStringLiteral("offline"));
 
         auto microsoftData = local->saveToJson();
         microsoftData.insert("type", "MSA");
@@ -187,12 +201,12 @@ class PhantomHomeTest : public QObject {
         const auto owner = MinecraftAccount::loadFromJsonV3(microsoftData);
         QVERIFY(owner);
         QVERIFY(owner->hasRecordedOwnership());
-        AccountList ownerAndLocal;
-        ownerAndLocal.addAccount(MinecraftAccount::createOffline("OtherLocal"));
-        ownerAndLocal.addAccount(owner);
-        QVERIFY(LaunchController::hasOfflineEntitlement(&ownerAndLocal));
-        ownerAndLocal.removeAccount(ownerAndLocal.index(1, 0));
-        QVERIFY(!LaunchController::hasOfflineEntitlement(&ownerAndLocal));
+        QCOMPARE(LaunchController::initialLaunchMode(owner, LaunchMode::Normal), LaunchMode::Normal);
+        QCOMPARE(LaunchController::initialLaunchMode(owner, LaunchMode::Offline), LaunchMode::Offline);
+        microsoftData.insert("entitlement", QJsonObject{{ "ownsMinecraft", false }, { "canPlayMinecraft", false }});
+        const auto unlicensed = MinecraftAccount::loadFromJsonV3(microsoftData);
+        QVERIFY(unlicensed);
+        QCOMPARE(LaunchController::initialLaunchMode(unlicensed, LaunchMode::Normal), LaunchMode::Demo);
     }
 
     void layout_data()
