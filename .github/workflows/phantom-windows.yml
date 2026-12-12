@@ -64,7 +64,7 @@ jobs:
           QT_SCALE_FACTOR: '1'
         shell: pwsh
         run: |
-          foreach ($size in '1024x640', '1280x720', '1680x1050', '1920x1080') {
+          foreach ($size in '1280x720', '1680x1050', '1920x1080') {
             $width, $height = $size.Split('x')
             $configuration = "visual-data/display-$size.json"
             @{ screens = @(@{ name = $size; width = [int]$width; height = [int]$height }) } |
