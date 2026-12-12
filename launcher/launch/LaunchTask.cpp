@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -298,7 +299,7 @@ void LaunchTask::emitSucceeded()
 void LaunchTask::emitFailed(QString reason)
 {
     m_instance->setRunning(false);
-    m_instance->setCrashed(true);
+    m_instance->setCrashed(state != LaunchTask::Aborted);
     Task::emitFailed(reason);
 }
 

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 /* Copyright 2013-2021 MultiMC Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -18,6 +19,8 @@
 #include <minecraft/MinecraftInstance.h>
 
 #include <QDir>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include "FileSystem.h"
 #include "archive/ArchiveReader.h"
 #include "archive/ArchiveWriter.h"
@@ -73,15 +76,25 @@ void ExtractNatives::executeTask()
     FS::ensureFolderPathExists(outputPath);
     auto javaVersion = instance->getJavaVersion();
     bool jniHackEnabled = javaVersion.major() >= 8;
-    for (const auto& source : toExtract) {
-        if (const auto result = unzipNatives(source, outputPath, jniHackEnabled); !result) {
-            const char* reason = QT_TR_NOOP("Couldn't extract native jar '%1' to destination '%2': %3");
-            emit logLine(QString(reason).arg(source, outputPath, result.error()), MessageLevel::Fatal);
-            emitFailed(tr(reason).arg(source, outputPath, result.error()));
-            return;
+    auto* watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        const auto failure = watcher->result();
+        watcher->deleteLater();
+        if (failure.isEmpty()) {
+            emitSucceeded();
+        } else {
+            emit logLine(failure, MessageLevel::Fatal);
+            emitFailed(failure);
         }
-    }
-    emitSucceeded();
+    });
+    watcher->setFuture(QtConcurrent::run([toExtract, outputPath, jniHackEnabled]() -> QString {
+        for (const auto& source : toExtract) {
+            if (const auto result = unzipNatives(source, outputPath, jniHackEnabled); !result)
+                return ExtractNatives::tr("Couldn't extract native jar '%1' to destination '%2': %3")
+                    .arg(source, outputPath, result.error());
+        }
+        return {};
+    }));
 }
 
 void ExtractNatives::finalize()

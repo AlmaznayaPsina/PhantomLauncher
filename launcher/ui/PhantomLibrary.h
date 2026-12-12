@@ -1,11 +1,14 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
 #include <QHash>
 #include <QPointer>
+#include <QPixmap>
 #include <QStringList>
 #include <QWidget>
 
+class DiscoverPage;
 class QLabel;
 class QListWidget;
 class QLineEdit;
@@ -27,6 +30,7 @@ class PhantomLibrary final : public QWidget {
 
    public:
     PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent = nullptr);
+    void setCoverLoader(DiscoverPage* page);
     void setBannerRoot(const QString& dataRoot);
     void addInstanceActions(const QList<QAction*>& actions);
     void setSelectedInstance(const QString& id);
@@ -48,6 +52,21 @@ class PhantomLibrary final : public QWidget {
    private:
     void refresh();
     void refreshDetails();
+    void updatePanel();
+    void requestCover(MinecraftInstance* instance);
+    QPixmap cover(MinecraftInstance* instance);
+    QWidget* resourcePanel(MinecraftInstance* instance);
+    QWidget* worldPanel(MinecraftInstance* instance);
+    QWidget* settingsPanel(MinecraftInstance* instance);
+    void diagnostics();
+    QPointer<DiscoverPage> m_loader;
+    QHash<QString, QPixmap> m_originals;
+    QHash<QString, QPixmap> m_custom;
+    QPointer<MinecraftInstance> m_bound;
+    QList<QLabel*> m_stats;
+    QPushButton* m_folder;
+    QString m_messageId;
+    QPointer<LaunchController> m_controller;
     void refreshLaunch();
     void setProgressTask(Task* task);
     void scanSizes();
@@ -68,6 +87,7 @@ class PhantomLibrary final : public QWidget {
     QString m_bannerRoot;
     QLabel* m_meta;
     QLabel* m_status;
+    QLabel* m_progressPercent;
     QLabel* m_license;
     QPushButton* m_connectAccount;
     QProgressBar* m_progress;
@@ -87,6 +107,7 @@ class PhantomLibrary final : public QWidget {
     QStringList m_favorites;
     QStringList m_order;
     QHash<QString, qint64> m_sizes;
+    int m_transfers = 0;
     bool m_scanning = false;
     bool m_scanAgain = false;
     bool m_refreshQueued = false;

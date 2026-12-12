@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 /* Copyright 2015-2021 MultiMC Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -52,7 +53,7 @@ class World {
     // remove the icon file, if any
     bool resetIcon();
 
-    bool rename(const QString& to);
+    bool rename(const QString& to, bool renameFolder = true);
     bool install(const QString& to, const QString& name = QString());
 
     void setSize(int64_t size);

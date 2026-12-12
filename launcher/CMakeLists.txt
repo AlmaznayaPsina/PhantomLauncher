@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-12.
 # Modified by Phantom Launcher on 2026-12-11.
 project(application)
 
@@ -819,6 +820,8 @@ SET(LAUNCHER_SOURCES
     ui/PhantomWelcome.cpp
     ui/PhantomWelcome.h
     ui/PhantomLibrary.cpp
+    ui/PhantomPanels.cpp
+    ui/PhantomWorlds.cpp
     ui/PhantomLibrary.h
     ui/PhantomHome.cpp
     ui/InstanceWindow.h

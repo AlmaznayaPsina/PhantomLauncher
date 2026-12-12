@@ -2032,6 +2032,7 @@ void MainWindow::setupPhantomHome()
     connect(discover, &DiscoverPage::filtersChanged, this, [settings](const QJsonObject& filters) {
         settings->set("PhantomDiscoverFilters", QString::fromUtf8(QJsonDocument(filters).toJson(QJsonDocument::Compact)));
     });
+    m_phantomLibrary->setCoverLoader(discover);
     connect(discover, &DiscoverPage::installRequested, this, [this](const Discover::Recommendation& result) {
         if (m_phantomLibrary->installationActive()) {
             m_phantomHome->showLibrary();

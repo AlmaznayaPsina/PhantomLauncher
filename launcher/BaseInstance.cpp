@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
@@ -300,9 +301,11 @@ void BaseInstance::setRunning(bool running)
 void BaseInstance::setMinecraftRunning(bool running)
 {
     if (running) {
-        if (!m_timeStarted.isValid() && settings()->get("RecordGameTime").toBool()) {
-            m_timeStarted = QDateTime::currentDateTime();
-            setLastLaunch(m_timeStarted.toMSecsSinceEpoch());
+        if (!m_timeStarted.isValid()) {
+            const auto now = QDateTime::currentDateTime();
+            setLastLaunch(now.toMSecsSinceEpoch());
+            if (settings()->get("RecordGameTime").toBool())
+                m_timeStarted = now;
         }
     } else if (m_timeStarted.isValid()) {
         const auto started = std::exchange(m_timeStarted, QDateTime{});
@@ -496,6 +499,9 @@ LaunchTask* BaseInstance::getLaunchTask()
 
 void BaseInstance::setLaunchController(std::unique_ptr<LaunchController> controller)
 {
+    // Application releases ownership inside Task::finished. Let all remaining slots run.
+    if (!controller && m_launchController)
+        m_launchController.release()->deleteLater();
     m_launchController = std::move(controller);
 }
 
