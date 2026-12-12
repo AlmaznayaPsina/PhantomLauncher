@@ -153,6 +153,8 @@ PhantomPackCatalog::PhantomPackCatalog(QWidget* parent) : QWidget(parent)
     details->addWidget(m_title);
     m_description = new QTextBrowser;
     m_description->setObjectName("discoverAuthorText");
+    // Remote project descriptions are always plain text. Only the local API help contains a link.
+    m_description->setOpenExternalLinks(true);
     details->addWidget(m_description, 1);
     auto* row = new QHBoxLayout;
     m_versions = field(caption("Версия сборки", "Pack version"));
@@ -163,6 +165,7 @@ PhantomPackCatalog::PhantomPackCatalog(QWidget* parent) : QWidget(parent)
     m_fileInfo = PhantomVisuals::label({}, "phantomMuted");
     details->addWidget(m_fileInfo);
     m_install = button(caption("Установить", "Install"), true);
+    m_install->setProperty("installPack", true);
     details->addWidget(m_install);
     columns->addWidget(panel, 3);
     layout->addLayout(columns, 1);
@@ -288,6 +291,17 @@ void PhantomPackCatalog::search(int offset)
     if (!offset)
         resetResults();
     if (!authorized()) {
+        if (flame()) {
+            m_title->setText(caption("Доступ к CurseForge", "CurseForge access"));
+            const auto help = caption(
+                "Для Phantom нужен собственный ключ CurseForge. <a href='https://docs.curseforge.com/rest-api/#what-is-curseforge-for-studios'>"
+                "Откройте документацию</a> и заполните заявку в разделе «Not a game developer?».<br><br>"
+                "Кнопка «Ключ API» подключает ключ до закрытия лаунчера. Не публикуйте его и не отправляйте в чат.",
+                "Phantom requires its own CurseForge key. <a href='https://docs.curseforge.com/rest-api/#what-is-curseforge-for-studios'>"
+                "Open the documentation</a> and use the form under “Not a game developer?”.<br><br>"
+                "Select API key to connect for this session. Keep the key private.");
+            m_description->setHtml(help);
+        }
         m_status->setText(flame() ? caption("Для поиска CurseForge нажмите «Ключ API» и введите ключ, выданный для Phantom.",
                                             "Select API key and enter a CurseForge key issued for Phantom.")
                                   : caption("Modrinth недоступен", "Modrinth unavailable"));
@@ -395,7 +409,7 @@ void PhantomPackCatalog::loadVersions(int offset)
         const auto entries = flame() ? doc.object()["data"].toArray() : doc.array();
         const auto pagination = doc.object()["pagination"].toObject();
         m_nextVersion = offset + entries.size();
-        m_older->setVisible(flame() && !entries.isEmpty() && m_nextVersion < pagination["totalCount"].toInt());
+        m_older->setVisible(flame() && !entries.isEmpty() && m_nextVersion < 10000 && m_nextVersion < pagination["totalCount"].toInt());
         QList<IndexedVersion> files;
         for (const auto& entry : entries) {
             auto obj = entry.toObject();
@@ -451,10 +465,14 @@ void PhantomPackCatalog::selectVersion(int row)
         dependencies << dep.type.toString() + " · " + (dep.addonId.toString().isEmpty() ? dep.version : dep.addonId.toString());
     const auto text = QString("Minecraft %1 · %2").arg(versions.mid(0, 3).join(", "),
         names.isEmpty() ? caption("Загрузчик не указан", "Loader unspecified") : names.join(", "));
-    m_fileInfo->setText(text + (valid ? caption("\nСостав определяется манифестом. Связей в API: %1",
-                                                "\nPack contents come from the manifest. API relations: %1").arg(dependencies.size())
-                                      : caption("\nНет доступной ссылки или проверяемого архива. Используйте импорт ZIP / mrpack.",
-                                                "\nNo verified download available. Use ZIP / mrpack import.")));
+    auto detail = flame() ? caption("При установке файлы будут выбраны по manifest.json.", "Installation uses files from manifest.json.")
+                          : caption("При установке файлы будут выбраны по modrinth.index.json.", "Installation uses files from modrinth.index.json.");
+    if (!dependencies.isEmpty())
+        detail += caption(" Зависимости по данным API: %1", " API dependencies: %1").arg(dependencies.size());
+    if (!valid)
+        detail = caption("Нет ссылки или проверяемого архива. Используйте импорт ZIP / mrpack.",
+                         "No verified download available. Use ZIP / mrpack import.");
+    m_fileInfo->setText(text + '\n' + detail);
     m_fileInfo->setToolTip(dependencies.join('\n').toHtmlEscaped());
     m_install->setEnabled(valid);
 }

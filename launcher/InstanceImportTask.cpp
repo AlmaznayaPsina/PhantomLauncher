@@ -471,7 +471,7 @@ void InstanceImportTask::processModrinth()
 
     instCreationTask->setExpectedTarget(m_extraInfo.value("catalog_minecraft", m_extraInfo.value("discover_minecraft")),
                                         m_extraInfo.value("catalog_loader", m_extraInfo.value("discover_loader")),
-                                        m_extraInfo.value("discover_hash"));
+                                        m_extraInfo.value("discover_hash"), m_extraInfo.value("catalog_source") == "Modrinth");
     instCreationTask->setName(modifiedName());
     instCreationTask->setOriginalName(originalName(), version());
     // if the icon was specified by user, use that. otherwise pull icon from the pack

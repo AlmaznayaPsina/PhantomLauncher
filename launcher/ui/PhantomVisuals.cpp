@@ -541,6 +541,8 @@ QString styleSheet(bool light)
         QWidget#phantomLibrary QScrollBar::add-line:vertical, QWidget#phantomLibrary QScrollBar::sub-line:vertical { height: 0; }
         QWidget#phantomDiscover QScrollBar::add-page:vertical, QWidget#phantomDiscover QScrollBar::sub-page:vertical,
         QWidget#phantomLibrary QScrollBar::add-page:vertical, QWidget#phantomLibrary QScrollBar::sub-page:vertical { background: transparent; }
+        QProgressBar#phantomProgress { border: 0; border-radius: 4px; background: #282833; }
+        QProgressBar#phantomProgress::chunk { background: @accent@; border-radius: 4px; }
     )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent).replace("@primary@", primary)
       .replace("@text@", textColor).replace("@muted@", muted).replace("@focus@", focusColor);
     if (light) {

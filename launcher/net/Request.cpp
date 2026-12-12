@@ -259,7 +259,7 @@ void Request::downloadError(QNetworkReply::NetworkError error)
         if (m_reply) {
             qCCritical(m_logCat) << getUid().toString() << "HTTP status:" << replyStatusCode() << errorString();
         }
-        if (m_errorResponse.size() > 0) {
+        if (!m_errorResponse.isEmpty() && m_reply && !m_reply->request().hasRawHeader("x-api-key")) {
             qCCritical(m_logCat) << getUid().toString() << "Response from server:" << m_errorResponse;
         }
         m_state = State::Failed;

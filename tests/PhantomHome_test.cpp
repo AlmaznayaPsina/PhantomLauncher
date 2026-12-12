@@ -1044,8 +1044,11 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(library->findChild<QLabel*>("phantomProgressPercent")->text(), QStringLiteral("50%"));
         QVERIFY(!launchStatus->toolTip().contains(QStringLiteral("example.invalid")));
         QVERIFY(!launchStatus->toolTip().contains(QStringLiteral(".mrpack")));
-        if (!captureDir.isEmpty() && size.width() == 1280)
+        if (!captureDir.isEmpty() && size.width() == 1280) {
+            // Capture the rendered half-full bar after the transition, not just its target value.
+            QTest::qWait(550);
             QVERIFY(home.grab().save(QDir(captureDir).filePath("library-installation-progress.png")));
+        }
         install->setDetails(QStringLiteral("Downloading game files"));
         install->setProgress(20, 40);
         QCOMPARE(progressBar->value(), 500);
@@ -1138,11 +1141,19 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(source->currentText(), "CurseForge");
         auto* results = page->findChild<QListWidget*>("phantomPackResults");
         QVERIFY(results && results->count() == 0);
-        QVERIFY(!page->findChild<QPushButton*>("phantomPrimary")->isHidden());
+        auto* description = page->findChild<QTextBrowser*>();
+        QVERIFY(description->toPlainText().contains("CurseForge"));
+        QPushButton* installButton = nullptr;
+        for (auto* button : page->findChildren<QPushButton*>())
+            if (button->property("installPack").toBool())
+                installButton = button;
+        QVERIFY(installButton && !installButton->isEnabled());
         if (!captureDir.isEmpty())
             QVERIFY(home.grab().save(QDir(captureDir).filePath("catalog-key-%1.png").arg(size.width())));
         source->setCurrentIndex(0);
         QCOMPARE(source->currentText(), "Modrinth");
+        QVERIFY(description->toPlainText().isEmpty());
+        QVERIFY(!installButton->isEnabled());
         QCOMPARE(results->count(), 0);
         source->setCurrentIndex(1);
         QCOMPARE(source->currentText(), "CurseForge");

@@ -67,6 +67,12 @@ void ModrinthCreationTask::executeTask()
         }
     }
 
+    // Names are not unique across providers. Never offer an unrelated instance as an update target.
+    if (m_catalogInstall && (inst->getManagedPackType() != "modrinth" || inst->getManagedPackID() != m_managedId)) {
+        createInstance();
+        return;
+    }
+
     QString indexPath = FS::PathCombine(m_stagingPath, "modrinth.index.json");
     if (!parseManifest(indexPath, m_files, true, false)) {
         return;

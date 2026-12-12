@@ -113,6 +113,12 @@ void FlameCreationTask::executeTask()
         }
     }
 
+    // Names are not unique across providers. Never offer an unrelated instance as an update target.
+    if (m_catalogInstall && (inst->getManagedPackType() != "flame" || inst->getManagedPackID() != m_managedId)) {
+        createInstance();
+        return;
+    }
+
     m_rootPath = QFileInfo(inst->gameRoot()).fileName();
 
     const QString indexPath(FS::PathCombine(m_stagingPath, "manifest.json"));

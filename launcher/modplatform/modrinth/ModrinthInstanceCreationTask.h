@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // Modified by Phantom Launcher on 2026-12-11.
 #pragma once
 
@@ -37,11 +38,12 @@ class ModrinthCreationTask final : public InstanceTask {
     ~ModrinthCreationTask() override;
 
     bool abort() override;
-    void setExpectedTarget(const QString& minecraft, const QString& loader, const QString& hash)
+    void setExpectedTarget(const QString& minecraft, const QString& loader, const QString& hash, bool catalogInstall = false)
     {
         m_expectedMinecraft = minecraft;
         m_expectedLoader = loader;
         m_discoverHash = hash;
+        m_catalogInstall = catalogInstall;
     }
 
     void createInstance();
@@ -61,6 +63,7 @@ class ModrinthCreationTask final : public InstanceTask {
    private:
     QWidget* m_parent = nullptr;
     bool m_trustedSource;
+    bool m_catalogInstall = false;
 
     QString m_minecraftVersion, m_fabricVersion, m_quiltVersion, m_forgeVersion, m_neoForgeVersion;
     QString m_managedId, m_managedVersionId, m_managedName;
