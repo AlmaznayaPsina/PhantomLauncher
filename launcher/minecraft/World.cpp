@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -332,7 +333,7 @@ bool World::install(const QString& to, const QString& name)
     return ok;
 }
 
-bool World::rename(const QString& newName)
+bool World::rename(const QString& newName, bool renameFolder)
 {
     if (m_containerFile.isFile()) {
         return false;
@@ -364,9 +365,11 @@ bool World::rename(const QString& newName)
         return false;
     }
 
-    putLevelDatDataToFS(m_containerFile, data);
+    if (!putLevelDatDataToFS(m_containerFile, data))
+        return false;
 
     m_actualName = newName;
+    if (!renameFolder) return true;
 
     QDir parentDir(m_containerFile.absoluteFilePath());
     parentDir.cdUp();

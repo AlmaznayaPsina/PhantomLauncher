@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 #include "ResourceFolderModel.h"
 #include <QMessageBox>
 
@@ -515,7 +516,7 @@ bool ResourceFolderModel::validateIndex(const QModelIndex& index) const
 // and they only delegate to the superclass for compatible columns
 QBrush ResourceFolderModel::rowBackground(int row) const
 {
-    if (APPLICATION->settings()->get("ShowModIncompat").toBool() && m_resources[row]->hasIssues()) {
+    if (APPLICATION_DYN && APPLICATION->settings()->get("ShowModIncompat").toBool() && m_resources[row]->hasIssues()) {
         return { QColor(255, 0, 0, 40) };
     }
     return {};
@@ -554,7 +555,7 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
             QString tooltip = m_resources[row]->internalId();
 
             if (column == NameColumn) {
-                if (APPLICATION->settings()->get("ShowModIncompat").toBool()) {
+                if (APPLICATION_DYN && APPLICATION->settings()->get("ShowModIncompat").toBool()) {
                     for (const QString& issue : at(row).issues()) {
                         tooltip += "\n" + issue;
                     }
@@ -606,7 +607,7 @@ QList<MultiDecorationItemDelegate::Icon> ResourceFolderModel::icons(int row) con
     QList<MultiDecorationItemDelegate::Icon> result;
     static const QSize s_iconSize{ 16, 16 };
 
-    if (APPLICATION->settings()->get("ShowModIncompat").toBool() && at(row).hasIssues()) {
+    if (APPLICATION_DYN && APPLICATION->settings()->get("ShowModIncompat").toBool() && at(row).hasIssues()) {
         result.append({ .icon = QIcon::fromTheme("status-bad"), .size = s_iconSize });
     }
 

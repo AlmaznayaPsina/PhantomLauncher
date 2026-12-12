@@ -540,10 +540,20 @@ QString styleSheet(bool light)
         QPushButton#discoverViewMode:hover { background: #2C2C38; }
         QPushButton#discoverViewMode:checked { background: #30243F; color: #F1E8FF; }
         QPushButton#discoverViewMode:focus { border-color: @focus@; }
-        QTreeWidget#discoverVersions { background: @canvas@; color: @text@; border: 0;
+        QFrame#phantomMetric { background: @canvas@; border-radius: 8px; }
+        QWidget#phantomLibraryDetails { background: @surface@; }
+        QWidget#phantomInstanceSettings QLabel { color: @text@; }
+        QWidget#phantomLibrary QCheckBox { color: @text@; spacing: 7px; }
+        QWidget#phantomLibrary QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid @muted@; border-radius: 5px; }
+        QWidget#phantomLibrary QCheckBox::indicator:checked { background: #9855ED; border-color: #9855ED; }
+        QWidget#phantomLibrary QSpinBox, QWidget#phantomLibrary QPlainTextEdit { background: @canvas@; color: @text@; padding: 5px; border: 0; border-radius: 6px; }
+        QSlider#phantomHeap::groove:horizontal { background: #353541; height: 5px; border-radius: 2px; }
+        QSlider#phantomHeap::sub-page:horizontal { background: #9855ED; }
+        QSlider#phantomHeap::handle:horizontal { width: 15px; margin: -5px 0; background: #B68BFF; border-radius: 7px; }
+        QTreeView#phantomFiles, QTreeWidget#discoverVersions { background: @canvas@; color: @text@; border: 0;
             border-radius: 8px; selection-background-color: #30243F; selection-color: @text@; }
-        QTreeWidget#discoverVersions::item { padding: 6px 10px; }
-        QTreeWidget#discoverVersions QHeaderView::section { color: @muted@; background: #252531;
+        QTreeView#phantomFiles::item, QTreeWidget#discoverVersions::item { padding: 6px 10px; }
+        QTreeView#phantomFiles QHeaderView::section, QTreeWidget#discoverVersions QHeaderView::section { color: @muted@; background: #252531;
             border: 0; padding: 8px 10px; }
         QTextBrowser#discoverAuthorText { background: @canvas@; color: @text@; border: 1px solid #30303A;
             border-radius: 8px; padding: 8px; }
