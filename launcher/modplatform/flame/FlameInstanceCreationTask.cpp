@@ -472,6 +472,7 @@ void FlameCreationTask::createInstance()
         }
         components->setComponentVersion(loaderUid, version);
     }
+    emit installationMetadataChanged(mcVersion, loaderType.isEmpty() ? QString() : loaderType + " " + loaderVersion);
 
     if (m_instIcon != "default") {
         m_newInstance->setIconKey(m_instIcon);

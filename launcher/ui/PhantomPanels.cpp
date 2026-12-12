@@ -396,12 +396,14 @@ QWidget* PhantomLibrary::settingsPanel(MinecraftInstance* instance)
     auto* fullscreen = flag(local("На весь экран", "Full screen"), "PhantomFullscreen");
     fullscreen->setEnabled(!instance->isLegacy());
     auto* dimensions = new QHBoxLayout;
+    dimensions->setSpacing(4);
     dimensions->addWidget(fullscreen);
     for (const auto& key : { QString("MinecraftWinWidth"), QString("MinecraftWinHeight") }) {
         if (key.endsWith("Height"))
             dimensions->addWidget(new QLabel("×"));
         auto* spin = new QSpinBox;
         spin->setObjectName("phantomField");
+        spin->setFixedWidth(88);
         spin->setRange(120, 32768);
         spin->setValue(s->get(key).toInt());
         spin->setEnabled(!fullscreen->isChecked());

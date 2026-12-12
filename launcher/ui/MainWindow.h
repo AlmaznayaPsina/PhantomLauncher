@@ -230,7 +230,7 @@ class MainWindow : public QMainWindow {
 
     void updateInstanceToolBarOrientation(Qt::Orientation orientation);
 
-    void addInstance(const QString& url = QString(), const QMap<QString, QString>& extra_info = {}, const QString& packSearch = {});
+    void addInstance(const QString& url = QString(), const QMap<QString, QString>& extra_info = {}, const QString& packSearch = {}, bool curseForge = false);
     void setupPhantomHome();
     void loadPhantomVersions();
     void playVanilla(const QString& version);

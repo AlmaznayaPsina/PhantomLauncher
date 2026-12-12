@@ -372,7 +372,7 @@
           <item>
            <widget class="QLabel" name="label_10">
             <property name="text">
-             <string>Note: you probably don't need to set this if CurseForge already works.</string>
+             <string>CurseForge search requires an API key authorized for this build. The key is stored in your local settings.</string>
             </property>
             <property name="wordWrap">
              <bool>true</bool>

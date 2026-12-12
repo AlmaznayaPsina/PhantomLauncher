@@ -242,6 +242,7 @@ void ModrinthCreationTask::createInstance()
         components->setComponentVersion("net.neoforged", m_neoForgeVersion);
         loader = ModPlatform::getModLoaderAsString(ModPlatform::ModLoaderType::NeoForge);
     }
+    emit installationMetadataChanged(m_minecraftVersion, loader.isEmpty() ? QString() : loader);
 
     if (m_instIcon != "default") {
         m_newInstance->setIconKey(m_instIcon);

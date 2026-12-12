@@ -48,7 +48,7 @@ class PhantomHome : public QWidget {
    signals:
     void playRequested(const QString& version);
     void versionsRequested();
-    void modCatalogRequested(const QString& search, bool packs);
+    void modCatalogRequested(const QString& search, bool packs, bool curseForge);
     void serverRequested(const QString& address);
     void serverEntriesChanged(const QJsonArray& entries);
     void animationPreferenceChanged(bool enabled);
@@ -97,6 +97,7 @@ class PhantomHome : public QWidget {
     QComboBox* m_versionKind;
     QComboBox* m_version;
     QComboBox* m_modKind;
+    QComboBox* m_modSource;
     QPushButton* m_play;
     QPushButton* m_retry;
     QAction* m_animations;

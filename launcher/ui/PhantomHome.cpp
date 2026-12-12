@@ -291,15 +291,24 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_modKind->setObjectName("phantomModKind");
     m_modKind->setAccessibleName(tr("Тип содержимого"));
     m_modKind->addItems({ tr("Отдельные моды"), tr("Готовые сборки") });
+    PhantomVisuals::prepareComboBox(m_modKind, false);
+    m_modSource = new QComboBox;
+    m_modSource->setObjectName("phantomModSource");
+    m_modSource->setAccessibleName(tr("Источник сборок"));
+    m_modSource->addItems({ QStringLiteral("Modrinth"), QStringLiteral("CurseForge") });
+    m_modSource->setVisible(false);
+    PhantomVisuals::prepareComboBox(m_modSource, false);
     auto* openCatalog = new QPushButton(tr("Открыть каталог"));
     openCatalog->setObjectName("phantomOpenCatalog");
     modsRow->addWidget(m_modKind, 1);
+    modsRow->addWidget(m_modSource);
     modsRow->addWidget(openCatalog);
     modsLayout->addLayout(modsRow);
     m_controls->addWidget(mods);
     connect(openCatalog, &QPushButton::clicked, this, [this] {
-        emit modCatalogRequested(categories[Mods][m_category].search, m_modKind->currentIndex() == 1);
+        emit modCatalogRequested(categories[Mods][m_category].search, m_modKind->currentIndex() == 1, m_modSource->currentIndex() == 1);
     });
+    connect(m_modKind, &QComboBox::currentIndexChanged, this, [this](int index) { m_modSource->setVisible(index == 1); });
 
     auto* servers = new QWidget;
     auto* serversLayout = new QVBoxLayout(servers);

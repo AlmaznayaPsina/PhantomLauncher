@@ -902,7 +902,7 @@ void MainWindow::instanceFromInstanceTask(InstanceTask* rawTask)
         rawTask->deleteLater();
         return;
     }
-    m_phantomLibrary->startInstallation(APPLICATION->instances()->wrapInstanceTask(rawTask));
+    m_phantomLibrary->startInstallation(APPLICATION->instances()->wrapInstanceTask(rawTask), rawTask->name(), rawTask->version(), rawTask->icon(), rawTask);
 }
 
 void MainWindow::playLibraryInstance(MinecraftInstance* instance)
@@ -936,7 +936,7 @@ void MainWindow::on_actionCopyInstance_triggered()
     runModalTask(task.get());
 }
 
-void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& extra_info, const QString& packSearch)
+void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& extra_info, const QString& packSearch, bool curseForge)
 {
     if (m_phantomLibrary && (m_phantomLibrary->installationActive() || !APPLICATION->updatesAreAllowed())) {
         m_phantomHome->showLibrary();
@@ -962,7 +962,7 @@ void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& e
 
     NewInstanceDialog newInstDlg(groupName, url, extra_info, this);
     if (!packSearch.isEmpty())
-        newInstDlg.browsePacks(packSearch);
+        newInstDlg.browsePacks(packSearch, curseForge);
     if (!newInstDlg.exec())
         return;
 
@@ -2012,9 +2012,20 @@ void MainWindow::setupPhantomHome()
     });
     connect(m_phantomHome, &PhantomHome::versionsRequested, this, &MainWindow::loadPhantomVersions);
     connect(m_phantomHome, &PhantomHome::playRequested, this, &MainWindow::playVanilla);
-    connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search, bool packs) {
+    connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search, bool packs, bool curseForge) {
         if (packs) {
-            addInstance({}, {}, search);
+            if (curseForge && !(APPLICATION->capabilities() & Application::SupportsFlame)) {
+                const bool ru = PhantomVisuals::russian();
+                CustomMessageBox::selectable(this, ru ? QStringLiteral("Нужен ключ CurseForge API") : QStringLiteral("CurseForge API key required"),
+                    ru ? QStringLiteral("Добавьте разрешённый ключ CurseForge API в Настройки → API, затем повторно откройте каталог.")
+                       : QStringLiteral("Add an authorized CurseForge API key in Settings → APIs, then reopen the catalog."),
+                    QMessageBox::Information)->exec();
+                APPLICATION->ShowGlobalSettings(this, "apis");
+                if (APPLICATION->capabilities() & Application::SupportsFlame)
+                    addInstance({}, {}, search, true);
+                return;
+            }
+            addInstance({}, {}, search, curseForge);
         } else if (requireSelectedInstance()) {
             APPLICATION->showInstanceWindow(m_selectedInstance, "mods")->openModCatalog(search);
         }

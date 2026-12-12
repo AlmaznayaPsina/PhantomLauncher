@@ -22,6 +22,7 @@ class LaunchController;
 class InstanceList;
 class SettingsObject;
 class MinecraftInstance;
+class InstanceTask;
 
 namespace PhantomVisuals { class Banner; }
 
@@ -36,7 +37,7 @@ class PhantomLibrary final : public QWidget {
     void setSelectedInstance(const QString& id);
     void watchLaunch(LaunchController* controller);
     bool installationActive() const;
-    void startInstallation(Task* task);
+    void startInstallation(Task* task, const QString& name = {}, const QString& version = {}, const QString& icon = {}, InstanceTask* source = nullptr);
 
    signals:
     void discoverRequested();
@@ -112,4 +113,10 @@ class PhantomLibrary final : public QWidget {
     bool m_scanAgain = false;
     bool m_refreshQueued = false;
     bool m_stepProgress = false;
+    QString m_installName;
+    QString m_installVersion;
+    QString m_installIcon;
+    QString m_installGame;
+    QString m_installLoader;
+    static constexpr const char* InstallSelectionId = "__phantom_installing__";
 };

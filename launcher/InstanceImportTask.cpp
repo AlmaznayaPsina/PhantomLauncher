@@ -366,6 +366,7 @@ void InstanceImportTask::processFlame()
     connect(instCreationTask.get(), &Task::aborted, this, &InstanceImportTask::emitAborted);
     connect(instCreationTask.get(), &Task::abortStatusChanged, this, &Task::setAbortable);
     connect(instCreationTask.get(), &Task::abortButtonTextChanged, this, &Task::setAbortButtonText);
+    connect(instCreationTask.get(), &InstanceTask::installationMetadataChanged, this, &InstanceTask::installationMetadataChanged);
 
     connect(instCreationTask.get(), &Task::warningLogged, this, [this](const QString& line) { m_Warnings.append(line); });
 
@@ -474,6 +475,7 @@ void InstanceImportTask::processModrinth()
     connect(instCreationTask.get(), &Task::aborted, this, &InstanceImportTask::emitAborted);
     connect(instCreationTask.get(), &Task::abortStatusChanged, this, &Task::setAbortable);
     connect(instCreationTask.get(), &Task::abortButtonTextChanged, this, &Task::setAbortButtonText);
+    connect(instCreationTask.get(), &InstanceTask::installationMetadataChanged, this, &InstanceTask::installationMetadataChanged);
 
     connect(instCreationTask.get(), &Task::warningLogged, this, [this](const QString& line) { m_Warnings.append(line); });
 

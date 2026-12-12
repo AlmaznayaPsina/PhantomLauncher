@@ -27,6 +27,7 @@ class InstanceTask : public Task {
     void setStagingPath(const QString& stagingPath) { m_stagingPath = stagingPath; }
 
     void setIcon(const QString& icon) { m_instIcon = icon; }
+    QString icon() const { return m_instIcon; }
     void setCopyTemplateDir(const bool copyTemplateDir) { m_copyTemplateDir = copyTemplateDir; };
     void setGroup(const QString& group) { m_instGroup = group; }
     QString group() const { return m_instGroup; }
@@ -59,6 +60,9 @@ class InstanceTask : public Task {
 
    public slots:
     bool abort() override;
+
+   signals:
+    void installationMetadataChanged(const QString& minecraftVersion, const QString& loader);
 
    protected: /* data */
     SettingsObject* m_globalSettings{};

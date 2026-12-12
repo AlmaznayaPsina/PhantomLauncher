@@ -56,6 +56,7 @@
 #include <QListWidget>
 #include <QScrollArea>
 #include "ui/PhantomVisuals.h"
+#include "StringUtils.h"
 
 namespace {
 
@@ -66,6 +67,18 @@ class SampleProgressTask final : public Task {
 
    private:
     void executeTask() override {}
+};
+
+class InstallationCardProbe final : public Task {
+   public:
+    void finish() { emitSucceeded(); }
+   private:
+    void executeTask() override
+    {
+        setAbortable(true);
+        setAbortButtonText(QStringLiteral("Cancel"));
+        emit progress(97, 100);
+    }
 };
 
 class PreparationProbe final : public InstanceTask {
@@ -191,6 +204,54 @@ class PhantomHomeTest : public QObject {
         QVERIFY(QFile::exists(":/icons/multimc/scalable/phantom-chevron-down.svg"));
     }
 
+    void localizedFileSizeUnits()
+    {
+        const auto previous = QLocale();
+        QLocale::setDefault(QLocale(QStringLiteral("ru_RU")));
+        QCOMPARE(StringUtils::humanReadableFileSize(1024), QStringLiteral("1.00 КиБ"));
+        QCOMPARE(StringUtils::humanReadableFileSize(1024.0 * 1024.0), QStringLiteral("1.00 МиБ"));
+        QLocale::setDefault(previous);
+    }
+
+    void localizedInstallCancel()
+    {
+        QCOMPARE(PhantomVisuals::cancelButtonText(QStringLiteral("Cancel")),
+                 PhantomVisuals::russian() ? QStringLiteral("Отменить") : QStringLiteral("Cancel"));
+        QCOMPARE(PhantomVisuals::cancelButtonText(QStringLiteral("Повторить")), QStringLiteral("Повторить"));
+    }
+
+    void installationCardAppearsBeforeCompletion()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        INISettingsObject settings(root.filePath("launcher.cfg"));
+        settings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
+        settings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
+        settings.registerSetting("PhantomLibraryManualSort", false);
+        InstanceList instances(&settings, { root.path() });
+        QCOMPARE(instances.loadList(), InstanceList::NoError);
+        PhantomLibrary library(&instances, &settings);
+        library.resize(1680, 1050);
+        library.show();
+        auto* task = new InstallationCardProbe;
+        library.startInstallation(task, QStringLiteral("Visible pack"), QStringLiteral("1.20.1"), QStringLiteral("default"));
+        QTRY_VERIFY(library.installationActive());
+        auto* list = library.findChild<QListWidget*>("phantomLibraryList");
+        QVERIFY(list);
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QStringLiteral("Visible pack"));
+        auto* percent = library.findChild<QLabel*>("phantomProgressPercent");
+        QVERIFY(percent);
+        QCOMPARE(percent->text(), QStringLiteral("97%"));
+        const auto titles = library.findChildren<QLabel*>("phantomTitle");
+        QVERIFY(std::any_of(titles.cbegin(), titles.cend(), [](const auto* label) { return label->text() == QStringLiteral("Visible pack"); }));
+        auto* emptyBanner = library.findChild<QWidget*>("phantomLibraryEmptyBanner");
+        QVERIFY(emptyBanner && !emptyBanner->isVisible());
+        task->finish();
+        QTRY_VERIFY(!library.installationActive());
+        QTRY_VERIFY(emptyBanner->isVisible());
+    }
+
     void worldSafety()
     {
         QTemporaryDir root;
@@ -298,12 +359,16 @@ class PhantomHomeTest : public QObject {
         PhantomVisuals::prepareMenu(&popup);
         popup.show();
         QCoreApplication::processEvents();
-        QVERIFY(!popup.mask().contains(QPoint(0, 0)));
-        QVERIFY(popup.mask().contains(popup.rect().center()));
-        popup.resize(popup.width() + 40, popup.height() + 10);
-        QCoreApplication::processEvents();
-        QVERIFY(!popup.mask().contains(popup.rect().bottomRight()));
-        QVERIFY(popup.mask().contains(QPoint(popup.width() - 3, popup.height() / 2)));
+        QVERIFY(popup.mask().isEmpty());
+        QVERIFY(popup.styleSheet().contains(QStringLiteral("border-radius: 12px")));
+        QComboBox combo;
+        combo.addItems({ QStringLiteral("Все"), QStringLiteral("Избранное") });
+        PhantomVisuals::prepareComboBox(&combo, true);
+        auto* view = qobject_cast<QAbstractItemView*>(combo.view());
+        QVERIFY(view);
+        auto* comboPopup = view->window();
+        QVERIFY(comboPopup->mask().isEmpty());
+        QVERIFY(comboPopup->styleSheet().contains(QStringLiteral("border-radius: 9px")));
     }
 
     void preparationOutcomes()
@@ -969,10 +1034,14 @@ class PhantomHomeTest : public QObject {
         QVERIFY(modKind && openCatalog);
         QSignalSpy catalog(&home, &PhantomHome::modCatalogRequested);
         modKind->setCurrentIndex(1);
+        auto* modSource = home.findChild<QComboBox*>("phantomModSource");
+        QVERIFY(modSource && modSource->isVisible());
+        modSource->setCurrentIndex(1);
         openCatalog->click();
         QCOMPARE(catalog.size(), 1);
         QCOMPARE(catalog.first().at(0).toString(), QString("rpg"));
         QVERIFY(catalog.first().at(1).toBool());
+        QVERIFY(catalog.first().at(2).toBool());
     }
 };
 

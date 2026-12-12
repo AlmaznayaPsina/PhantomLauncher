@@ -27,6 +27,10 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QProgressBar>
+#include <QPainter>
+#include <QPainterPath>
+#include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QScrollArea>
@@ -42,6 +46,7 @@
 #include "Application.h"
 #include "settings/SettingsObject.h"
 #include "InstanceList.h"
+#include "InstanceTask.h"
 #include "LaunchController.h"
 #include "PhantomVisuals.h"
 #include "StringUtils.h"
@@ -52,6 +57,64 @@
 #include "minecraft/auth/AccountList.h"
 
 namespace {
+
+class PhantomProgressBar final : public QProgressBar {
+   public:
+    using QProgressBar::QProgressBar;
+    void setAnimatedBusy(bool busy)
+    {
+        if (m_busy == busy)
+            return;
+        m_busy = busy;
+        if (busy) {
+            m_clock.start();
+            m_timer.start(16, this);
+        } else {
+            m_timer.stop();
+        }
+        update();
+    }
+   protected:
+    void timerEvent(QTimerEvent* event) override
+    {
+        if (event->timerId() == m_timer.timerId()) {
+            update();
+            return;
+        }
+        QProgressBar::timerEvent(event);
+    }
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QRectF track = rect().adjusted(0.5, 0.5, -0.5, -0.5);
+        const qreal radius = track.height() / 2.0;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor("#292832"));
+        painter.drawRoundedRect(track, radius, radius);
+        painter.save();
+        QPainterPath clip;
+        clip.addRoundedRect(track, radius, radius);
+        painter.setClipPath(clip);
+        painter.setBrush(QColor("#9855ED"));
+        QRectF chunk = track;
+        if (m_busy) {
+            chunk.setWidth(track.width() * 0.30);
+            const qreal phase = static_cast<qreal>(m_clock.elapsed() % 2750) / 2750.0;
+            chunk.moveLeft(track.left() - chunk.width() + phase * (track.width() + chunk.width()));
+        } else if (maximum() > minimum()) {
+            chunk.setWidth(track.width() * static_cast<qreal>(value() - minimum()) / (maximum() - minimum()));
+        } else {
+            chunk.setWidth(track.width() * 0.28);
+        }
+        painter.drawRoundedRect(chunk, radius, radius);
+        painter.restore();
+    }
+   private:
+    QBasicTimer m_timer;
+    QElapsedTimer m_clock;
+    bool m_busy = false;
+};
 
 QString caption(const char* ru, const char* en)
 {
@@ -258,6 +321,8 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     m_tabs->setObjectName("phantomLibraryTabs");
     auto* overview = new QWidget;
     auto* overviewLayout = new QVBoxLayout(overview);
+    overviewLayout->setContentsMargins(4, 3, 4, 4);
+    overviewLayout->setSpacing(4);
     m_meta = PhantomVisuals::label({}, "phantomMuted");
     overviewLayout->addWidget(m_meta);
     auto* stats = new QGridLayout;
@@ -267,7 +332,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     for (int i = 0; i < titles.size(); ++i) {
         auto* card = new QFrame;
         card->setObjectName("phantomMetric");
-        card->setMaximumHeight(84);
+        card->setMaximumHeight(78);
         auto* stack = new QVBoxLayout(card);
         stack->setContentsMargins(10, 7, 10, 7);
         stack->setSpacing(2);
@@ -302,7 +367,7 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     m_progressPercent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     progressLine->addWidget(m_progressPercent);
     details->addLayout(progressLine);
-    m_progress = new QProgressBar;
+    m_progress = new PhantomProgressBar;
     m_progress->setObjectName("phantomProgress");
     m_progress->setFixedHeight(8);
     m_progress->setTextVisible(false);
@@ -515,6 +580,18 @@ void PhantomLibrary::refresh()
         if (instance->id() == m_selectedId)
             m_list->setCurrentItem(item);
     }
+    if (m_installTask) {
+        const auto installIcon = APPLICATION_DYN && APPLICATION->icons()->getIconIndex(m_installIcon) >= 0
+                                     ? APPLICATION->icons()->getIcon(m_installIcon)
+                                     : QIcon::fromTheme("package-x-generic");
+        auto* item = new QListWidgetItem(installIcon, m_installName, m_list);
+        item->setData(Qt::UserRole, QString::fromLatin1(InstallSelectionId));
+        item->setFlags(item->flags() & ~Qt::ItemIsDropEnabled);
+        item->setSizeHint(QSize(0, 44));
+        item->setToolTip(caption("Выполняется установка", "Installation in progress"));
+        if (m_selectedId == QString::fromLatin1(InstallSelectionId))
+            m_list->setCurrentItem(item);
+    }
     if (!m_list->currentItem() && m_list->count())
         m_list->setCurrentRow(0);
     const auto chosen = m_list->currentItem() ? m_list->currentItem()->data(Qt::UserRole).toString() : QString();
@@ -541,8 +618,13 @@ void PhantomLibrary::refreshLaunch()
     auto* task = active ? active->getLaunchTask() : nullptr;
     const bool running = task && task->pid() > 0;
     const bool tracking = m_inFlightId.isEmpty() || m_inFlightId == m_selectedId;
-    m_progress->setVisible(m_installTask || (m_progressTask && tracking && !running));
     auto* controller = active ? active->launchController() : nullptr;
+    const bool launching = controller && controller->getState() == Task::State::Running && !running && !m_installTask;
+    if (auto* bar = dynamic_cast<PhantomProgressBar*>(m_progress))
+        bar->setAnimatedBusy(launching);
+    const bool showProgress = m_installTask || launching || (m_progressTask && tracking && !running);
+    m_progress->setVisible(showProgress);
+    m_progressPercent->setVisible(showProgress && !controller);
     m_cancel->setVisible(controller != nullptr || m_installTask);
     m_cancel->setEnabled(m_installTask ? m_installTask->canAbort() : controller && controller->canAbort());
     m_cancel->setText(m_installTask ? m_installAction : running ? caption("Остановить", "Stop") : caption("Отменить", "Cancel"));
@@ -570,6 +652,8 @@ void PhantomLibrary::refreshLaunch()
         state = m_progressStatus.isEmpty() ? caption("Подготовка установки…", "Preparing installation…") : m_progressStatus;
     else if (running)
         state = caption("Игра запущена", "Game running");
+    else if (launching)
+        state = caption("Запуск игры…", "Launching game…");
     else if (m_progressTask && tracking && !m_progressStatus.isEmpty())
         state = m_progressStatus;
     else if (state.isEmpty() && (controller || (instance && instance->isRunning())))
@@ -597,32 +681,65 @@ bool PhantomLibrary::installationActive() const
     return !m_installTask.isNull();
 }
 
-void PhantomLibrary::startInstallation(Task* task)
+void PhantomLibrary::startInstallation(Task* task, const QString& name, const QString& version, const QString& icon, InstanceTask* source)
 {
     m_messageId.clear();
     m_installTask = task;
+    m_installName = name.isEmpty() ? caption("Новая сборка", "New modpack") : name;
+    m_installVersion = version;
+    m_installIcon = icon;
+    m_installGame.clear();
+    m_installLoader.clear();
+    m_selectedId = QString::fromLatin1(InstallSelectionId);
     task->setParent(this);
     m_launchMessage.clear();
     m_installAction = caption("Отменить", "Cancel");
     connect(task, &Task::abortButtonTextChanged, this, [this](const QString& text) {
-        m_installAction = text;
+        m_installAction = PhantomVisuals::cancelButtonText(text);
         refreshLaunch();
     });
     connect(task, &Task::abortStatusChanged, this, &PhantomLibrary::refreshLaunch);
+    if (source) {
+        connect(source, &InstanceTask::installationMetadataChanged, this, [this](const QString& game, const QString& loader) {
+            m_installGame = game;
+            m_installLoader = loader;
+            refreshDetails();
+        });
+    }
     connect(task, &Task::finished, this, [this, task] {
-        if (task->wasSuccessful()) {
-            const auto warnings = task->warnings();
-            m_launchMessage = warnings.isEmpty() ? caption("Установка создана", "Instance created") : warnings.join('\n');
+        const bool installed = task->wasSuccessful();
+        const auto completedName = m_installName;
+        if (installed) {
+            m_launchMessage.clear();
         } else if (task->getState() == Task::State::AbortedByUser) {
             m_launchMessage = caption("Установка отменена", "Installation cancelled");
         } else {
             m_launchMessage = caption("Ошибка установки: %1", "Installation error: %1").arg(task->failReason());
         }
         m_installTask.clear();
+        m_installName.clear();
+        m_installVersion.clear();
+        m_installIcon.clear();
+        m_installGame.clear();
+        m_installLoader.clear();
+        if (m_selectedId == QString::fromLatin1(InstallSelectionId)) {
+            m_selectedId.clear();
+            if (installed) {
+                for (int i = 0; i < m_instances->count(); ++i) {
+                    auto* instance = m_instances->at(i);
+                    if (instance->name() == completedName) {
+                        m_selectedId = instance->id();
+                        break;
+                    }
+                }
+            }
+        }
         setProgressTask(nullptr);
         task->deleteLater();
+        refresh();
     });
     setProgressTask(task);
+    refresh();
     QMetaObject::invokeMethod(task, &Task::start, Qt::QueuedConnection);
 }
 
@@ -807,16 +924,39 @@ void PhantomLibrary::refreshDetails()
     m_favorite->setEnabled(instance != nullptr);
     m_favorite->setChecked(m_favorites.contains(m_selectedId));
     m_favorite->setText(m_favorite->isChecked() ? caption("В избранном", "Favorited") : caption("В избранное", "Favorite"));
-    m_tabs->setVisible(instance != nullptr);
-    m_cover->setVisible(instance != nullptr);
+    const bool installing = m_installTask && m_selectedId == QString::fromLatin1(InstallSelectionId);
+    m_tabs->setVisible(instance != nullptr || installing);
+    if (installing && m_tabs->currentIndex() != 0)
+        m_tabs->setCurrentIndex(0);
+    for (int i = 1; i < m_tabs->count(); ++i)
+        m_tabs->setTabEnabled(i, !installing);
+    m_cover->setVisible(instance != nullptr || installing);
     m_actionsButton->setEnabled(instance != nullptr);
-    const bool empty = m_instances->count() == 0;
+    const bool empty = m_instances->count() == 0 && !m_installTask;
     m_emptyBanner->setVisible(empty);
     m_folder->setVisible(instance);
     updatePanel();
     m_title->setVisible(!empty);
     if (empty && isVisible() && !m_bannerRoot.isEmpty())
         m_emptyBanner->setSource(m_bannerRoot, "library_empty", false, false);
+    if (!instance && installing) {
+        const auto installIcon = APPLICATION_DYN && APPLICATION->icons()->getIconIndex(m_installIcon) >= 0
+                                     ? APPLICATION->icons()->getIcon(m_installIcon)
+                                     : QIcon::fromTheme("package-x-generic");
+        m_cover->setPixmap(installIcon.pixmap(74, 74));
+        m_title->setText(m_installName);
+        QStringList metadata;
+        if (!m_installGame.isEmpty())
+            metadata.append(QStringLiteral("Minecraft ") + m_installGame);
+        if (!m_installLoader.isEmpty())
+            metadata.append(m_installLoader);
+        if (!m_installVersion.isEmpty())
+            metadata.append(m_installVersion);
+        metadata.append(caption("Устанавливается", "Installing"));
+        m_meta->setText(metadata.join(QStringLiteral(" · ")));
+        m_status->setVisible(true);
+        return;
+    }
     if (!instance) {
         m_cover->clear();
         m_title->setText(caption("Выбери установку", "Select an installation"));
