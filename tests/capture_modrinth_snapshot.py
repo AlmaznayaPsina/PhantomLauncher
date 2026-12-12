@@ -1,6 +1,7 @@
 """Save public Modrinth data for screenshots of the production Discover widgets."""
 
 import concurrent.futures
+import hashlib
 import json
 import pathlib
 import sys
@@ -39,10 +40,19 @@ def main():
     ]
     page = get("/search", limit=8, facets=json.dumps(facets))
     ids = [project["project_id"] for project in page["hits"]]
-    descriptions = {
-        project["id"]: project.get("body", "")[:48 * 1024]
+    details = {
+        project["id"]: {"body": project.get("body", ""), "gallery": project.get("gallery", [])}
         for project in get("/projects", ids=json.dumps(ids))
     }
+
+    def save_image(url, name):
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or parsed.netloc != "cdn.modrinth.com":
+            return
+        try:
+            (directory / name).write_bytes(read(url, 4 * 1024 * 1024))
+        except (OSError, ValueError):
+            pass
 
     def load_project(project):
         project_id = project["project_id"]
@@ -52,13 +62,12 @@ def main():
             loaders=json.dumps([LOADER]),
             include_changelog="false",
         )
-        icon_url = urllib.parse.urlsplit(project.get("icon_url") or "")
-        if icon_url.scheme == "https" and icon_url.netloc == "cdn.modrinth.com" and project_id.isalnum():
-            try:
-                cover = read(icon_url.geturl(), 2 * 1024 * 1024)
-                (directory / f"{project_id}.cover").write_bytes(cover)
-            except (OSError, ValueError):
-                pass
+        if project_id.isalnum():
+            save_image(project.get("icon_url") or "", f"{project_id}.cover")
+            for image in details.get(project_id, {}).get("gallery", [])[:6]:
+                url = image.get("url") or image.get("raw_url") or ""
+                key = hashlib.sha256(url.encode()).hexdigest()
+                save_image(url, f"{key}.gallery")
         return project_id, files
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
@@ -68,7 +77,7 @@ def main():
     snapshot = {
         "search": page,
         "versions": versions,
-        "descriptions": descriptions,
+        "details": details,
         "minecraft": VERSION,
         "loader": LOADER,
         "preferences": PREFERENCES,

@@ -76,12 +76,18 @@ class DiscoverTest : public QObject {
         const auto pack = project();
         const auto newFile = file("recent", "1.21.1", ModPlatform::Fabric, "2026-05-01");
         const auto selected = file("selected", "1.20.1", ModPlatform::Forge, "2026-03-01");
-        const auto result = Discover::recommend(pack, { newFile, selected },
+        const auto older = file("older", "1.20.1", ModPlatform::Forge, "2026-02-01");
+        const auto wrongLoader = file("fabric", "1.20.1", ModPlatform::Fabric, "2026-04-01");
+        const auto result = Discover::recommend(pack, { older, newFile, selected, selected, wrongLoader },
                                                 { "1.20.1", ModPlatform::Forge, { "quests", "magic", "adventure" } });
         QVERIFY(result.has_value());
         QCOMPARE(result->file.fileId.toString(), QString("selected"));
         QCOMPARE(result->matchedPreferences, (QStringList{ "quests", "magic" }));
+        QCOMPARE(result->confirmedPreferences, QStringList{ "quests" });
         QCOMPARE(result->requestedLoader, QString("forge"));
+        QCOMPARE(result->compatibleVersions.size(), 2);
+        QCOMPARE(result->compatibleVersions.at(0).fileId.toString(), QString("selected"));
+        QCOMPARE(result->compatibleVersions.at(1).fileId.toString(), QString("older"));
         QVERIFY(!Discover::recommend(pack, { newFile, selected }, { "1.21.1", ModPlatform::Forge, {} }));
 
         auto unsafe = selected;
@@ -421,27 +427,30 @@ class DiscoverTest : public QObject {
         DiscoverPage page({}, nullptr, catalog);
         auto* search = action(page, "search");
         auto* cancel = action(page, "cancel");
-        auto* install = action(page, "install");
+        auto* edit = action(page, "edit");
         auto* status = page.findChild<QLabel*>("phantomDiscoverStatus");
-        QVERIFY(search && cancel && install && status);
+        QVERIFY(search && cancel && edit && status);
         search->click();
         QCOMPARE(catalog->requestedOffset, 0);
         QVERIFY(!search->isEnabled());
         emit catalog->pageReady({}, false, false);
         QVERIFY(search->isEnabled());
-        QVERIFY(!install->isEnabled());
+        QVERIFY(!action(page, "install"));
         QVERIFY(status->text().contains("не найдены"));
 
+        edit->click();
         search->click();
         emit catalog->failed("Unavailable");
         QVERIFY(search->isEnabled());
         QVERIFY(status->text().contains("недоступен"));
 
+        edit->click();
         search->click();
         cancel->click();
         QVERIFY(catalog->cancelled);
         QVERIFY(search->isEnabled());
 
+        edit->click();
         search->click();
         int installRequests = 0;
         QString selectedFile;
@@ -452,7 +461,8 @@ class DiscoverTest : public QObject {
         auto recommendation = Discover::recommend(project(), { file("pinned", "1.20.1", ModPlatform::Forge, "2026-03-01") }, {});
         QVERIFY(recommendation.has_value());
         emit catalog->pageReady({ *recommendation }, true, false);
-        QVERIFY(install->isEnabled());
+        auto* install = action(page, "install");
+        QVERIFY(install && install->isEnabled());
         bool authorCopyVisible = false;
         for (const auto* label : page.findChildren<QLabel*>())
             authorCopyVisible |= label->text().contains("Author recommendation: 6 GiB RAM");

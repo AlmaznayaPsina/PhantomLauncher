@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #include <QComboBox>
+#include <QCryptographicHash>
+#include <QDialog>
+#include <QFrame>
+#include <QScrollBar>
+#include <QTextBrowser>
 #include <QFile>
 #include <QFileInfo>
 #include <QPixmap>
@@ -16,17 +21,19 @@
 #include <QTabWidget>
 #include <QTest>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <algorithm>
 
 #include "PhantomDataPaths.h"
 #include "ui/DiscoverPage.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include <QImageReader>
+#include <QJsonArray>
 #include <QJsonDocument>
-#include <QListView>
 #include <QPainter>
 #include "ui/themes/DarkTheme.h"
 #include <QApplication>
+#include <QScreen>
 #include <QFontDatabase>
 #include "ui/PhantomHome.h"
 #include "ui/PhantomLibrary.h"
@@ -77,7 +84,7 @@ class CaptureCatalog final : public Discover::Catalog {
         const auto parser = ModrinthAPI::get().searchProjects(args).second;
         const auto projects = parser(QJsonDocument(m_snapshot.value("search").toObject()).toJson(QJsonDocument::Compact));
         QList<Discover::Recommendation> matches;
-        const auto descriptions = m_snapshot.value("descriptions").toObject();
+        const auto details = m_snapshot.value("details").toObject();
         if (projects) {
             for (const auto& project : *projects) {
                 const auto versions = m_snapshot.value("versions").toObject().value(project.addonId.toString()).toArray();
@@ -87,32 +94,83 @@ class CaptureCatalog final : public Discover::Catalog {
                     if (indexed)
                         candidates.append(*indexed);
                 }
-                if (const auto recommendation = Discover::recommend(project, candidates, filters,
-                        descriptions.value(project.addonId.toString()).toString()))
+                const auto data = details.value(project.addonId.toString());
+                const auto presentation = Discover::readProjectDetails(data.toObject());
+                if (auto recommendation = Discover::recommend(project, candidates, filters, presentation.body)) {
+                    if (data.isObject())
+                        recommendation->details = presentation;
                     matches.append(*recommendation);
+                }
             }
         }
-        m_projectIds.clear();
-        for (const auto& match : matches)
-            m_projectIds.append(match.project.addonId.toString());
         emit pageReady(matches, false, false);
     }
 
-    const QStringList& projectIds() const { return m_projectIds; }
-
    private:
     QJsonObject m_snapshot;
-    QStringList m_projectIds;
 };
 
-QPushButton* findAction(DiscoverPage* page, const QString& id)
+QPushButton* findAction(QWidget* widget, const QString& id)
 {
-    for (auto* candidate : page->findChildren<QPushButton*>()) {
-        if (candidate->property("discoverAction").toString() == id)
+    for (auto* candidate : widget->findChildren<QPushButton*>()) {
+        if (candidate->property("discoverAction").toString() == id && candidate->isVisible())
             return candidate;
     }
     return nullptr;
 }
+
+class PagedCatalog final : public Discover::Catalog {
+   public:
+    void search(const Discover::Filters& filters, int offset) override
+    {
+        offsets.append(offset);
+        if (failNext) {
+            failNext = false;
+            emit failed("Modrinth unavailable");
+            return;
+        }
+
+        auto partial = sample(0, Discover::RelevanceTier::Partial, filters);
+        QList<Discover::Recommendation> results{ partial };
+        if (offset > 0) {
+            for (int i = 1; i < 10; ++i)
+                results.append(sample(i, Discover::RelevanceTier::Recommended, filters));
+        }
+        emit pageReady(results, offset == 0, false);
+    }
+
+    static Discover::Recommendation sample(int number, Discover::RelevanceTier tier, const Discover::Filters& filters)
+    {
+        Discover::Recommendation result{};
+        result.project.addonId = QString("pack%1").arg(number);
+        result.project.slug = result.project.addonId.toString();
+        result.project.name = QString("Pack %1").arg(number);
+        result.project.description = QStringLiteral("Long player-facing description with an update. ").repeated(200);
+        result.requestedVersion = filters.version;
+        result.requestedLoader = "Fabric";
+        result.file.addonId = result.project.addonId;
+        result.file.fileId = "current";
+        result.file.versionNumber = "2.0";
+        result.file.mcVersion = { "1.21.1" };
+        result.file.loaders = ModPlatform::Fabric;
+        result.file.fileName = "current.mrpack";
+        auto older = result.file;
+        older.fileId = "older";
+        older.versionNumber = "1.0";
+        result.compatibleVersions = { result.file, older };
+        result.relevance.tier = tier;
+        result.confirmedPreferences = { "quests" };
+        result.details = Discover::ProjectDetails{ QStringLiteral("# Guide\n\nFollow the quest book.\n\n").repeated(250), {} };
+        if (number == 1) {
+            result.details->gallery.append({ QUrl("https://cdn.modrinth.com/thumbnail.png"),
+                                             QUrl("https://cdn.modrinth.com/original.png"), "Quest hub" });
+        }
+        return result;
+    }
+
+    QList<int> offsets;
+    bool failNext = false;
+};
 
 }  // namespace
 
@@ -287,6 +345,103 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(LaunchController::initialLaunchMode(unlicensed, LaunchMode::Normal), LaunchMode::Demo);
     }
 
+    void discoverResultsAndDetails()
+    {
+        auto* catalog = new PagedCatalog;
+        DiscoverPage discover({}, nullptr, catalog);
+        discover.setStyleSheet(PhantomVisuals::styleSheet(false));
+        discover.resize(1280, 720);
+        discover.show();
+        discover.restoreFilters({ { "preferences", QJsonArray{ "quests", "magic" } }, { "version", "1.21.1" }, { "view", "grid" } });
+
+        QList<Discover::Recommendation> installs;
+        connect(&discover, &DiscoverPage::installRequested, &discover, [&installs](const auto& selection) {
+            installs.append(selection);
+        });
+        auto* search = findAction(&discover, "search");
+        QVERIFY(search);
+        search->click();
+        QCoreApplication::processEvents();
+        QVERIFY(findAction(&discover, "grid")->isChecked());
+        findAction(&discover, "list")->click();
+        QCOMPARE(discover.savedFilters().value("view").toString(), "list");
+
+        auto* partial = discover.findChild<QFrame*>("discoverCard");
+        QVERIFY(partial && partial->isVisible());
+        const auto hints = discover.findChildren<QLabel*>("phantomMuted");
+        QVERIFY(std::any_of(hints.cbegin(), hints.cend(), [](const auto* hint) {
+            return hint->isVisible() && hint->text().startsWith(QStringLiteral("Полных совпадений"));
+        }));
+        auto* cover = partial->findChild<QLabel*>("discoverImage");
+        QVERIFY(cover && cover->pixmap().isNull());
+        findAction(partial, "install")->click();
+        QCOMPARE(installs.size(), 1);
+        QCOMPARE(installs.last().file.fileId.toString(), "current");
+
+        findAction(partial, "details")->click();
+        auto* tabs = discover.findChild<QTabWidget*>("discoverTabs");
+        QVERIFY(tabs && tabs->isVisible());
+        findAction(&discover, "detailsInstall")->click();
+        QCOMPARE(installs.size(), 2);
+        findAction(&discover, "authorDescription")->click();
+        auto* author = tabs->findChild<QTextBrowser*>("discoverAuthorText");
+        QVERIFY(author && author->isVisible());
+        QVERIFY(author->toPlainText().trimmed().endsWith(QStringLiteral("Follow the quest book.")));
+        tabs->setCurrentIndex(1);
+        QVERIFY(!findAction(tabs, "preview"));
+        tabs->setCurrentIndex(2);
+        auto* versions = tabs->findChild<QTreeWidget*>("discoverVersions");
+        QVERIFY(versions);
+        QCOMPARE(versions->topLevelItemCount(), 2);
+        versions->setCurrentItem(versions->topLevelItem(1));
+        findAction(tabs, "installVersion")->click();
+        QCOMPARE(installs.size(), 3);
+        QCOMPARE(installs.last().file.fileId.toString(), "older");
+        QCOMPARE(installs.last().requestedVersion, "1.21.1");
+        QCOMPARE(installs.last().requestedLoader, "Fabric");
+        findAction(&discover, "back")->click();
+
+        catalog->failNext = true;
+        auto* more = findAction(&discover, "more");
+        QVERIFY(more);
+        more->click();
+        const auto* status = discover.findChild<QLabel*>("phantomDiscoverStatus");
+        QVERIFY(status->isVisible() && status->text().contains("Modrinth"));
+        QCOMPARE(discover.findChildren<QFrame*>("discoverCard").size(), 1);
+        QVERIFY(more->isEnabled());
+        more->click();
+        QCOMPARE(catalog->offsets, (QList{ 0, ResourceAPI::SearchPageSize, ResourceAPI::SearchPageSize }));
+        QVERIFY(partial->isVisible());
+        QCOMPARE(discover.findChildren<QFrame*>("discoverCard").size(), 10);
+        findAction(&discover, "grid")->click();
+        auto* scroll = discover.findChild<QScrollArea*>("discoverScroll");
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        auto* recommended = findAction(&discover, "details");
+        for (auto* card : discover.findChildren<QFrame*>("discoverCard")) {
+            if (card->property("projectId").toString() == "pack1")
+                recommended = findAction(card, "details");
+        }
+        QVERIFY(recommended);
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum() / 2);
+        const auto position = scroll->verticalScrollBar()->value();
+        const auto filters = discover.savedFilters();
+        recommended->click();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        auto* gallery = discover.findChild<QTabWidget*>("discoverTabs");
+        QVERIFY(gallery && gallery->isVisible());
+        gallery->setCurrentIndex(1);
+        auto* preview = findAction(gallery, "preview");
+        QVERIFY(preview);
+        preview->click();
+        auto* zoom = discover.findChild<QDialog*>("discoverZoom");
+        QVERIFY(zoom && zoom->isVisible());
+        zoom->close();
+        findAction(&discover, "back")->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(scroll->verticalScrollBar()->value(), position);
+        QCOMPARE(discover.savedFilters(), filters);
+    }
+
     void layout_data()
     {
         QTest::addColumn<QSize>("size");
@@ -316,8 +471,9 @@ class PhantomHomeTest : public QObject {
         QJsonObject snapshot;
         if (!captureDir.isEmpty()) {
             QFile snapshotFile(qEnvironmentVariable("PHANTOM_MODRINTH_SNAPSHOT"));
-            if (snapshotFile.open(QIODevice::ReadOnly))
-                snapshot = QJsonDocument::fromJson(snapshotFile.readAll()).object();
+            QVERIFY2(snapshotFile.open(QIODevice::ReadOnly), qPrintable(snapshotFile.errorString()));
+            snapshot = QJsonDocument::fromJson(snapshotFile.readAll()).object();
+            QVERIFY(!snapshot.isEmpty());
         }
         auto* captureCatalog = snapshot.isEmpty() ? nullptr : new CaptureCatalog(snapshot);
         QTemporaryDir libraryRoot;
@@ -424,25 +580,65 @@ class PhantomHomeTest : public QObject {
                 auto* search = findAction(discover, "search");
                 QVERIFY(search && search->isEnabled());
                 search->click();
-                QVERIFY(!captureCatalog->projectIds().isEmpty());
-                auto* results = discover->findChild<QListView*>("phantomDiscoverResults");
-                QVERIFY(results && results->model());
-                const QDir covers(QFileInfo(qEnvironmentVariable("PHANTOM_MODRINTH_SNAPSHOT")).absolutePath());
-                for (int row = 0; row < captureCatalog->projectIds().size(); ++row) {
-                    QImageReader reader(covers.filePath(captureCatalog->projectIds().at(row) + ".cover"));
-                    const QSize coverSize = reader.size();
-                    if (coverSize.isValid())
-                        reader.setScaledSize(coverSize.scaled(96, 96, Qt::KeepAspectRatio));
-                    const QImage cover = reader.read();
-                    if (!cover.isNull())
-                        results->model()->setData(results->model()->index(row, 0), QIcon(QPixmap::fromImage(cover)), Qt::DecorationRole);
-                }
-                QCoreApplication::processEvents();
-                const QRect firstCard = results->visualRect(results->model()->index(0, 0));
-                QVERIFY(firstCard.isValid());
-                QVERIFY(home.rect().contains(QRect(results->viewport()->mapTo(&home, firstCard.topLeft()), firstCard.size())));
-                QCOMPARE(banner->isVisible(), !compact);
-                QVERIFY(capture("modrinth", home.grab()));
+                const QDir assets(QFileInfo(qEnvironmentVariable("PHANTOM_MODRINTH_SNAPSHOT")).absolutePath());
+                const auto fillCovers = [&] {
+                    for (auto* cover : discover->findChildren<QLabel*>("discoverImage")) {
+                        const auto id = cover->property("coverProjectId").toString();
+                        if (id.isEmpty())
+                            continue;
+                        const QPixmap pixels(assets.filePath(id + ".cover"));
+                        if (!pixels.isNull())
+                            cover->setPixmap(pixels.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    }
+                };
+                const auto captureDiscover = [&](const QString& modeName) {
+                    const auto save = [&](const QString& view) {
+                        QCoreApplication::processEvents();
+                        return home.grab().save(QDir(captureDir).filePath(
+                            view + "-" + QString::number(size.width()) + "x" + QString::number(size.height()) + "-" + modeName + ".png"));
+                    };
+                    findAction(discover, "list")->click();
+                    fillCovers();
+                    QVERIFY(save("discover-list"));
+                    findAction(discover, "grid")->click();
+                    QVERIFY(save("discover-grid"));
+                    auto* details = findAction(discover, "details");
+                    QVERIFY(details);
+                    QVERIFY(home.rect().contains(QRect(details->mapTo(&home, QPoint()), details->size())));
+                    details->click();
+                    auto* tabs = discover->findChild<QTabWidget*>("discoverTabs");
+                    QVERIFY(tabs && tabs->isVisible());
+                    QVERIFY(save("discover-overview"));
+                    tabs->setCurrentIndex(1);
+                    for (auto* preview : tabs->findChildren<QPushButton*>()) {
+                        if (preview->property("discoverAction").toString() != "preview")
+                            continue;
+                        const auto url = preview->property("galleryUrl").toUrl();
+                        const auto key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex());
+                        const QPixmap pixels(assets.filePath(key + ".gallery"));
+                        if (!pixels.isNull()) {
+                            preview->setIcon(QIcon(pixels));
+                            preview->setText({});
+                        }
+                    }
+                    QVERIFY(save("discover-gallery"));
+                    tabs->setCurrentIndex(2);
+                    QVERIFY(save("discover-versions"));
+                    findAction(discover, "back")->click();
+                    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                };
+                QVERIFY(!banner->isVisible());
+                mode->setChecked(false);
+                captureDiscover("windowed");
+                mode->setChecked(true);
+                QCOMPARE(QApplication::primaryScreen()->size(), size);
+                home.showFullScreen();
+                QTRY_VERIFY(home.isFullScreen());
+                QTRY_COMPARE(home.size(), size);
+                captureDiscover("fullscreen");
+                home.showNormal();
+                QTRY_VERIFY(!home.isFullScreen());
+                mode->setChecked(!compact);
             }
         }
         auto* vanillaTab = home.findChild<QToolButton*>("phantomTab_vanilla");

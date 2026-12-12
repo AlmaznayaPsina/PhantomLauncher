@@ -44,7 +44,6 @@ jobs:
 
       - name: Fetch public Modrinth data for visual checks
         shell: bash
-        continue-on-error: true
         run: python tests/capture_modrinth_snapshot.py visual-data
 
       - name: Fetch live Discover audit data
@@ -53,13 +52,26 @@ jobs:
 
       - name: Run existing and Phantom tests
         env:
-          PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
-          PHANTOM_MODRINTH_SNAPSHOT: ${{ github.workspace }}/visual-data/modrinth.json
           PHANTOM_RELEVANCE_AUDIT: ${{ github.workspace }}/visual-data/discover-audit.json
-          QT_QPA_FONTDIR: C:/Windows/Fonts
-          QT_SCALE_FACTOR: '1'
         shell: bash
         run: ctest --preset "$CMAKE_PRESET" --build-config "$BUILD_TYPE"
+
+      - name: Capture windowed and full-screen Discover widgets
+        env:
+          PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
+          PHANTOM_MODRINTH_SNAPSHOT: ${{ github.workspace }}/visual-data/modrinth.json
+          QT_QPA_FONTDIR: C:/Windows/Fonts
+          QT_SCALE_FACTOR: '1'
+        shell: pwsh
+        run: |
+          foreach ($size in '1280x720', '1680x1050', '1920x1080') {
+            $width, $height = $size.Split('x')
+            $configuration = "visual-data/display-$size.json"
+            @{ screens = @(@{ name = $size; width = [int]$width; height = [int]$height }) } |
+              ConvertTo-Json -Depth 4 -Compress | Set-Content -Encoding utf8NoBOM $configuration
+            & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomHome_test "layout:$size" -platform "offscreen:configfile=$configuration"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Upload Discover screenshots
         uses: actions/upload-artifact@v7

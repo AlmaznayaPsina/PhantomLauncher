@@ -4,7 +4,9 @@
 
 #include <QObject>
 #include <QHash>
+#include <QJsonObject>
 #include <QSet>
+#include <QUrl>
 #include <tuple>
 
 #include "modplatform/ResourceAPI.h"
@@ -65,6 +67,19 @@ struct SearchRoute {
 QList<SearchRoute> searchPlan(const Filters& filters);
 int candidatesPerRoute(qsizetype routeCount);
 
+struct GalleryImage {
+    QUrl thumbnail;
+    QUrl original;
+    QString caption;
+};
+
+struct ProjectDetails {
+    QString body;
+    QList<GalleryImage> gallery;
+};
+
+ProjectDetails readProjectDetails(const QJsonObject& project);
+
 struct Recommendation {
     ModPlatform::IndexedPack project;
     ModPlatform::IndexedVersion file;
@@ -78,6 +93,10 @@ struct Recommendation {
     std::optional<QPair<int, int>> estimatedMemoryMiB;
     Relevance relevance;
     QStringList relatedThemes;
+    std::optional<ProjectDetails> details;
+    QList<ModPlatform::IndexedVersion> compatibleVersions;
+    QHash<QString, QString> authorFacts;
+    QStringList confirmedPreferences;
 };
 
 Recommendation assessProject(const ModPlatform::IndexedPack& project, const Filters& filters, const QString& authorBody = {});

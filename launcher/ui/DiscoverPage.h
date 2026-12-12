@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 #pragma once
 
 #include <QJsonObject>
 #include <QSet>
+#include <QPointer>
 #include <QWidget>
 
 #include "modplatform/modrinth/DiscoverCatalog.h"
@@ -13,11 +14,12 @@ class QComboBox;
 class QFrame;
 class QGridLayout;
 class QLabel;
-class QListView;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
-class QStandardItemModel;
+class QStackedWidget;
+class DiscoverImageLoader;
+class DiscoverResultCard;
 
 namespace PhantomVisuals {
 class Banner;
@@ -52,16 +54,21 @@ class DiscoverPage final : public QWidget {
     void request(int offset);
     void setBusy(bool busy);
     void addResults(const QList<Discover::Recommendation>& results, bool more, bool incomplete);
-    void updateSelection();
+    void layoutCards();
+    void showDetails(const Discover::Recommendation& result, QPushButton* opener, const QPixmap& cover);
+    void closeDetails();
     void loadVisibleCovers();
 
     QString m_dataRoot;
     Discover::Catalog* m_catalog;
     Discover::Filters m_query;
-    QList<Discover::Recommendation> m_results;
+    QList<DiscoverResultCard*> m_cards;
     QSet<QString> m_seenProjects;
-    QSet<QString> m_requestedCovers;
-    NetJob::Ptr m_coverJob;
+    DiscoverImageLoader* m_images;
+    QStackedWidget* m_pages;
+    QWidget* m_detailPage = nullptr;
+    QPointer<QPushButton> m_detailsOpener;
+    int m_resultsScroll = 0;
     QScrollArea* m_scroll;
     QGridLayout* m_grid;
     PhantomVisuals::Banner* m_banner;
@@ -78,17 +85,24 @@ class DiscoverPage final : public QWidget {
     QComboBox* m_version;
     QComboBox* m_loader;
     QLabel* m_status;
-    QLabel* m_details;
+    QLabel* m_partialHint;
     QLabel* m_filterSummary;
-    QListView* m_list;
-    QStandardItemModel* m_model;
+    QWidget* m_recommendations;
+    QWidget* m_partial;
+    QGridLayout* m_recommendedCards;
+    QGridLayout* m_partialCards;
+    QPushButton* m_listMode;
+    QPushButton* m_gridMode;
+    QPushButton* m_edit;
+    int m_cardColumns = 0;
+    bool m_gridCards = false;
     QProgressBar* m_progress;
     QPushButton* m_quick;
     QPushButton* m_advanced;
     QPushButton* m_search;
     QPushButton* m_cancel;
     QPushButton* m_more;
-    QPushButton* m_install;
+
     bool m_showResults = false;
     bool m_fullScreenBanner = false;
     bool m_resultsLayout = false;

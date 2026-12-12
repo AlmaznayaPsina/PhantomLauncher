@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-11.
+// Modified by Phantom Launcher on 2026-12-12.
 #include "PhantomVisuals.h"
 
 #include <QApplication>
@@ -451,7 +451,7 @@ const QHash<QString, QString>& lightColors()
         { "#656279", "#9387A4" }, { "#282833", "#E2DCEB" }, { "#24242f", "#ECE9F3" },
         { "#202028", "#F2F0F6" }, { "#88889a", "#686677" }, { "#343443", "#DBD2E8" },
         { "#2d2d3b", "#E2DAEF" }, { "#24242e", "#F6F2F9" }, { "#3b2e4c", "#DCC8EE" },
-        { "#30303b", "#E7E0EE" },
+        { "#30303b", "#E7E0EE" }, { "#18181f", "#EAE8F0" }, { "#33333e", "#D6D1DF" }, { "#352842", "#E9D9F9" },
     };
     return colors;
 }
@@ -472,7 +472,7 @@ QString tone(const char* dark, bool light)
 QString styleSheet(bool light)
 {
     auto sheet = QStringLiteral(R"(
-        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll {
+        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll, QDialog#discoverZoom {
             background: @canvas@; color: @text@; font-family: "Segoe UI"; font-size: 15px;
         }
         QDialog#phantomWelcome QLabel { color: @text@; }
@@ -519,18 +519,32 @@ QString styleSheet(bool light)
         QListWidget#phantomLibraryList::item:selected { background: #30243F; color: @text@; }
         QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
         QLabel#phantomLibraryCover { background: @surface@; border-radius: 8px; }
-        QTabWidget#phantomLibraryTabs::pane { background: @surface@; border: 0; border-radius: 8px; margin-top: 6px; }
-        QTabWidget#phantomLibraryTabs QTabBar::tab { background: #252531; color: @text@;
+        QTabWidget#phantomLibraryTabs::pane, QTabWidget#discoverTabs::pane { background: @surface@; border: 0; border-radius: 8px; margin-top: 6px; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab, QTabWidget#discoverTabs QTabBar::tab { background: #252531; color: @text@;
             border: 1px solid transparent; border-radius: 7px; padding: 7px 12px; margin-right: 4px; }
-        QTabWidget#phantomLibraryTabs QTabBar::tab:selected { background: #30243F; color: #F1E8FF; }
-        QTabWidget#phantomLibraryTabs QTabBar::tab:focus { border-color: @focus@; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab:selected, QTabWidget#discoverTabs QTabBar::tab:selected { background: #30243F; color: #F1E8FF; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab:focus, QTabWidget#discoverTabs QTabBar::tab:focus { border-color: @focus@; }
         QFrame#phantomComboPopup { background: @surface@; border: 1px solid #30303A; border-radius: 9px; }
         QListView#phantomComboList { background: @surface@; color: @text@; selection-background-color: #30243F;
                                     selection-color: #F1E8FF; border: none; padding: 5px; outline: 0; }
         QListView#phantomComboList::item { min-height: 26px; padding: 4px 8px; border-radius: 6px; }
         QListView#phantomComboList::item:hover:!selected { color: @text@; background: #2C2C38; }
         QListView#phantomComboList::item:selected { background: #30243F; color: #F1E8FF; }
-        QListView#phantomDiscoverResults { border: 0; background: @surface@; }
+        QFrame#discoverCard { background: #24242E; border: 1px solid #33333E; border-radius: %1px; }
+        QLabel#discoverImage { background: #18181F; color: @muted@; border-radius: 8px; }
+        QLabel#discoverMatch { color: #E5CCFF; background: #352842; border-radius: 6px; padding: 4px 8px; }
+        QPushButton#discoverViewMode { color: @text@; background: #252531; border: 1px solid transparent;
+            border-radius: 9px; padding: 8px 13px; }
+        QPushButton#discoverViewMode:hover { background: #2C2C38; }
+        QPushButton#discoverViewMode:checked { background: #30243F; color: #F1E8FF; }
+        QPushButton#discoverViewMode:focus { border-color: @focus@; }
+        QTreeWidget#discoverVersions { background: @canvas@; color: @text@; border: 0;
+            border-radius: 8px; selection-background-color: #30243F; selection-color: @text@; }
+        QTreeWidget#discoverVersions::item { padding: 6px 10px; }
+        QTreeWidget#discoverVersions QHeaderView::section { color: @muted@; background: #252531;
+            border: 0; padding: 8px 10px; }
+        QTextBrowser#discoverAuthorText { background: @canvas@; color: @text@; border: 1px solid #30303A;
+            border-radius: 8px; padding: 8px; }
         QWidget#phantomDiscover QScrollBar:vertical, QWidget#phantomLibrary QScrollBar:vertical
             { width: 10px; background: transparent; margin: 0; }
         QWidget#phantomDiscover QScrollBar::handle:vertical, QWidget#phantomLibrary QScrollBar::handle:vertical

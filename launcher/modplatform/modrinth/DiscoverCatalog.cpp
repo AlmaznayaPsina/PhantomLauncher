@@ -299,6 +299,10 @@ void applyAuthorEvidence(Recommendation& output, const QString& body)
         if (evidence.contains(id))
             output.authorEvidence.insert(id, evidence.value(id));
     }
+    for (const auto& id : { "easy", "medium", "challenging", "hours-0", "hours-20", "hours-50", "hours-100", "ru-quests", "en-quests" }) {
+        if (evidence.contains(id))
+            output.authorFacts.insert(id, evidence.value(id));
+    }
     output.project.extraData.body.clear();
 }
 
@@ -563,6 +567,35 @@ int candidatesPerRoute(qsizetype routeCount)
                            : qMin(ResourceAPI::SearchPageSize, static_cast<int>(75 / routeCount));
 }
 
+ProjectDetails readProjectDetails(const QJsonObject& project)
+{
+    ProjectDetails details;
+    details.body = project.value("body").toString();
+    for (const auto& entry : project.value("gallery").toArray()) {
+        const auto image = entry.toObject();
+        QUrl thumbnail(image.value("url").toString());
+        QUrl original(image.value("raw_url").toString());
+        const auto isCdnImage = [](const QUrl& url) {
+            return url.isValid() && url.scheme() == "https" && url.host() == "cdn.modrinth.com" && url.userInfo().isEmpty();
+        };
+        if (!isCdnImage(original))
+            original = thumbnail;
+        if (!isCdnImage(original))
+            continue;
+        if (!isCdnImage(thumbnail))
+            thumbnail = original;
+        auto caption = image.value("title").toString().simplified();
+        const auto description = image.value("description").toString().simplified();
+        if (!description.isEmpty() && caption != description) {
+            if (!caption.isEmpty())
+                caption += QStringLiteral(" · ");
+            caption += description;
+        }
+        details.gallery.append({ std::move(thumbnail), std::move(original), std::move(caption) });
+    }
+    return details;
+}
+
 Recommendation assessProject(const ModPlatform::IndexedPack& project, const Filters& filters, const QString& authorBody)
 {
     Recommendation result{};
@@ -571,7 +604,10 @@ Recommendation assessProject(const ModPlatform::IndexedPack& project, const Filt
         if (!result.matchedPreferences.contains(id))
             result.matchedPreferences.append(id);
     }
-    applyAuthorEvidence(result, authorBody.isEmpty() ? project.extraData.body : authorBody);
+    const auto& body = authorBody.isEmpty() ? project.extraData.body : authorBody;
+    applyAuthorEvidence(result, body);
+    if (!body.isEmpty())
+        result.details = ProjectDetails{ body, {} };
     result.matchedPreferences.removeIf([&](const QString& id) {
         return !project.categoryIds.contains(id) && !result.authorEvidence.contains(id);
     });
@@ -616,11 +652,13 @@ std::optional<Recommendation> verifyFile(Recommendation result,
     if (project.addonId.toString().isEmpty())
         return {};
     const ModPlatform::IndexedVersion* best = nullptr;
+    QList<ModPlatform::IndexedVersion> eligible;
     for (const auto& file : versions) {
         if (!usableFile(file) || file.addonId != project.addonId || file.mcVersion.isEmpty() ||
             (!filters.version.isEmpty() && !file.mcVersion.contains(filters.version)) ||
             (filters.loader != 0U && !(file.loaders & filters.loader)))
             continue;
+        eligible.append(file);
         if (!best || file.date > best->date)
             best = &file;
     }
@@ -654,6 +692,21 @@ std::optional<Recommendation> verifyFile(Recommendation result,
             result.matchedPreferences.append(bucket);
     }
     score(result, filters);
+    for (const auto& id : result.matchedPreferences) {
+        if (!genres.contains(id) || result.authorEvidence.contains(id))
+            result.confirmedPreferences.append(id);
+    }
+    QSet<QString> versionIds;
+    for (const auto& file : std::as_const(eligible)) {
+        const auto id = file.fileId.toString();
+        if (versionIds.contains(id))
+            continue;
+        versionIds.insert(id);
+        result.compatibleVersions.append(file);
+    }
+    std::stable_sort(result.compatibleVersions.begin(), result.compatibleVersions.end(), [](const auto& left, const auto& right) {
+        return left.date > right.date;
+    });
     return result;
 }
 
@@ -787,22 +840,27 @@ void Catalog::describe(const QList<ModPlatform::IndexedPack>& projects, const Fi
     m_job->setAskRetry(false);
     m_job->addNetAction(action);
     connect(m_job.get(), &Task::finished, this, [this, projects, filters, more, incomplete, entry, action] {
-        QHash<QString, QString> bodies;
+        QHash<QString, ProjectDetails> details;
         if (action->wasSuccessful()) {
             const auto response = QJsonDocument::fromJson(readEntry(entry));
             for (const auto& record : response.array()) {
                 const auto item = record.toObject();
-                bodies.insert(item.value("id").toString(), item.value("body").toString().left(48 * 1024));
+                details.insert(item.value("id").toString(), readProjectDetails(item));
             }
         }
 
         QList<Recommendation> candidates;
-        for (const auto& project : projects)
-            candidates.append(assessProject(project, filters, bodies.value(project.addonId.toString())));
+        for (const auto& project : projects) {
+            const auto found = details.constFind(project.addonId.toString());
+            auto candidate = assessProject(project, filters, found != details.cend() ? found->body : QString());
+            if (found != details.cend())
+                candidate.details = *found;
+            candidates.append(std::move(candidate));
+        }
         shortlist(candidates, filters);
 
         QTimer::singleShot(0, this, [this, candidates = std::move(candidates), filters, more,
-                                    missing = incomplete || bodies.size() < projects.size(), previous = m_job.toWeakRef()]() mutable {
+                                    missing = incomplete || details.size() < projects.size(), previous = m_job.toWeakRef()]() mutable {
             if (m_job && previous.lock() == m_job)
                 verify(std::move(candidates), filters, more, missing);
         });

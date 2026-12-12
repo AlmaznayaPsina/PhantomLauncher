@@ -2041,8 +2041,9 @@ void MainWindow::setupPhantomHome()
             return;
         const auto& file = result.file;
         const bool ru = PhantomVisuals::russian();
-        const auto prompt = (ru ? QStringLiteral("Установить «%1» из Modrinth?\n\nФайл: %2")
-                                : QStringLiteral("Install “%1” from Modrinth?\n\nFile: %2")).arg(result.project.name, file.fileName);
+        const auto prompt = (ru ? QStringLiteral("Установить «%1» из Modrinth?\n\nВерсия сборки — %2")
+                                : QStringLiteral("Install “%1” from Modrinth?\n\nPack version — %2"))
+                                .arg(result.project.name, file.versionNumber.isEmpty() ? file.version : file.versionNumber);
         if (!PhantomVisuals::confirm(this, ru ? QStringLiteral("Установка сборки") : QStringLiteral("Install modpack"), prompt,
                                     ru ? QStringLiteral("Установить") : QStringLiteral("Install")))
             return;
