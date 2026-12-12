@@ -2040,6 +2040,9 @@ void MainWindow::setupPhantomHome()
             { "catalog_minecraft", minecraft }, { "catalog_loader", loader }
         };
         auto* task = new InstanceImportTask(QUrl(file.downloadUrl), true, this, std::move(metadata));
+        // Release titles often include the full project name. Display the
+        // project and release separately on the in-progress library card.
+        task->setName(project.name);
         task->setOriginalName(project.name, file.version);
         task->setGroup(source);
         task->setIcon(QStringLiteral("default"));

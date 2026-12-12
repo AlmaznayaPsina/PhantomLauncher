@@ -967,6 +967,10 @@ void PhantomLibrary::refreshDetails()
     if (empty && isVisible() && !m_bannerRoot.isEmpty())
         m_emptyBanner->setSource(m_bannerRoot, "library_empty", false, false);
     if (!instance && installing) {
+        // The panel is shared with the last selected installed instance.
+        for (auto* metric : m_stats)
+            metric->setText(QStringLiteral("—"));
+        m_stats[2]->setText(caption("Устанавливается", "Installing"));
         const auto installIcon = APPLICATION_DYN && APPLICATION->icons()->getIconIndex(m_installIcon) >= 0
                                      ? APPLICATION->icons()->getIcon(m_installIcon)
                                      : QIcon::fromTheme("package-x-generic");

@@ -1033,6 +1033,19 @@ class PhantomHomeTest : public QObject {
         library->startInstallation(install);
         QTRY_VERIFY(install->isRunning());
         QVERIFY(library->installationActive());
+        const auto metrics = library->findChildren<QFrame*>("phantomMetric");
+        QCOMPARE(metrics.size(), 6);
+        int installingCount = 0;
+        for (auto* metric : metrics) {
+            const auto labels = metric->findChildren<QLabel*>();
+            QCOMPARE(labels.size(), 2);
+            const auto value = labels.last()->text();
+            if (value == QStringLiteral("Устанавливается"))
+                ++installingCount;
+            else
+                QCOMPARE(value, QStringLiteral("—"));
+        }
+        QCOMPARE(installingCount, 1);
         install->setStatus(QStringLiteral("Downloading modpack:\nhttps://example.invalid/pack.mrpack"));
         TaskStepProgress transfer;
         transfer.status = QStringLiteral("pack.mrpack");
