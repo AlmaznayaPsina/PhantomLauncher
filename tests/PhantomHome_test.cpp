@@ -242,7 +242,9 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(list->item(0)->text(), QStringLiteral("Visible pack"));
         auto* percent = library.findChild<QLabel*>("phantomProgressPercent");
         QVERIFY(percent);
-        QCOMPARE(percent->text(), QStringLiteral("97%"));
+        // startInstallation queues Task::start; installationActive() is true
+        // before executeTask emits the first progress signal.
+        QTRY_COMPARE(percent->text(), QStringLiteral("97%"));
         const auto titles = library.findChildren<QLabel*>("phantomTitle");
         QVERIFY(std::any_of(titles.cbegin(), titles.cend(), [](const auto* label) { return label->text() == QStringLiteral("Visible pack"); }));
         auto* emptyBanner = library.findChild<QWidget*>("phantomLibraryEmptyBanner");
