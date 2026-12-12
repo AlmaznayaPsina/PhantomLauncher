@@ -517,6 +517,7 @@ class PhantomHomeTest : public QObject {
     void layout_data()
     {
         QTest::addColumn<QSize>("size");
+        QTest::newRow("1024x640") << QSize(1024, 640);
         QTest::newRow("1280x720") << QSize(1280, 720);
         QTest::newRow("1680x1050") << QSize(1680, 1050);
         QTest::newRow("1920x1080") << QSize(1920, 1080);
