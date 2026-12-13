@@ -497,6 +497,7 @@ QString styleSheet(bool light)
         QTabWidget#phantomLibraryTabs QTabBar::tab, QTabWidget#discoverTabs QTabBar::tab, QTabBar#phantomServerTabs::tab { background: #252531; color: @text@;
             border: 1px solid transparent; border-radius: 7px; padding: 7px 12px; margin-right: 4px; }
         QTabWidget#phantomLibraryTabs QTabBar::tab:selected, QTabWidget#discoverTabs QTabBar::tab:selected, QTabBar#phantomServerTabs::tab:selected { background: #30243F; color: #F1E8FF; }
+        QTabBar#phantomServerTabs::tab:selected { border-color: @accent@; }
         QTabWidget#phantomLibraryTabs QTabBar::tab:focus, QTabWidget#discoverTabs QTabBar::tab:focus, QTabBar#phantomServerTabs::tab:focus { border-color: @focus@; }
         QFrame#phantomComboPopup, QFrame#phantomLibraryComboPopup { background: @surface@; border: 1px solid #30303A; border-radius: 9px; }
         QListView#phantomComboList { background: @surface@; color: @text@; selection-background-color: #30243F;

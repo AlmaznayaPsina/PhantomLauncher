@@ -185,8 +185,8 @@ class PhantomServersTest : public QObject {
             page.restore(QJsonArray{ QJsonObject{ { "address", "legacy.example" }, { "category", "survival" }, { "favorite", true } } });
             page.show();
             page.findChild<QTabBar*>("phantomServerTabs")->setCurrentIndex(1);
+            QTRY_VERIFY(findButton(&page, QStringLiteral("Добавить сервер")));
             auto* add = findButton(&page, QStringLiteral("Добавить сервер"));
-            QVERIFY(add);
             useDialog(&page, [](QDialog* dialog) { enterServer(dialog, QStringLiteral("Original"), QStringLiteral("custom.example")); });
             add->click();
             auto state = loadState(path);
@@ -195,6 +195,7 @@ class PhantomServersTest : public QObject {
             QCOMPARE(state->custom.first().name, QStringLiteral("Original"));
             QVERIFY(state->custom.last().favorite);
 
+            QTRY_VERIFY(findButton(&page, QStringLiteral("Подробнее")));
             useDialog(&page, [&page](QDialog* details) {
                 useDialog(&page, [](QDialog* editor) { enterServer(editor, QStringLiteral("Renamed"), QStringLiteral("new.example:25570")); });
                 auto* edit = findButton(details, QStringLiteral("Изменить"));
@@ -217,6 +218,7 @@ class PhantomServersTest : public QObject {
             reloaded.findChild<QTabBar*>("phantomServerTabs")->setCurrentIndex(1);
             const auto state = loadState(path);
             QCOMPARE(state->recent.first().address, QStringLiteral("new.example:25570"));
+            QTRY_VERIFY(findButton(&reloaded, QStringLiteral("Подробнее")));
             useDialog(&reloaded, [&reloaded](QDialog* details) {
                 useDialog(&reloaded, [](QDialog* confirm) { confirm->reject(); });
                 auto* remove = findButton(details, QStringLiteral("Удалить"));
@@ -227,6 +229,7 @@ class PhantomServersTest : public QObject {
             QVERIFY(details);
             details->click();
             QCOMPARE(loadState(path)->custom.size(), 2);
+            QTRY_VERIFY(findButton(&reloaded, QStringLiteral("Подробнее")));
             useDialog(&reloaded, [&reloaded](QDialog* details) {
                 useDialog(&reloaded, [](QDialog* confirm) {
                     auto* remove = findButton(confirm, QStringLiteral("Удалить"));
@@ -261,7 +264,7 @@ class PhantomServersTest : public QObject {
         QVERIFY(status);
         QTRY_VERIFY_WITH_TIMEOUT(status->text().contains(QStringLiteral("Каталог недоступен")), 9000);
         page.findChild<QTabBar*>("phantomServerTabs")->setCurrentIndex(1);
-        QVERIFY(findButton(&page, QStringLiteral("Играть")));
+        QTRY_VERIFY(findButton(&page, QStringLiteral("Играть")));
     }
 
     void statusPacket()
@@ -297,12 +300,27 @@ class PhantomServersTest : public QObject {
     {
         QTemporaryDir root;
         QVERIFY(root.isValid());
+        const auto folder = qEnvironmentVariable("PHANTOM_SERVERS_CAPTURES");
         PhantomHome home(new QWidget, root.path());
         home.setAnimationsEnabled(false);
-        home.servers()->restore(QJsonArray{
+        const QJsonArray custom{
             QJsonObject{ { "name", "Hypixel" }, { "address", "mc.hypixel.net" } },
             QJsonObject{ { "name", "Wynncraft" }, { "address", "play.wynncraft.com" }, { "category", "rpg" } }
-        });
+        };
+        if (!folder.isEmpty()) {
+            // Public addresses and game modes from the server operators' websites. Live data is absent.
+            auto state = migrateLegacy(custom);
+            state.source = root.filePath("capture-catalog.json");
+            QVERIFY(writeFile(state.source, R"({
+                "schema": 1,
+                "servers": [
+                    {"name":"Hypixel","address":"mc.hypixel.net","description":"Bed Wars, SkyBlock","categories":["minigames","skyblock"],"website":"https://hypixel.net/play/"},
+                    {"name":"Wynncraft","address":"play.wynncraft.com","description":"Minecraft MMORPG","categories":["rpg"],"website":"https://wynncraft.com/help"}
+                ]
+            })"));
+            QVERIFY(saveState(root.filePath("phantom-servers.json"), state));
+        }
+        home.servers()->restore(custom);
         home.resize(1160, 740);
         home.show();
         home.showServers();
@@ -311,7 +329,6 @@ class PhantomServersTest : public QObject {
         auto* tabs = page->findChild<QTabBar*>("phantomServerTabs");
         QVERIFY(area);
         QVERIFY(tabs);
-        const auto folder = qEnvironmentVariable("PHANTOM_SERVERS_CAPTURES");
         const auto capture = [&](const QString& name) {
             if (!folder.isEmpty()) {
                 QVERIFY(QDir().mkpath(folder));
@@ -323,7 +340,12 @@ class PhantomServersTest : public QObject {
         tabs->setCurrentIndex(1);
         QCoreApplication::processEvents();
         QVERIFY(!area->horizontalScrollBar()->isVisible());
-        const auto first = area->findChildren<QFrame*>(QStringLiteral("phantomPanel"));
+        const auto visibleCards = [area] {
+            auto cards = area->findChildren<QFrame*>(QStringLiteral("phantomPanel"));
+            cards.removeIf([](QFrame* panel) { return !panel->isVisible(); });
+            return cards;
+        };
+        const auto first = visibleCards();
         QCOMPARE(first.size(), 2);
         QCOMPARE(first.first()->height(), first.last()->height());
         capture("servers-my-windowed.png");
@@ -332,7 +354,8 @@ class PhantomServersTest : public QObject {
         QTRY_VERIFY(home.isFullScreen());
         QTRY_COMPARE(home.size(), home.screen()->geometry().size());
         QVERIFY(!area->horizontalScrollBar()->isVisible());
-        const auto full = area->findChildren<QFrame*>(QStringLiteral("phantomPanel"));
+        const auto full = visibleCards();
+        QCOMPARE(full.size(), 2);
         QVERIFY(std::all_of(full.cbegin(), full.cend(), [area](QFrame* panel) {
             return area->viewport()->rect().contains(QRect(panel->mapTo(area->viewport(), QPoint()), panel->size()));
         }));

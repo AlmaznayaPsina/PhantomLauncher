@@ -103,6 +103,7 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent)
     m_tabs->setObjectName("phantomServerTabs");
     m_tabs->setUsesScrollButtons(true);
     m_tabs->setExpanding(false);
+    m_tabs->setDrawBase(false);
     for (const auto& title : { tr("Каталог"), tr("Мои серверы"), tr("Избранное"), tr("Недавние") })
         m_tabs->addTab(title);
     layout->addWidget(m_tabs);
