@@ -51,7 +51,8 @@ class DiscoverPage final : public QWidget {
    private:
     void updateLayout();
     void refreshBanner();
-    void setAdvanced(bool advanced, bool explicitChoice = false);
+    void updateMode();
+    void rememberQuery(const QString& text);
     void updateFilterSummary();
     Discover::Filters currentFilters() const;
     void startSearch(const Discover::Filters& filters);
@@ -106,6 +107,10 @@ class DiscoverPage final : public QWidget {
     int m_cardColumns = 0;
     bool m_gridCards = false;
     QProgressBar* m_progress;
+    QPushButton* m_normal;
+    QWidget* m_historyRow;
+    QComboBox* m_history;
+    QWidget* m_externalResults;
     QPushButton* m_quick;
     QPushButton* m_advanced;
     QPushButton* m_search;
@@ -115,7 +120,6 @@ class DiscoverPage final : public QWidget {
     bool m_showResults = false;
     bool m_fullScreenBanner = false;
     bool m_resultsLayout = false;
-    bool m_explicitMode = false;
     bool m_compact = false;
     bool m_layoutInitialized = false;
     bool m_busy = false;

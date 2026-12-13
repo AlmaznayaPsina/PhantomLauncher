@@ -632,6 +632,8 @@ QString canonical(const QString& word)
         { "рпг", "rpg" }, { "ролевая", "rpg" }, { "квесты", "quests" }, { "квестами", "quests" },
         { "квестов", "quests" }, { "заданиями", "quests" }, { "quest", "quests" }, { "сюжет", "story" },
         { "сюжетом", "story" }, { "storyline", "story" }, { "магия", "magic" }, { "магией", "magic" },
+        { "технологические", "technology" }, { "технологическая", "technology" }, { "технические", "technology" },
+        { "сборка", "" }, { "prominense", "prominence" },
         { "технологии", "technology" }, { "техническая", "technology" }, { "tech", "technology" },
         { "автоматизация", "automation" }, { "выживание", "survival" }, { "хоррор", "horror" },
         { "ужасы", "horror" }, { "средневековье", "medieval" }, { "фэнтези", "fantasy" },
@@ -653,6 +655,16 @@ QStringList terms(const QString& text)
     return result;
 }
 
+QString knownTitle(const QString& text)
+{
+    static const QHash<QString, QString> titles{
+        { "atm", "All the Mods" }, { "атм", "All the Mods" }, { "all the mods", "All the Mods" },
+        { "bmc", "Better Minecraft" }, { "better minecraft", "Better Minecraft" }, { "better mc", "Better Minecraft" },
+        { "prominense", "Prominence" }, { "prominence", "Prominence" }
+    };
+    return titles.value(text.simplified().toCaseFolded());
+}
+
 QList<SearchRoute> textRoutes(const QString& text)
 {
     QList<SearchRoute> routes;
@@ -662,14 +674,21 @@ QList<SearchRoute> textRoutes(const QString& text)
             routes.append(route);
     };
     const auto tokens = terms(text);
+    const auto title = knownTitle(text);
+    if (!title.isEmpty()) {
+        add(title);
+        if (title == "Better Minecraft")
+            add("Better MC");
+        return routes;
+    }
     add(text.simplified());
     add(tokens.join(' '));
     if (tokens.contains("quests") && tokens.size() > 1)
         add(tokens.first(), { "quests" });
     if (tokens.size() == 1) {
         const auto word = tokens.first();
-        if (word == "atm")
-            add("all the mods");
+        if (word == "technology")
+            add("tech");
         if (word.size() >= 6)
             add(word.left(word.size() / 2 + 1));
     } else if (!tokens.isEmpty()) {
@@ -698,16 +717,24 @@ bool closeWord(QStringView a, QStringView b)
 int textScore(const ModPlatform::IndexedPack& pack, const QString& text, const QString& body)
 {
     const auto title = words(pack.name);
-    const auto phrase = words(text).join(' ');
+    const auto known = knownTitle(text);
+    const auto phrase = known.isEmpty() ? words(text).join(' ') : known.toCaseFolded();
     if (phrase.isEmpty())
         return 0;
     if (title.join(' ') == phrase)
         return 1000;
+    // A mention, matching initials or an isolated acronym cannot identify a named series.
+    if (!known.isEmpty()) {
+        static const QHash<QString, QRegularExpression> editions{
+            { "All the Mods", QRegularExpression("^all the mods [0-9]+$") },
+            { "Better Minecraft", QRegularExpression("^better (?:mc|minecraft)(?: (?:forge|fabric|neoforge|bmc[0-9]+|[0-9]+))*$") },
+            { "Prominence", QRegularExpression("^prominence(?: ii| i| 2)?(?: hasturian era| classic)?$") }
+        };
+        return editions.value(known).match(title.join(' ')).hasMatch() ? 925 : 0;
+    }
     const bool abbreviation = text.trimmed().size() <= 4 && text == text.toUpper() && !text.contains(' ');
     if (title.contains(phrase))
         return 950;
-    if (phrase == "atm" && title.join(' ').contains("all the mods"))
-        return 925;
     if (!abbreviation && title.join(' ').contains(phrase) && phrase.size() >= 3)
         return 900;
     const auto tokens = terms(text);
@@ -738,27 +765,55 @@ int textScore(const ModPlatform::IndexedPack& pack, const QString& text, const Q
 }
 }  // namespace
 
-QUrl externalSearch(const Filters& filters)
+QUrl externalSearch(const Filters& filters, bool google)
 {
-    QString query = filters.text;
-    if (query.isEmpty()) {
-        static const QHash<QString, QString> topics{
-            { "easy", "cozy" }, { "medium", "normal difficulty" }, { "challenging", "expert" },
-            { "low-grind", "reduced grind" }, { "long-grind", "gated progression" },
-            { "ru-quests", "Russian quests" }, { "en-quests", "English quests" },
-            { "end-goal", "endgame goal" }, { "vanilla-plus", "vanilla plus" }
+    QString query = filters.text.trimmed();
+    if (!query.isEmpty()) {
+        const auto title = knownTitle(query);
+        if (!title.isEmpty())
+            query = title;
+    } else {
+        // Select by importance, independently of the order in which chips were clicked.
+        static const QList<QPair<QString, QString>> topics{
+            { "rpg", "RPG" }, { "technology", "technology" }, { "horror", "horror" },
+            { "vanilla-plus", "Vanilla+" }, { "magic", "magic" }, { "hardcore", "hardcore" }, { "survival", "survival" },
+            { "story", "story" }, { "full-story", "story" }, { "quests", "quests" }, { "quest-chapters", "quests" },
+            { "adventure", "adventure" }, { "sandbox", "sandbox" }, { "character-progression", "progression" },
+            { "automation", "automation" }, { "bosses", "bosses" }, { "new-combat", "combat" },
+            { "realistic-survival", "survival" }, { "building", "building" }, { "skills", "skills" },
+            { "skyblock", "skyblock" }, { "dungeons", "dungeons" }, { "open-world", "open world" },
+            { "custom-map", "custom map" }, { "worldgen", "worldgen" }, { "open-progression", "progression" },
+            { "end-goal", "endgame" }, { "ru-quests", "quests" }, { "en-quests", "quests" },
+            { "long-grind", "progression" }, { "low-grind", "Cozy" }
         };
         QStringList keywords;
-        for (const auto& id : filters.preferences)
-            keywords.append(topics.value(id, QString(id).replace('-', ' ')));
-        if (!filters.version.isEmpty())
-            keywords.append(filters.version);
-        for (auto loader : ModPlatform::modLoaderTypesToList(filters.loader))
-            keywords.append(ModPlatform::getModLoaderAsString(loader));
-        query = keywords.join(' ');
+        for (const auto& [id, term] : topics) {
+            if (filters.preferences.contains(id) && !keywords.contains(term))
+                keywords.append(term);
+            if (keywords.size() == 3)
+                break;
+        }
+        // Keep a distinctive theme or difficulty ahead of generic progression.
+        static const QList<QPair<QString, QString>> modifiers{
+            { "post-apocalyptic", "Post apocalyptic" }, { "medieval", "Medieval" }, { "fantasy", "Fantasy" },
+            { "challenging", "Expert" }, { "easy", "Cozy" }, { "modern", "Modern" }
+        };
+        for (const auto& [id, term] : modifiers) {
+            if (filters.preferences.contains(id) && !keywords.contains(term) &&
+                (keywords.size() < 3 || keywords.last() == "endgame")) {
+                keywords.prepend(term);
+                break;
+            }
+        }
+        query = keywords.mid(0, 3).join(' ');
     }
-    return QUrl::fromEncoded("https://www.google.com/search?q=" +
-                             QUrl::toPercentEncoding("site:curseforge.com/minecraft/modpacks " + query));
+    if (google)
+        return QUrl::fromEncoded("https://www.google.com/search?q=" +
+                                 QUrl::toPercentEncoding("site:curseforge.com/minecraft/modpacks " + query));
+    QByteArray url("https://www.curseforge.com/minecraft/search?class=modpacks&page=1&pageSize=20&sortBy=relevancy");
+    if (!query.isEmpty())
+        url += "&search=" + QUrl::toPercentEncoding(query);
+    return QUrl::fromEncoded(url);
 }
 
 QList<SearchRoute> searchPlan(const Filters& filters)

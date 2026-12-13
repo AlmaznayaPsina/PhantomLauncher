@@ -673,13 +673,15 @@ class DiscoverTest : public QObject {
         QVERIFY(edit);
         edit->setText("A&B");
         QVERIFY(probe.opened.isEmpty());
+        action(page, "normal")->click();
         action(page, "externalText")->click();
+        action(page, "quick")->click();
         action(page, "externalPreferences")->click();
         QCOMPARE(probe.opened.size(), 2);
-        QCOMPARE(QUrlQuery(probe.opened.first()).queryItemValue("q", QUrl::FullyDecoded),
-                 QString("site:curseforge.com/minecraft/modpacks A&B"));
-        QCOMPARE(QUrlQuery(probe.opened.last()).queryItemValue("q", QUrl::FullyDecoded),
-                 QString("site:curseforge.com/minecraft/modpacks rpg story"));
+        QCOMPARE(QUrlQuery(probe.opened.first()).queryItemValue("search", QUrl::FullyDecoded),
+                 QString("A&B"));
+        QCOMPARE(QUrlQuery(probe.opened.last()).queryItemValue("search", QUrl::FullyDecoded),
+                 QString("RPG story"));
         QCOMPARE(catalog->requestedOffset, -1);
     }
 
@@ -690,6 +692,7 @@ class DiscoverTest : public QObject {
         page.restoreFilters({ { "genre", "magic" }, { "version", "1.20.1" } });
         auto* edit = page.findChild<QLineEdit*>("phantomField");
         QVERIFY(edit);
+        action(page, "normal")->click();
         edit->setText("RPG с квестами");
         action(page, "textSearch")->click();
         QVERIFY(catalog->query.preferences.isEmpty());
@@ -711,10 +714,95 @@ class DiscoverTest : public QObject {
         QVERIFY(Discover::assessProject(pack, catalog->query).relevance.weighted > 0);
         catalog->query.text = "A&B + #1";
         const auto url = Discover::externalSearch(catalog->query);
-        QCOMPARE(url.host(), QString("www.google.com"));
-        QCOMPARE(QUrlQuery(url).queryItemValue("q", QUrl::FullyDecoded), QString("site:curseforge.com/minecraft/modpacks A&B + #1"));
-        const auto keywords = Discover::externalSearch({ {}, {}, { "rpg", "medieval", "ru-quests" } });
-        QVERIFY(QUrlQuery(keywords).queryItemValue("q").endsWith("rpg medieval Russian quests"));
+        QCOMPARE(url.host(), QString("www.curseforge.com"));
+        QCOMPARE(url.path(), QString("/minecraft/search"));
+        QCOMPARE(QUrlQuery(url).queryItemValue("class"), QString("modpacks"));
+        QVERIFY(url.toEncoded().contains("A%26B%20%2B%20%231"));
+        QCOMPARE(QUrlQuery(url).queryItemValue("search", QUrl::FullyDecoded), QString("A&B + #1"));
+        const auto fallback = Discover::externalSearch(catalog->query, true);
+        QCOMPARE(fallback.host(), QString("www.google.com"));
+        QCOMPARE(QUrlQuery(fallback).queryItemValue("q", QUrl::FullyDecoded), QString("site:curseforge.com/minecraft/modpacks A&B + #1"));
+    }
+
+    void shortExternalQueries()
+    {
+        const auto query = [](const QStringList& tags) {
+            const auto url = Discover::externalSearch({ "1.20.1", ModPlatform::Fabric, tags });
+            return QUrlQuery(url).queryItemValue("search", QUrl::FullyDecoded);
+        };
+        QCOMPARE(query({ "end-goal", "challenging", "character-progression", "rpg", "story" }), QString("RPG story progression"));
+        QCOMPARE(query({ "quests", "story", "rpg", "long-grind", "mods-300" }), QString("RPG story quests"));
+        QCOMPARE(query({ "challenging", "technology", "quests" }), QString("Expert technology quests"));
+        QCOMPARE(query({ "easy", "vanilla-plus" }), QString("Cozy Vanilla+"));
+        QCOMPARE(query({ "horror", "post-apocalyptic" }), QString("Post apocalyptic horror"));
+        QCOMPARE(query({ "medieval", "rpg", "character-progression" }), QString("Medieval RPG progression"));
+    }
+
+    void namedPacks()
+    {
+        auto pack = project();
+        pack.description = "ATM BMC Better Minecraft All the Mods Prominence";
+        const auto matches = [&](const QString& name, const QString& text) {
+            pack.name = name;
+            Discover::Filters query{};
+            query.text = text;
+            return Discover::assessProject(pack, query).relevance.weighted;
+        };
+        QVERIFY(!matches("ATM", "ATM"));
+        QVERIFY(!matches("BMC Remix", "BMC"));
+        QVERIFY(!matches("All the Mods 10", "BMC"));
+        QVERIFY(!matches("Better Minecraft unofficial", "Better Minecraft"));
+        QVERIFY(matches("Better MC [Forge] BMC4", "bmc"));
+        QVERIFY(matches("Prominence II", "Prominense"));
+        QVERIFY(matches("Factory Tech", "Технологические сборки"));
+        QVERIFY(matches("Create", "Create") > matches("Create Craft", "Create"));
+        Discover::Filters query{};
+        query.text = "ATM";
+        QCOMPARE(Discover::searchPlan(query).first().query, QString("All the Mods"));
+        query.text = "BMC";
+        QCOMPARE(QUrlQuery(Discover::externalSearch(query)).queryItemValue("search"), QString("Better Minecraft"));
+    }
+
+    void modesAndHistory()
+    {
+        auto* catalog = new FakeCatalog;
+        DiscoverPage page({}, nullptr, catalog);
+        page.restoreFilters({ { "preferences", QJsonArray{ "rpg", "medieval" } } });
+        page.resize(1150, 580);
+        page.show();
+        auto* edit = page.findChild<QLineEdit*>("phantomField");
+        QVERIFY(!edit->isVisible());
+        action(page, "normal")->click();
+        QVERIFY(edit->isVisible());
+        QVERIFY(!action(page, "search")->isVisible());
+        edit->setText("Prominense");
+        for (const auto& mode : { "advanced", "quick" }) {
+            action(page, mode)->click();
+            QVERIFY(!edit->isVisible());
+            QVERIFY(action(page, "search")->isVisible());
+            action(page, "search")->click();
+            QCOMPARE(catalog->query.preferences.contains("medieval"), QString(mode) == "advanced");
+            QVERIFY(catalog->query.preferences.contains("rpg"));
+            emit catalog->pageReady({}, false, false);
+            action(page, "edit")->click();
+        }
+        action(page, "normal")->click();
+        QCOMPARE(edit->text(), QString("Prominense"));
+        for (int i = 0; i < 10; ++i) {
+            edit->setText(QString::number(i));
+            action(page, "textSearch")->click();
+            emit catalog->pageReady({}, false, false);
+            QVERIFY(action(page, "externalResults")->isVisible());
+            action(page, "edit")->click();
+        }
+        const auto saved = page.savedFilters();
+        QCOMPARE(saved.value("history").toArray().size(), 8);
+        QCOMPARE(saved.value("history").toArray().first().toString(), QString("9"));
+        DiscoverPage restored({});
+        restored.restoreFilters(saved);
+        QCOMPARE(restored.savedFilters(), saved);
+        action(restored, "clearHistory")->click();
+        QVERIFY(restored.savedFilters().value("history").toArray().isEmpty());
     }
 
     void authorCurrentProgression()

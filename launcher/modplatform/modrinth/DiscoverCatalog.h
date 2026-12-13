@@ -81,7 +81,7 @@ struct SearchRoute {
     bool operator==(const SearchRoute&) const = default;
 };
 
-QUrl externalSearch(const Filters& filters);
+QUrl externalSearch(const Filters& filters, bool google = false);
 QList<SearchRoute> searchPlan(const Filters& filters);
 int candidatesPerRoute(qsizetype routeCount);
 

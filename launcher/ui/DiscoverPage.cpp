@@ -492,21 +492,53 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_order = option(tr("Сортировка"));
     m_order->addItems({ tr("По релевантности"), tr("По популярности"), tr("По обновлению") });
     textLayout->addLayout(options);
-    auto external = [&](QVBoxLayout* layout) {
-        auto* row = new QHBoxLayout;
-        auto* link = button(tr("Искать на CurseForge ↗"));
-        row->addWidget(link);
-        row->addWidget(label(tr("Внешний поиск в браузере"), "phantomMuted"), 1);
-        layout->addLayout(row);
-        return link;
-    };
-    auto* web = external(textLayout);
-    web->setProperty("discoverAction", "externalText");
-    web->setEnabled(false);
-    connect(m_text, &QLineEdit::textChanged, this, [find, web](const QString& value) {
-        find->setEnabled(!value.trimmed().isEmpty());
-        web->setEnabled(find->isEnabled());
+    m_historyRow = new QWidget;
+    auto* recent = new QHBoxLayout(m_historyRow);
+    recent->setContentsMargins(0, 0, 0, 0);
+    m_history = new QComboBox;
+    m_history->setObjectName("phantomField");
+    m_history->setPlaceholderText(tr("Недавние запросы"));
+    m_history->setAccessibleName(m_history->placeholderText());
+    m_history->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_history->setMinimumContentsLength(16);
+    PhantomVisuals::prepareComboBox(m_history);
+    recent->addWidget(m_history, 1);
+    auto* clear = button(tr("Очистить историю"));
+    clear->setProperty("discoverAction", "clearHistory");
+    recent->addWidget(clear);
+    textLayout->addWidget(m_historyRow);
+    m_historyRow->hide();
+    connect(clear, &QPushButton::clicked, this, [this] {
+        m_history->clear();
+        m_historyRow->hide();
+        emit filtersChanged(savedFilters());
     });
+    connect(m_history, &QComboBox::activated, this, [this](int index) {
+        m_text->setText(m_history->itemText(index));
+        m_history->setCurrentIndex(-1);
+        m_text->setFocus();
+    });
+    auto external = [this](QVBoxLayout* layout, const char* action, auto filters) {
+        auto* group = new QWidget;
+        auto* row = new QHBoxLayout(group);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->addWidget(label(tr("В браузере"), "phantomMuted"));
+        for (bool google : { false, true }) {
+            auto* link = button(google ? tr("Через Google ↗") : tr("CurseForge ↗"));
+            link->setProperty("discoverAction", QString::fromLatin1(action) + (google ? "Google" : ""));
+            link->setToolTip(google ? tr("Если в каталоге мало результатов, искать сборки CurseForge через Google")
+                                    : tr("Открыть каталог сборок CurseForge во внешнем браузере"));
+            row->addWidget(link);
+            connect(link, &QPushButton::clicked, this, [this, filters, google] {
+                const auto query = filters();
+                rememberQuery(query.text);
+                openWebLink(Discover::externalSearch(query, google));
+            });
+        }
+        row->addStretch();
+        layout->addWidget(group);
+        return group;
+    };
     auto textFilters = [this] {
         Discover::Filters filters{};
         filters.text = m_text->text().trimmed();
@@ -515,9 +547,14 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         filters.order = static_cast<Discover::Order>(m_order->currentIndex());
         return filters;
     };
+    auto* web = external(textLayout, "externalText", textFilters);
+    web->setEnabled(false);
+    connect(m_text, &QLineEdit::textChanged, this, [find, web](const QString& value) {
+        find->setEnabled(!value.trimmed().isEmpty());
+        web->setEnabled(find->isEnabled());
+    });
     connect(m_text, &QLineEdit::returnPressed, find, &QPushButton::click);
     connect(find, &QPushButton::clicked, this, [this, textFilters] { startSearch(textFilters()); });
-    connect(web, &QPushButton::clicked, this, [textFilters] { openWebLink(Discover::externalSearch(textFilters())); });
 
     m_filters = panel();
     m_filters->setProperty("discoverFilters", true);
@@ -527,14 +564,21 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     auto* modes = new QHBoxLayout(m_modes);
     modes->setContentsMargins(0, 0, 0, 0);
     modes->setSpacing(10);
-    auto* history = new QButtonGroup(this);
-    m_quick = button(tr("Быстрый поиск"), "phantomMode");
-    m_advanced = button(tr("Расширенный поиск"), "phantomMode");
-    for (auto* mode : { m_quick, m_advanced }) {
+    auto* modeGroup = new QButtonGroup(this);
+    m_normal = button(tr("Обычный поиск"), "phantomMode");
+    m_normal->setProperty("discoverAction", "normal");
+
+    m_quick = button(tr("Быстрый подбор"), "phantomMode");
+    m_advanced = button(tr("Расширенный подбор"), "phantomMode");
+    m_quick->setProperty("discoverAction", "quick");
+    m_advanced->setProperty("discoverAction", "advanced");
+    for (auto* mode : { m_normal, m_quick, m_advanced }) {
         mode->setCheckable(true);
-        history->addButton(mode);
+        modeGroup->addButton(mode);
+        connect(mode, &QPushButton::clicked, this, &DiscoverPage::updateMode);
         modes->addWidget(mode);
     }
+    m_quick->setChecked(true);
     modes->addStretch();
     filters->setContentsMargins(16, 16, 16, 16);
     filters->setSpacing(6);
@@ -648,6 +692,8 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_status = label({}, "phantomMuted");
     m_status->setObjectName("phantomDiscoverStatus");
     results->insertWidget(2, m_status);
+    m_externalResults = external(results, "externalResults", [this] { return m_query; });
+    m_externalResults->hide();
     m_more = button(tr("Найти ещё сборки"));
     m_more->setProperty("discoverAction", "more");
     results->addWidget(m_more, 0, Qt::AlignLeft);
@@ -657,7 +703,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_actions = bottom;
     bottom->setObjectName("discoverActions");
     auto* actions = new QHBoxLayout(bottom);
-    actions->setContentsMargins(0, 10, 0, 0);
+    actions->setContentsMargins(24, 6, 24, 10);
     m_progress = new QProgressBar;
     m_progress->setObjectName("phantomProgress");
     m_progress->setAccessibleName(tr("Поиск и проверка файлов сборок"));
@@ -671,29 +717,21 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_search = button(tr("Подобрать сборки"), "phantomPrimary");
     m_search->setProperty("discoverAction", "search");
     actions->addWidget(m_search, 1);
-    auto* externalPreferences = external(filters);
-    externalPreferences->setProperty("discoverAction", "externalPreferences");
-    connect(externalPreferences, &QPushButton::clicked, this, [this] {
-        openWebLink(Discover::externalSearch(currentFilters()));
-    });
-    filters->addWidget(bottom);
+    external(filters, "externalPreferences", [this] { return currentFilters(); });
+    outer->addWidget(bottom);
     setBusy(false);
     m_resultsPanel->hide();
 
-    connect(m_quick, &QPushButton::clicked, this, [this] { setAdvanced(false, true); });
-    connect(m_advanced, &QPushButton::clicked, this, [this] { setAdvanced(true, true); });
     for (auto* combo : { m_version, m_loader })
         connect(combo, &QComboBox::currentIndexChanged, this, [this] { emit filtersChanged(savedFilters()); });
     connect(m_edit, &QPushButton::clicked, this, [this] {
         m_showResults = false;
         updateLayout();
-        if (m_query.text.isEmpty()) {
-            m_scroll->ensureWidgetVisible(m_modes);
-            (m_advanced->isChecked() ? m_advanced : m_quick)->setFocus();
-        } else {
+        if (m_normal->isChecked())
             m_text->setFocus();
-            m_scroll->verticalScrollBar()->setValue(0);
-        }
+        else
+            (m_advanced->isChecked() ? m_advanced : m_quick)->setFocus();
+        m_scroll->verticalScrollBar()->setValue(0);
     });
     connect(m_search, &QPushButton::clicked, this, [this] { startSearch(currentFilters()); });
     connect(m_catalog, &Discover::Catalog::progress, m_status, &QLabel::setText);
@@ -718,8 +756,8 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     auto* column = new QVBoxLayout(m_searchColumn);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(12);
-    column->addWidget(m_textPanel);
     column->addWidget(m_modes);
+    column->addWidget(m_textPanel);
     column->addWidget(m_filters);
     column->addWidget(m_resultsPanel);
     updateLayout();
@@ -780,30 +818,36 @@ void DiscoverPage::updateLayout()
         m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1);
     m_presentation->setVisible(!m_resultsLayout);
     m_resultsPanel->setVisible(m_resultsLayout);
-    m_textPanel->setVisible(!m_resultsLayout);
     m_modes->setVisible(!m_resultsLayout);
-    m_filters->setVisible(!m_resultsLayout);
     m_filterSummary->setVisible(m_resultsLayout);
     if (m_resultsLayout)
         updateFilterSummary();
-    setAdvanced(m_explicitMode && m_advanced->isChecked());
+    updateMode();
 }
 
-void DiscoverPage::setAdvanced(bool advanced, bool explicitChoice)
+void DiscoverPage::updateMode()
 {
-    m_explicitMode |= explicitChoice;
-    m_quick->setChecked(!advanced);
-    m_advanced->setChecked(advanced);
-    m_requirements->setVisible(advanced);
-    const bool stickyActions = advanced || m_compact || m_resultsLayout;
-    if (stickyActions)
-        static_cast<QVBoxLayout*>(m_pages->widget(0)->layout())->addWidget(m_actions);
-    else
-        static_cast<QVBoxLayout*>(m_filters->layout())->addWidget(m_actions);
-    const int padding = stickyActions ? 24 : 0;
-    m_actions->layout()->setContentsMargins(padding, 4, padding, stickyActions ? 8 : 0);
-    m_search->setVisible(!m_resultsLayout);
-    m_actions->setVisible(!m_resultsLayout || m_busy);
+    const bool picking = !m_resultsLayout && !m_normal->isChecked();
+    m_textPanel->setVisible(!m_resultsLayout && m_normal->isChecked());
+    m_filters->setVisible(picking);
+    m_requirements->setVisible(m_advanced->isChecked());
+    m_search->setVisible(picking);
+    m_actions->setVisible(picking || m_busy);
+}
+
+void DiscoverPage::rememberQuery(const QString& text)
+{
+    if (text.isEmpty())
+        return;
+    const int index = m_history->findText(text, Qt::MatchFixedString);
+    if (index >= 0)
+        m_history->removeItem(index);
+    m_history->insertItem(0, text);
+    if (m_history->count() > 8)
+        m_history->removeItem(8);
+    m_history->setCurrentIndex(-1);
+    m_historyRow->show();
+    emit filtersChanged(savedFilters());
 }
 
 void DiscoverPage::setFullScreenBanner(bool fullScreen)
@@ -858,6 +902,14 @@ void DiscoverPage::restoreFilters(const QJsonObject& saved)
 {
     const QSignalBlocker versionBlock(m_version);
     const QSignalBlocker loaderBlock(m_loader);
+    m_history->clear();
+    for (const auto& entry : saved.value("history").toArray()) {
+        const auto text = entry.toString().trimmed().left(120);
+        if (!text.isEmpty() && m_history->count() < 8)
+            m_history->addItem(text);
+    }
+    m_history->setCurrentIndex(-1);
+    m_historyRow->setVisible(m_history->count() > 0);
     const auto tags = saved.value("preferences").toArray();
     for (auto* chip : m_preferences) {
         const QSignalBlocker blocker(chip);
@@ -883,7 +935,10 @@ QJsonObject DiscoverPage::savedFilters() const
         if (chip->isChecked() && !tags.contains(QJsonValue(id)))
             tags.append(id);
     }
-    return { { "preferences", tags },
+    QJsonArray history;
+    for (int i = 0; i < m_history->count(); ++i)
+        history.append(m_history->itemText(i));
+    return { { "preferences", tags }, { "history", history },
              { "version", m_version->currentData().toString() },
              { "loader", m_loader->currentData().toInt() },
              { "view", m_gridMode->isChecked() ? QStringLiteral("grid") : QStringLiteral("list") } };
@@ -918,6 +973,7 @@ Discover::Filters DiscoverPage::currentFilters() const
 
 void DiscoverPage::startSearch(const Discover::Filters& filters)
 {
+    rememberQuery(filters.text);
     m_query = filters;
     qDeleteAll(std::exchange(m_cards, {}));
     m_seenProjects.clear();
@@ -950,7 +1006,8 @@ void DiscoverPage::setBusy(bool busy)
     m_more->setEnabled(!busy);
     m_cancel->setVisible(busy);
     m_progress->setVisible(busy);
-    m_actions->setVisible(!m_resultsLayout || busy);
+    m_actions->setVisible((!m_resultsLayout && !m_normal->isChecked()) || busy);
+    m_externalResults->setVisible(m_resultsLayout && !busy && m_cards.isEmpty());
     m_edit->setEnabled(!busy);
 }
 
@@ -986,6 +1043,8 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
     if (m_cards.isEmpty())
         status = more ? tr("В проверенных результатах совпадений пока нет. Можно продолжить поиск.")
                       : tr("Подходящие сборки не найдены. Попробуйте изменить фильтры.");
+    if (m_cards.isEmpty() && !m_query.text.isEmpty())
+        status += tr(" Попробуйте поиск на CurseForge в браузере.");
     if (incomplete) {
         if (!status.isEmpty())
             status += ' ';

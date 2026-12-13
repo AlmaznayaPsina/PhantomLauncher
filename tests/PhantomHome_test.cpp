@@ -849,15 +849,42 @@ class PhantomHomeTest : public QObject {
             QVERIFY(capture("menu", popupShot));
             popup->hide();
 
-            QList<QPushButton*> modes;
-            for (auto* candidate : discover->findChildren<QPushButton*>()) {
-                if (candidate->objectName() == "phantomMode")
-                    modes.append(candidate);
-            }
-            QCOMPARE(modes.size(), 2);
-            modes.at(1)->click();
-            QCoreApplication::processEvents();
-            QVERIFY(capture("advanced", home.grab()));
+            const auto captureModes = [&](const QString& window) {
+                auto* scroll = discover->findChild<QScrollArea*>("discoverScroll");
+                QVERIFY(scroll);
+                auto* bar = scroll->verticalScrollBar();
+                for (const auto& id : { "normal", "quick", "advanced" }) {
+                    auto* toggle = findAction(discover, id);
+                    QVERIFY(toggle);
+                    toggle->click();
+                    QCoreApplication::processEvents();
+                    bar->setValue(0);
+                    QVERIFY(capture(QString(id) + "-" + window, home.grab()));
+                    QVERIFY(!scroll->horizontalScrollBar()->isVisible());
+                    QVERIFY(scroll->viewport()->rect().contains(QRect(toggle->mapTo(scroll->viewport(), QPoint()), toggle->size())));
+                    if (QString(id) == "normal")
+                        continue;
+                    auto* submit = findAction(discover, "search");
+                    QVERIFY(submit);
+                    QVERIFY(scroll->mapTo(discover, QPoint(0, scroll->height())).y() <= submit->mapTo(discover, QPoint()).y());
+                    bar->setValue(bar->maximum());
+                    QCoreApplication::processEvents();
+                    auto* external = findAction(discover, "externalPreferences");
+                    QVERIFY(external);
+                    QVERIFY(scroll->viewport()->rect().contains(QRect(external->mapTo(scroll->viewport(), QPoint()), external->size())));
+                    QVERIFY(capture(QString(id) + "-bottom-" + window, home.grab()));
+                    bar->setValue(0);
+                }
+            };
+            mode->setChecked(false);
+            captureModes("windowed");
+            home.showFullScreen();
+            QTRY_VERIFY(home.isFullScreen());
+            mode->setChecked(true);
+            captureModes("fullscreen");
+            home.showNormal();
+            QTRY_VERIFY(!home.isFullScreen());
+            mode->setChecked(!compact);
 
             if (captureCatalog) {
                 auto* search = findAction(discover, "search");
