@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-13.
 # Modified by Phantom Launcher on 2026-12-12.
 # Modified by Phantom Launcher on 2026-12-11.
 project(application)
@@ -816,6 +817,16 @@ SET(LAUNCHER_SOURCES
     ui/DiscoverPage.cpp
     ui/PhantomVisuals.h
     ui/PhantomVisuals.cpp
+    ui/PhantomSkins.cpp
+    ui/PhantomSkins.h
+    ui/PhantomSkinStore.cpp
+    ui/PhantomSkinStore.h
+    ui/PhantomSkinPreview.cpp
+    ui/PhantomSkinPreview.h
+    ui/PhantomSkinApply.cpp
+    ui/PhantomSkinApply.h
+    ui/PhantomSkinAccount.cpp
+    minecraft/skins/SkinTexture.h
     ui/PhantomHome.h
     ui/PhantomPackCatalog.h
     ui/PhantomPackCatalog.cpp

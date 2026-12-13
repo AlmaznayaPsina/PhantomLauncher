@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-13.
 # Modified by Phantom Launcher on 2026-12-10.
 project(tests)
 include(ECMMarkAsTest)
@@ -28,6 +29,7 @@ set(TEST_SOURCES
     XmlLogs_test.cpp
     Commandline_test.cpp
     PhantomHome_test.cpp
+    PhantomSkinStore_test.cpp
     Discover_test.cpp
 )
 

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 /*
@@ -1994,12 +1995,6 @@ void MainWindow::setupPhantomHome()
             instance->launchController()->abort();
     });
     connect(m_phantomHome, &PhantomHome::newInstanceRequested, this, &MainWindow::on_actionAddInstance_triggered);
-    connect(m_phantomHome, &PhantomHome::skinsRequested, this, [this] {
-        if (ui->actionManageSkins->isEnabled())
-            ui->actionManageSkins->trigger();
-        else
-            on_actionManageAccounts_triggered();
-    });
     connect(m_phantomHome, &PhantomHome::downloadsRequested, this, [settings] {
         DesktopServices::openPath(settings->get("DownloadsDir").toString(), true);
     });

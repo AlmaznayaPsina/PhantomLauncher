@@ -1,8 +1,10 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
 #include "PhantomLibrary.h"
 #include "PhantomHome.h"
+#include "PhantomSkins.h"
 #include "PhantomPackCatalog.h"
 #include "DiscoverPage.h"
 #include "PhantomVisuals.h"
@@ -399,7 +401,12 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     using PhantomVisuals::Icon;
     m_libraryButton = addNav(tr("Библиотека"), Icon::Library, &PhantomHome::showLibrary);
     m_libraryButton->setCheckable(true);
-    addNav(tr("Скины"), Icon::Skin, &PhantomHome::skinsRequested);
+    auto* skins = addNav(tr("Скины"), Icon::Skin, &PhantomHome::showSkins);
+    skins->setCheckable(true);
+    connect(m_pages, &QStackedWidget::currentChanged, this, [this, skins] {
+        skins->setChecked(m_pages->currentWidget() == m_skins);
+    });
+    connect(skins, &QToolButton::clicked, this, [skins] { skins->setChecked(true); });
     addNav(tr("Загрузки"), Icon::Download, &PhantomHome::downloadsRequested);
     addNav(tr("Оформление"), Icon::Appearance, &PhantomHome::appearanceRequested);
     addNav(tr("Настройки"), Icon::Settings, &PhantomHome::settingsRequested);
@@ -535,6 +542,20 @@ void PhantomHome::showDiscover()
     m_pages->setCurrentWidget(m_discoverPage);
     m_libraryButton->setChecked(false);
     m_discoverTab->setChecked(true);
+    if (wasLibrary)
+        emit libraryVisibilityChanged(false);
+}
+
+void PhantomHome::showSkins()
+{
+    if (!m_skins) {
+        m_skins = new PhantomSkins(m_dataRoot);
+        m_pages->addWidget(m_skins);
+    }
+    const bool wasLibrary = libraryVisible();
+    m_pages->setCurrentWidget(m_skins);
+    m_libraryButton->setChecked(false);
+    clearUpperSelection();
     if (wasLibrary)
         emit libraryVisibilityChanged(false);
 }

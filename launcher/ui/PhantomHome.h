@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
@@ -43,6 +44,7 @@ class PhantomHome : public QWidget {
     void setServerEntries(const QJsonArray& entries);
     void setAnimationsEnabled(bool enabled);
     void showLibrary();
+    void showSkins();
     void showDiscover();
     DiscoverPage* discover() const { return m_discoverPage; }
     PhantomPackCatalog* packCatalog() const { return m_packCatalog; }
@@ -57,7 +59,6 @@ class PhantomHome : public QWidget {
     void animationPreferenceChanged(bool enabled);
     void worldsRequested();
     void newInstanceRequested();
-    void skinsRequested();
     void downloadsRequested();
     void appearanceRequested();
     void settingsRequested();
@@ -81,6 +82,7 @@ class PhantomHome : public QWidget {
     PhantomPackCatalog* m_packCatalog;
     QWidget* m_categoriesPage;
     QWidget* m_profile;
+    QWidget* m_skins = nullptr;
     QStackedWidget* m_pages;
     QStackedWidget* m_controls;
     QWidget* m_banner;

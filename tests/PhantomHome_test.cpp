@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #include "meta/BaseEntity.h"
+#include <QMimeData>
 #include <QComboBox>
 #include <QListWidget>
 #include <QUrlQuery>
@@ -27,6 +28,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QScopeGuard>
@@ -49,6 +51,8 @@
 #include <QScreen>
 #include <QFontDatabase>
 #include "ui/PhantomHome.h"
+#include "ui/PhantomSkinPreview.h"
+#include "ui/PhantomSkins.h"
 #include "ui/PhantomLibrary.h"
 #include "InstanceList.h"
 #include "InstanceTask.h"
@@ -60,12 +64,51 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/VersionFile.h"
 #include "settings/INISettingsObject.h"
-#include <QListWidget>
 #include <QScrollArea>
 #include "ui/PhantomVisuals.h"
 #include "StringUtils.h"
 
 namespace {
+
+// Original pixel-art fixtures. Include a hat brim and scarf on the second layer.
+QImage explorerSkin(QColor coat, QColor hair, QColor face)
+{
+    QImage image(64, 64, QImage::Format_ARGB32);
+    image.fill(Qt::transparent);
+    QPainter p(&image);
+    const QColor ink("#252138"), trim("#FFD47A"), boots("#40384F");
+    p.fillRect(0, 0, 32, 16, hair);
+    p.fillRect(8, 10, 8, 6, face);
+    p.fillRect(9, 10, 2, 1, hair);
+    p.fillRect(14, 10, 2, 2, hair);
+    p.fillRect(9, 12, 6, 1, Qt::white);
+    p.fillRect(11, 12, 2, 1, face);
+    for (int x : { 10, 13 })
+        p.fillRect(x, 12, 1, 2, ink);
+    p.fillRect(11, 14, 2, 1, face.darker(130));
+    p.fillRect(40, 0, 8, 8, coat);
+    p.fillRect(32, 8, 32, 2, coat);
+    p.fillRect(32, 9, 32, 1, coat.lighter(140));
+    p.fillRect(45, 8, 2, 2, trim);
+    p.fillRect(16, 16, 24, 16, coat);
+    p.fillRect(22, 20, 4, 10, ink);
+    p.fillRect(16, 29, 24, 2, boots);
+    p.fillRect(23, 29, 2, 2, trim);
+    p.fillRect(16, 36, 24, 2, trim);
+    p.fillRect(21, 38, 2, 4, trim.darker(115));
+    for (int side : { 0, 1 }) {
+        const int arm = side ? 32 : 40, leg = side ? 16 : 0, y = side ? 48 : 16;
+        p.fillRect(arm, y, 16, 16, coat.darker(115));
+        p.fillRect(arm, y + 6, 16, 1, coat.lighter(145));
+        p.fillRect(arm, y + 12, 16, 1, trim);
+        p.fillRect(arm, y + 13, 16, 3, face);
+        p.fillRect(leg, y, 16, 16, ink);
+        p.fillRect(leg, y + 11, 16, 4, boots);
+        p.fillRect(leg, y + 15, 16, 1, coat.lighter(140));
+    }
+    p.end();
+    return image;
+}
 
 class SampleProgressTask final : public Task {
    public:
@@ -708,6 +751,35 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(discover.savedFilters(), filters);
     }
 
+    void skinPreview()
+    {
+        PhantomSkinPreview preview;
+        preview.resize(300, 450);
+        const auto texture = explorerSkin(QColor("#7951D6"), QColor("#513449"), QColor("#F6BD95"));
+        preview.setSkin(texture, false);
+        const auto initial = preview.grab().toImage();
+        const QPoint start(50, 100), end(200, 125);
+        QMouseEvent press(QEvent::MouseButtonPress, start, preview.mapToGlobal(start), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent drag(QEvent::MouseMove, end, preview.mapToGlobal(end), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent release(QEvent::MouseButtonRelease, end, preview.mapToGlobal(end), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&preview, &press);
+        QApplication::sendEvent(&preview, &drag);
+        QApplication::sendEvent(&preview, &release);
+        QVERIFY(preview.grab().toImage() != initial);
+        preview.resetView();
+        QCOMPARE(preview.grab().toImage(), initial);
+        preview.setSkin(texture, true);
+        QVERIFY(preview.grab().toImage() != initial);
+
+        auto noHat = texture;
+        QPainter cover(&noHat);
+        cover.setCompositionMode(QPainter::CompositionMode_Source);
+        cover.fillRect(32, 0, 32, 16, Qt::transparent);
+        cover.end();
+        preview.setSkin(noHat, false);
+        QVERIFY(preview.grab().toImage() != initial);
+    }
+
     void layout_data()
     {
         QTest::addColumn<QSize>("size");
@@ -801,7 +873,9 @@ class PhantomHomeTest : public QObject {
         fixture.close();
         auto* library = new PhantomLibrary(&instances, &librarySettings);
         library->setSelectedInstance(QStringLiteral("fabric-test"));
-        PhantomHome home(library, {}, nullptr, captureCatalog);
+        QTemporaryDir skinRoot;
+        QVERIFY(skinRoot.isValid());
+        PhantomHome home(library, skinRoot.path(), nullptr, captureCatalog);
         auto* tools = new QMenu(&home);
         auto* mode = tools->addAction("Fullscreen");
         mode->setObjectName("phantomFullScreen");
@@ -1241,6 +1315,91 @@ class PhantomHomeTest : public QObject {
         source->setCurrentIndex(1);
         QCOMPARE(source->currentText(), "CurseForge");
         QCOMPARE(results->count(), 0);
+
+        mode->setChecked(false);
+        home.showSkins();
+        auto* skins = home.findChild<PhantomSkins*>();
+        QVERIFY(skins && skins->isVisible());
+        auto* collection = skins->findChild<QListWidget*>();
+        QVERIFY(collection);
+        QCOMPARE(collection->count(), 0);
+        const auto inspectSkins = [&](const QString& state) {
+            for (const bool full : { false, true }) {
+                if (full) {
+                    if (captureDir.isEmpty())
+                        break;  // Only the capture job configures the offscreen display size.
+                    home.showFullScreen();
+                    mode->setChecked(true);
+                    QTRY_VERIFY(home.isFullScreen());
+                }
+                QCoreApplication::processEvents();
+                QTRY_COMPARE(home.size(), size);
+                QList<QRect> controls;
+                for (auto* button : skins->findChildren<QPushButton*>()) {
+                    if (!button->isVisible())
+                        continue;
+                    const QRect bounds(button->mapTo(skins, QPoint()), button->size());
+                    QVERIFY2(skins->rect().contains(bounds), qPrintable(button->text()));
+                    for (const auto& other : controls)
+                        QVERIFY2(!other.intersects(bounds), qPrintable(button->text()));
+                    controls.append(bounds);
+                }
+                QVERIFY(!controls.isEmpty());
+                int verticalBars = 0;
+                for (auto* bar : skins->findChildren<QScrollBar*>()) {
+                    if (bar->isVisible()) {
+                        QCOMPARE(bar->orientation(), Qt::Vertical);
+                        ++verticalBars;
+                    }
+                }
+                QVERIFY(verticalBars <= 1);
+                if (!captureDir.isEmpty()) {
+                    const auto file = QString("skins-%1-%2-%3x%4.png")
+                                          .arg(state, full ? QStringLiteral("fullscreen") : QStringLiteral("windowed"))
+                                          .arg(size.width()).arg(size.height());
+                    QVERIFY(home.grab().save(QDir(captureDir).filePath(file)));
+                }
+                if (full) {
+                    home.showNormal();
+                    mode->setChecked(false);
+                    QTRY_VERIFY(!home.isFullScreen());
+                }
+            }
+        };
+        inspectSkins("empty");
+        const QStringList pngs{ skinRoot.filePath("Aurora.png"), skinRoot.filePath("Ember.png"), skinRoot.filePath("Lagoon.png") };
+        QVERIFY(explorerSkin(QColor("#7951D6"), QColor("#513449"), QColor("#F6BD95")).save(pngs.at(0)));
+        QVERIFY(explorerSkin(QColor("#CE503D"), QColor("#362538"), QColor("#BD7E63")).save(pngs.at(1)));
+        QVERIFY(explorerSkin(QColor("#198C86"), QColor("#D98E58"), QColor("#FFCEAF")).copy(0, 0, 64, 32).save(pngs.at(2)));
+        QMimeData files;
+        files.setUrls({ QUrl::fromLocalFile(pngs.at(0)), QUrl::fromLocalFile(pngs.at(1)), QUrl::fromLocalFile(pngs.at(2)) });
+        const QPoint target = skins->rect().center();
+        QDragEnterEvent enter(target, Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(skins, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(target, Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(skins, &drop);
+        QVERIFY(drop.isAccepted());
+        QCOMPARE(collection->count(), 3);
+        QVERIFY(collection->isVisible());
+        inspectSkins("filled");
+        auto* search = skins->findChild<QLineEdit*>();
+        auto* model = skins->findChild<QComboBox*>();
+        QVERIFY(search && model);
+        search->setText("eMbEr");
+        QCoreApplication::processEvents();
+        int matches = 0;
+        for (int i = 0; i < collection->count(); ++i)
+            matches += !collection->item(i)->isHidden();
+        QCOMPARE(matches, 1);
+        search->clear();
+        collection->setCurrentRow(0);
+        QCOMPARE(model->count(), 2);
+        model->setCurrentIndex(1);
+        collection->setCurrentRow(1);
+        QCOMPARE(model->currentIndex(), 0);
+        collection->setCurrentRow(0);
+        QCOMPARE(model->currentIndex(), 1);
     }
 };
 
