@@ -335,9 +335,9 @@ void PhantomServersPage::refreshCatalog()
     rebuild();
 }
 
-void PhantomServersPage::catalogFinished(const QByteArray& data)
+void PhantomServersPage::catalogFinished(const QByteArray& payload)
 {
-    if (auto entries = readCatalog(data)) {
+    if (auto entries = readCatalog(payload)) {
         m_catalog = std::move(*entries);
         m_catalogMessage.clear();
     } else {

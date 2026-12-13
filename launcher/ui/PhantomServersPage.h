@@ -40,7 +40,7 @@ class PhantomServersPage : public QWidget {
     enum Tab { Catalog, Custom, Favorites, Recent };
     void chooseSource();
     void refreshCatalog();
-    void catalogFinished(const QByteArray& data);
+    void catalogFinished(const QByteArray& payload);
     void rebuild();
     void replaceVersions(const QList<PhantomServers::Entry>& entries);
     void refreshSortOptions(const QList<PhantomServers::Entry>& entries);
