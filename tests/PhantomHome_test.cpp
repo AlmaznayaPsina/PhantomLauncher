@@ -1,5 +1,7 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
+#include "meta/BaseEntity.h"
 #include <QComboBox>
 #include <QListWidget>
 #include <QUrlQuery>
@@ -207,6 +209,42 @@ class PhantomHomeTest : public QObject {
         Q_INIT_RESOURCE(multimc);
         Q_INIT_RESOURCE(prismlauncher);
         QVERIFY(QFile::exists(":/icons/multimc/scalable/phantom-chevron-down.svg"));
+    }
+
+    void coldOfflineMetadata()
+    {
+        struct Entry final : Meta::BaseEntity {
+            QString localFilename() const override { return QStringLiteral("component.json"); }
+            Result<> parse(const QJsonObject& obj) override
+            {
+                version = obj["version"].toString();
+                return {};
+            }
+            QString version;
+        };
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto previous = QDir::currentPath();
+        const auto restore = qScopeGuard([previous] { QDir::setCurrent(previous); });
+        QVERIFY(QDir::setCurrent(root.path()));
+        QVERIFY(QDir().mkpath("meta"));
+        Entry entry;
+        auto missing = entry.loadTask(Net::Mode::Offline);
+        missing->start();
+        QCOMPARE(missing->getState(), Task::State::Failed);
+        QFile file("meta/component.json");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"version":"1.20.1"})");
+        file.close();
+        auto local = entry.loadTask(Net::Mode::Offline);
+        local->start();
+        QVERIFY(local->wasSuccessful());
+        QCOMPARE(entry.version, QStringLiteral("1.20.1"));
+        QVERIFY(!entry.isLoaded()); // still needs online freshness validation
+        entry.setSha256(QString(64, QLatin1Char('0')));
+        auto mismatch = entry.loadTask(Net::Mode::Offline);
+        mismatch->start();
+        QCOMPARE(mismatch->getState(), Task::State::Failed);
     }
 
     void packEndpoints()

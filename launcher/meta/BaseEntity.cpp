@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 /* Copyright 2015-2021 MultiMC Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -135,10 +136,18 @@ void BaseEntityLoadTask::executeTask()
         }
     }
     // if we need remote update, run the update task
-    auto wasLoadedOffline = m_entity->m_loadStatus != BaseEntity::LoadStatus::NotLoaded && m_mode == Net::Mode::Offline;
+    // A cold offline start has no remote index yet. Accept parsed local
+    // metadata without marking it current for future online refreshes.
+    if (m_mode == Net::Mode::Offline) {
+        if (m_entity->m_loadStatus != BaseEntity::LoadStatus::NotLoaded && (m_entity->m_sha256.isEmpty() || hashMatches))
+            emitSucceeded();
+        else
+            emitFailed(tr("No usable offline metadata for %1").arg(m_entity->localFilename()));
+        return;
+    }
     // if has is not present allways fetch from remote(e.g. the main index file), else only fetch if hash doesn't match
     auto wasLoadedRemote = m_entity->m_sha256.isEmpty() ? m_entity->m_loadStatus == BaseEntity::LoadStatus::Remote : hashMatches;
-    if (wasLoadedOffline || (wasLoadedRemote && !m_forceReload)) {
+    if (wasLoadedRemote && !m_forceReload) {
         emitSucceeded();
         return;
     }

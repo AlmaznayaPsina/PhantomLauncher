@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 #include "ComponentUpdateTask.h"
 #include <algorithm>
 
@@ -133,12 +134,15 @@ static LoadResult loadComponent(ComponentPtr component, Task::Ptr& loadTask, Net
         } else {
             loadTask = APPLICATION->metadataIndex()->loadVersion(component->m_uid, component->m_version, netmode);
             loadTask->start();
-            if (netmode == Net::Mode::Online)
-                result = LoadResult::RequiresRemote;
-            else if (metaVersion->isLoaded())
-                result = LoadResult::LoadedLocal;
-            else
-                result = LoadResult::Failed;
+            if (netmode == Net::Mode::Online || loadTask->isRunning())
+                return LoadResult::RequiresRemote;
+
+            // Offline loading is synchronous. isLoaded() tests remote
+            // freshness and can be false until the index is downloaded.
+            const bool available = loadTask->wasSuccessful() && metaVersion->data();
+            loadTask.reset();
+            component->m_loaded = available;
+            result = available ? LoadResult::LoadedLocal : LoadResult::Failed;
         }
     }
     return result;
