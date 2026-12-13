@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-12.
+// Modified by Phantom Launcher on 2026-12-13.
 #include "DiscoverPage.h"
 
 #include <QButtonGroup>
@@ -35,6 +35,7 @@
 
 #include "Application.h"
 #include "HardwareInfo.h"
+#include "settings/SettingsObject.h"
 #include "PhantomVisuals.h"
 
 using PhantomVisuals::label;
@@ -800,8 +801,22 @@ Discover::Filters DiscoverPage::currentFilters() const
     QStringList preferences;
     for (const auto& tag : savedFilters().value("preferences").toArray())
         preferences.append(tag.toString());
+    Discover::Hardware pc;
+    if (!preferences.isEmpty() && APPLICATION_DYN && APPLICATION->settings()) {
+        pc.totalMiB = static_cast<int>(HardwareInfo::totalRamMiB());
+        pc.javaMiB = APPLICATION->settings()->get("MaxMemAlloc").toInt();
+        const auto available = HardwareInfo::availableRamMiB();
+        if (available && pc.javaMiB > 0)
+            pc.javaMiB = static_cast<int>(qMin<quint64>(available, pc.javaMiB));
+        pc.cpu = HardwareInfo::cpuInfo();
+#ifdef Q_OS_WINDOWS
+        const auto adapter = HardwareInfo::preferredAdapter();
+        pc.gpu = adapter.first;
+        pc.videoMiB = adapter.second;
+#endif
+    }
     return { m_version->currentData().toString(),
-             static_cast<ModPlatform::ModLoaderType>(m_loader->currentData().toInt()), preferences };
+             static_cast<ModPlatform::ModLoaderType>(m_loader->currentData().toInt()), preferences, pc };
 }
 
 void DiscoverPage::request(int offset)
@@ -990,14 +1005,18 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
         } else {
             overview->addWidget(label(tr("Ни одно из выбранных предпочтений не подтверждено."), "phantomMuted"));
         }
-        if (result.relevance.tier == Discover::RelevanceTier::Partial) {
-            QStringList themes;
-            for (const auto& id : result.relatedThemes)
-                themes.append(matchName(id));
-            overview->addWidget(label(themes.isEmpty() ? tr("Для остальных предпочтений не хватило данных.")
-                                                       : tr("Близкие темы в каталоге · %1").arg(themes.join(QStringLiteral(" · "))),
-                                      "phantomMuted"));
-        }
+        auto explain = [&](const QString& heading, const QStringList& ids) {
+            QStringList names;
+            for (const auto& id : ids)
+                names.append(matchName(id));
+            if (!names.isEmpty())
+                overview->addWidget(label(heading.arg(names.join(QStringLiteral(" · "))), "phantomMuted"));
+        };
+        explain(tr("Предположительно подходит · %1"), result.relatedThemes);
+        explain(tr("Не совпадает · %1"), result.contradicted);
+        explain(tr("Недостаточно данных · %1"), result.unknown);
+        for (const auto& note : result.hardwareNotes)
+            overview->addWidget(label(note, "phantomMuted"));
     }
 
     auto* facts = new QWidget;

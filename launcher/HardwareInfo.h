@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -19,6 +20,7 @@
 #pragma once
 
 #include <QString>
+#include <QPair>
 #include <cstdint>
 
 namespace HardwareInfo {
@@ -26,6 +28,9 @@ QString cpuInfo();
 uint64_t totalRamMiB();
 uint64_t availableRamMiB();
 QStringList gpuInfo();
+#ifdef Q_OS_WINDOWS
+QPair<QString, int> preferredAdapter();
+#endif
 }  // namespace HardwareInfo
 
 #ifdef Q_OS_MACOS

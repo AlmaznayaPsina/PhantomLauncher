@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -105,6 +106,18 @@ uint64_t HardwareInfo::availableRamMiB()
 
     qWarning() << "Could not get available RAM: GlobalMemoryStatusEx";
     return 0;
+}
+
+QPair<QString, int> HardwareInfo::preferredAdapter()
+{
+    ComPtr<IDXGIFactory6> factory;
+    ComPtr<IDXGIAdapter1> adapter;
+    DXGI_ADAPTER_DESC1 desc{};
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter))) ||
+        FAILED(adapter->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
+        return {};
+    return { QString::fromWCharArray(desc.Description), static_cast<int>(desc.DedicatedVideoMemory / 1048576) };
 }
 
 QStringList HardwareInfo::gpuInfo()

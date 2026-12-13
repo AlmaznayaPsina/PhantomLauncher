@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-12.
+// Modified by Phantom Launcher on 2026-12-13.
 #pragma once
 
 #include <QObject>
@@ -8,6 +8,8 @@
 #include <QSet>
 #include <QUrl>
 #include <tuple>
+#include <atomic>
+#include <memory>
 
 #include "modplatform/ResourceAPI.h"
 
@@ -39,22 +41,31 @@ std::optional<PackComposition> loadComposition(const QString& path);
 bool saveComposition(const QString& path, const PackComposition& pack);
 void recordComposition(const QString& hash, const QString& manifestPath, const QString& extractedRoot);
 
+struct Hardware {
+    int totalMiB = 0;
+    int javaMiB = 0;
+    int videoMiB = 0;
+    QString cpu;
+    QString gpu;
+    bool operator==(const Hardware&) const = default;
+};
+
 struct Filters {
     QString version;
     ModPlatform::ModLoaderTypes loader;
     QStringList preferences;
+    Hardware hardware;
+    bool operator==(const Filters&) const = default;
 };
 
 enum class RelevanceTier { Unrelated, Partial, Recommended, Browse };
 
 struct Relevance {
     RelevanceTier tier = RelevanceTier::Browse;
-    int genres = 0;
-    int experiences = 0;
-    int refinements = 0;
+    int weighted = 0;
     int support = 0;
 
-    auto score() const { return std::tuple(tier, genres, experiences, refinements, support); }
+    auto score() const { return std::tuple(tier, weighted, support); }
 };
 
 struct SearchRoute {
@@ -93,6 +104,10 @@ struct Recommendation {
     std::optional<QPair<int, int>> estimatedMemoryMiB;
     Relevance relevance;
     QStringList relatedThemes;
+    QStringList contradicted;
+    QStringList unknown;
+    Hardware requirements;
+    QStringList hardwareNotes;
     std::optional<ProjectDetails> details;
     QList<ModPlatform::IndexedVersion> compatibleVersions;
     QHash<QString, QString> authorFacts;
@@ -131,6 +146,10 @@ class Catalog : public QObject {
     void describe(const QList<ModPlatform::IndexedPack>& projects, const Filters& filters, bool more, bool incomplete);
     void verify(QList<Recommendation> candidates, const Filters& filters, bool more, bool incomplete);
     NetJob::Ptr m_job;
+    std::optional<Filters> m_running;
+    int m_requestedOffset = 0;
+    QSet<QString> m_inspected;
+    std::shared_ptr<std::atomic_bool> m_cancelled;
     QSet<QString> m_publishedProjects;
     QSet<QString> m_batchProjects;
     QList<Recommendation> m_batch;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-12.
+// Modified by Phantom Launcher on 2026-12-13.
 #include <QComboBox>
 #include <QLabel>
 #include <QJsonArray>
@@ -157,6 +157,72 @@ class DiscoverTest : public QObject {
         version.mcVersion.append("1.21.1");
         const Discover::PackComposition composition{ "1.20.1", "forge", 320 };
         QVERIFY(!Discover::recommend(pack, { version }, { "1.21.1", ModPlatform::Forge, {} }, {}, composition));
+    }
+
+    void weightedPreferences()
+    {
+        auto pack = project();
+        pack.categoryIds.clear();
+        const Discover::Filters query{ {}, {}, { "rpg", "story", "quests", "full-story" } };
+        pack.description = "RPG modpack. Full story campaign with quests.";
+        const auto full = Discover::assessProject(pack, query);
+        QCOMPARE(full.relevance.weighted, 10000);
+        pack.description = "RPG modpack with quests.";
+        const auto partial = Discover::assessProject(pack, query);
+        QCOMPARE(partial.relevance.weighted, 5500);
+        QVERIFY(partial.unknown.contains("story"));
+        pack.description = "RPG modpack. No quests. Without story.";
+        const auto negative = Discover::assessProject(pack, query);
+        QVERIFY(negative.contradicted.contains("full-story"));
+        QCOMPARE(negative.relevance.tier, Discover::RelevanceTier::Unrelated);
+        QCOMPARE(Discover::assessProject(pack, {}).relevance.tier, Discover::RelevanceTier::Browse);
+        pack.description = "Tech modpack with automation and long progression.";
+        QCOMPARE(Discover::assessProject(pack, { {}, {}, { "technology", "automation", "long-grind" } }).relevance.weighted, 10000);
+        pack.description = "Horror modpack with custom world generation.";
+        QCOMPARE(Discover::assessProject(pack, { {}, {}, { "horror", "worldgen" } }).relevance.weighted, 10000);
+        pack.description = "Авторская карта. Квесты на русском.";
+        QCOMPARE(Discover::assessProject(pack, { {}, {}, { "custom-map", "ru-quests" } }).relevance.weighted, 10000);
+        pack.description = "No custom map. Russian wiki. 300 mods.";
+        QList<Discover::Recommendation> empty{ Discover::assessProject(pack, { {}, {}, { "custom-map", "ru-quests" } }) };
+        Discover::shortlist(empty, { {}, {}, { "custom-map", "ru-quests" } });
+        QVERIFY(empty.isEmpty());
+    }
+
+    void hardwareEvidence()
+    {
+        auto pack = project();
+        pack.description = "Vanilla+ optimized for low-end PCs";
+        const Discover::Filters query{ {}, {}, { "vanilla-plus" }, { 8192, 4096, 2048, "CPU A", "GPU B" } };
+        const auto unknown = Discover::assessProject(pack, query);
+        const auto fits = Discover::assessProject(pack, query,
+            "Recommended client RAM: 3 GB\nMinimum system RAM: 8 GB\nMinimum VRAM: 2 GB\nMinimum CPU: CPU A\nMinimum GPU: GPU B");
+        const auto heavy = Discover::assessProject(pack, query, "Recommended client RAM: 8 GB");
+        QCOMPARE(fits.relevance.weighted, 10000);
+        QVERIFY(fits.relevance.score() > unknown.relevance.score());
+        QVERIFY(unknown.relevance.score() > heavy.relevance.score());
+        QCOMPARE(heavy.relevance.tier, Discover::RelevanceTier::Partial);
+        QVERIFY(!heavy.hardwareNotes.isEmpty());
+    }
+
+    void isolatedProviderFixtures()
+    {
+        auto pack = project();
+        pack.description = "Magic modpack with quests";
+        const Discover::Filters query{ {}, {}, { "magic", "quests" } };
+        auto first = Discover::assessProject(pack, query);
+        pack.provider = ModPlatform::ResourceProvider::FLAME;
+        pack.addonId = 123;
+        auto second = Discover::assessProject(pack, query);
+        QCOMPARE(first.relevance.weighted, second.relevance.weighted);
+        first.file.hashType = second.file.hashType = "sha1";
+        first.file.hash = second.file.hash = QString(40, 'a');
+        QList<Discover::Recommendation> results{ first, second };
+        Discover::sortRecommendations(results);
+        QCOMPARE(results.size(), 1);
+        second.file.hash = QString(40, 'b');
+        results.append(second);
+        Discover::sortRecommendations(results);
+        QCOMPARE(results.size(), 2);
     }
 
     void liveRelevanceAudit()
@@ -491,6 +557,8 @@ class DiscoverTest : public QObject {
         });
         const int stride = ResourceAPI::SearchPageSize;
         catalog.search(filters, 0);
+        catalog.search(filters, 0);
+        QCOMPARE(catalog.offsets.size(), 1);
         catalog.finishRound({ item }, filters, true, false);
         QTRY_COMPARE(catalog.offsets, (QList<int>{ 0, stride }));
         QCOMPARE(published, 0);
