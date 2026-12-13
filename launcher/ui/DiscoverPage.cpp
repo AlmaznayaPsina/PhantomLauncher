@@ -382,6 +382,11 @@ class DiscoverResultCard final : public QFrame {
     QPixmap m_pixmap;
 };
 
+void DiscoverPage::loadPackCover(const QUrl& url, QWidget* target, std::function<void(const QPixmap&)> callback)
+{
+    m_images->load(url, 256, target, std::move(callback));
+}
+
 DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::Catalog* catalog)
     : QWidget(parent), m_dataRoot(dataRoot), m_catalog(catalog ? catalog : new Discover::Catalog)
 {

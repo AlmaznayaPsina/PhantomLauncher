@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -162,6 +163,9 @@ void Request::executeTask()
     for (auto& headerProxy : m_headerProxies) {
         headerProxy->writeHeaders(request);
     }
+    // Qt can automatically forward custom headers across origins.
+    if (request.hasRawHeader("x-api-key"))
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
 
 #ifdef LAUNCHER_APPLICATION
     request.setTransferTimeout(APPLICATION->settings()->get("RequestTimeout").toInt() * 1000);
@@ -255,7 +259,7 @@ void Request::downloadError(QNetworkReply::NetworkError error)
         if (m_reply) {
             qCCritical(m_logCat) << getUid().toString() << "HTTP status:" << replyStatusCode() << errorString();
         }
-        if (m_errorResponse.size() > 0) {
+        if (!m_errorResponse.isEmpty() && m_reply && !m_reply->request().hasRawHeader("x-api-key")) {
             qCCritical(m_logCat) << getUid().toString() << "Response from server:" << m_errorResponse;
         }
         m_state = State::Failed;

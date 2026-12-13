@@ -208,6 +208,7 @@ void MinecraftInstance::loadSpecificSettings()
         m_settings->registerPassthrough(global_settings->getSetting("JavaVendor"), locationOverride);
 
         // Window Size
+        m_settings->registerSetting("PhantomFullscreen", false);
         auto windowSetting = m_settings->registerSetting("OverrideWindow", false);
         m_settings->registerOverride(global_settings->getSetting("LaunchMaximized"), windowSetting);
         m_settings->registerOverride(global_settings->getSetting("MinecraftWinWidth"), windowSetting);
@@ -846,6 +847,9 @@ QString MinecraftInstance::createLaunchScript(AuthSessionPtr session, MinecraftT
         launchScript += "param " + param + "\n";
     }
 
+    if (!isLegacy() && settings()->get("PhantomFullscreen").toBool())
+        launchScript += "param --fullscreen\n";
+
     // window size, title and state, legacy
     {
         QString windowParams;
@@ -1294,7 +1298,7 @@ JavaVersion MinecraftInstance::getJavaVersion()
 ModFolderModel* MinecraftInstance::loaderModList()
 {
     if (!m_loader_mod_list) {
-        bool is_indexed = !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
+        bool is_indexed = APPLICATION_DYN && !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
         m_loader_mod_list.reset(new ModFolderModel(modsRoot(), this, is_indexed, true));
     }
     return m_loader_mod_list.get();
@@ -1303,7 +1307,7 @@ ModFolderModel* MinecraftInstance::loaderModList()
 ModFolderModel* MinecraftInstance::coreModList()
 {
     if (!m_core_mod_list) {
-        bool is_indexed = !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
+        bool is_indexed = APPLICATION_DYN && !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
         m_core_mod_list.reset(new ModFolderModel(coreModsDir(), this, is_indexed, true));
     }
     return m_core_mod_list.get();
@@ -1312,7 +1316,7 @@ ModFolderModel* MinecraftInstance::coreModList()
 ModFolderModel* MinecraftInstance::nilModList()
 {
     if (!m_nil_mod_list) {
-        bool is_indexed = !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
+        bool is_indexed = APPLICATION_DYN && !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
         m_nil_mod_list.reset(new ModFolderModel(nilModsDir(), this, is_indexed, false));
     }
     return m_nil_mod_list.get();
@@ -1321,7 +1325,7 @@ ModFolderModel* MinecraftInstance::nilModList()
 ResourcePackFolderModel* MinecraftInstance::resourcePackList()
 {
     if (!m_resource_pack_list) {
-        bool is_indexed = !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
+        bool is_indexed = APPLICATION_DYN && !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
         m_resource_pack_list.reset(new ResourcePackFolderModel(resourcePacksDir(), this, is_indexed, true));
     }
     return m_resource_pack_list.get();
@@ -1330,7 +1334,7 @@ ResourcePackFolderModel* MinecraftInstance::resourcePackList()
 TexturePackFolderModel* MinecraftInstance::texturePackList()
 {
     if (!m_texture_pack_list) {
-        bool is_indexed = !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
+        bool is_indexed = APPLICATION_DYN && !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
         m_texture_pack_list.reset(new TexturePackFolderModel(texturePacksDir(), this, is_indexed, true));
     }
     return m_texture_pack_list.get();
@@ -1339,7 +1343,7 @@ TexturePackFolderModel* MinecraftInstance::texturePackList()
 ShaderPackFolderModel* MinecraftInstance::shaderPackList()
 {
     if (!m_shader_pack_list) {
-        bool is_indexed = !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
+        bool is_indexed = APPLICATION_DYN && !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
         m_shader_pack_list.reset(new ShaderPackFolderModel(shaderPacksDir(), this, is_indexed, true));
     }
     return m_shader_pack_list.get();

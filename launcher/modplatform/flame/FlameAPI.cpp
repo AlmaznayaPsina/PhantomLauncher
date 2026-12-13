@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-FileCopyrightText: 2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -72,7 +73,7 @@ std::pair<Task::Ptr, QByteArray*> FlameAPI::getProjects(QStringList addonIds) co
     QJsonObject bodyObj;
     QJsonArray addonsArr;
     for (auto& addonId : addonIds) {
-        addonsArr.append(addonId);
+        addonsArr.append(addonId.toInt());
     }
 
     bodyObj["modIds"] = addonsArr;
@@ -94,7 +95,7 @@ std::pair<Task::Ptr, QByteArray*> FlameAPI::getFiles(const QStringList& fileIds)
     QJsonObject bodyObj;
     QJsonArray filesArr;
     for (const auto& fileId : fileIds) {
-        filesArr.append(fileId);
+        filesArr.append(fileId.toInt());
     }
 
     bodyObj["fileIds"] = filesArr;
@@ -271,7 +272,7 @@ QUrl FlameAPI::searchProjectsURL(const SearchArgs& args)
     getArguments.append(QString("index=%1").arg(args.offset));
     getArguments.append(QString("pageSize=%1").arg(ResourceAPI::SearchPageSize));
     if (args.search.has_value()) {
-        getArguments.append(QString("searchFilter=%1").arg(args.search.value()));
+        getArguments.append(QString("searchFilter=%1").arg(QString::fromLatin1(QUrl::toPercentEncoding(*args.search))));
     }
     if (args.sorting.has_value()) {
         getArguments.append(QString("sortField=%1").arg(args.sorting.value().index));

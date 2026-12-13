@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -67,6 +68,7 @@ class FlameCreationTask final : public InstanceTask {
     }
 
     bool abort() override;
+    void setCatalogInstall(bool value) { m_catalogInstall = value; }
 
     void createInstance();
     void executeTask() override;
@@ -87,6 +89,7 @@ class FlameCreationTask final : public InstanceTask {
    private:
     QWidget* m_parent = nullptr;
     bool m_trustedSource;
+    bool m_catalogInstall = false;
 
     shared_qobject_ptr<Flame::FileResolvingTask> m_modIdResolver;
     Flame::Manifest m_pack;

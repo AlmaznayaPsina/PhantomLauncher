@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
 /*
@@ -131,26 +132,29 @@ QString cleanPath(const QString& path)
 
 void InstanceImportTask::verifyArchive()
 {
-    if (!m_extraInfo.contains("discover_hash")) {
+    const bool catalog = m_extraInfo.contains("catalog_source");
+    if (!catalog && !m_extraInfo.contains("discover_hash")) {
         processZipPack();
         return;
     }
 
-    setStatus(tr("Проверка контрольной суммы сборки Modrinth"));
+    setStatus(catalog ? tr("Verifying modpack archive") : tr("Проверка контрольной суммы сборки Modrinth"));
     setAbortable(false);
     auto* check = new QFutureWatcher<bool>(this);
     connect(check, &QFutureWatcher<bool>::finished, this, [this, check] {
         const bool valid = check->result();
         check->deleteLater();
         if (!valid) {
-            emitFailed(tr("Архив не совпадает с файлом, который проверил Discover."));
+            emitFailed(m_extraInfo.contains("catalog_source") ? tr("Modpack checksum mismatch.")
+                                                            : tr("Архив не совпадает с файлом, который проверил Discover."));
             return;
         }
         setAbortable(true);
         processZipPack();
     });
-    check->setFuture(QtConcurrent::run([path = m_archivePath, type = m_extraInfo.value("discover_hash_type"),
-                                      expected = m_extraInfo.value("discover_hash").toLatin1().toLower()] {
+    const auto prefix = catalog ? QStringLiteral("catalog_") : QStringLiteral("discover_");
+    check->setFuture(QtConcurrent::run([path = m_archivePath, type = m_extraInfo.value(prefix + "hash_type"),
+                                      expected = m_extraInfo.value(prefix + "hash").toLatin1().toLower()] {
         if (type != "sha512" && type != "sha1")
             return false;
         QCryptographicHash hash(type == "sha512" ? QCryptographicHash::Sha512 : QCryptographicHash::Sha1);
@@ -205,6 +209,12 @@ void InstanceImportTask::processZipPack()
     };
     if (!packZip.parse(detectInstance)) {
         emitFailed(tr("Unable to open supplied modpack zip file."));
+        return;
+    }
+    const auto source = m_extraInfo.value("catalog_source");
+    if ((source == "CurseForge" && m_modpackType != ModpackType::Flame) ||
+        (source == "Modrinth" && m_modpackType != ModpackType::Modrinth)) {
+        emitFailed(tr("The archive format does not match the selected source."));
         return;
     }
     if (m_modpackType == ModpackType::Unknown) {
@@ -313,6 +323,21 @@ bool installIcon(const QString& root, const QString& instIconKey)
 
 void InstanceImportTask::processFlame()
 {
+    if (m_extraInfo.value("catalog_source") == "CurseForge") {
+        Flame::Manifest manifest;
+        const auto result = Flame::loadManifest(manifest, QDir(m_stagingPath).filePath("manifest.json"));
+        if (!result) {
+            emitFailed(tr("Invalid CurseForge manifest: %1").arg(result.error()));
+            return;
+        }
+        const auto minecraft = m_extraInfo.value("catalog_minecraft");
+        const auto loader = m_extraInfo.value("catalog_loader");
+        if ((!minecraft.isEmpty() && manifest.minecraft.version != minecraft) ||
+            (!loader.isEmpty() && Flame::selectedLoader(manifest.minecraft).section('-', 0, 0) != loader)) {
+            emitFailed(tr("The Minecraft version or loader in the CurseForge manifest differs from the selected file."));
+            return;
+        }
+    }
     shared_qobject_ptr<FlameCreationTask> instCreationTask = nullptr;
     if (!m_extraInfo.isEmpty()) {
         auto packIdIt = m_extraInfo.constFind("pack_id");
@@ -336,6 +361,7 @@ void InstanceImportTask::processFlame()
         instCreationTask = makeShared<FlameCreationTask>(m_stagingPath, m_trustedSource, m_globalSettings, m_parent, QString(), QString());
     }
 
+    instCreationTask->setCatalogInstall(m_extraInfo.value("catalog_source") == "CurseForge");
     instCreationTask->setName(modifiedName());
     instCreationTask->setOriginalName(originalName(), version());
     // if the icon was specified by user, use that. otherwise pull icon from the pack
@@ -366,6 +392,7 @@ void InstanceImportTask::processFlame()
     connect(instCreationTask.get(), &Task::aborted, this, &InstanceImportTask::emitAborted);
     connect(instCreationTask.get(), &Task::abortStatusChanged, this, &Task::setAbortable);
     connect(instCreationTask.get(), &Task::abortButtonTextChanged, this, &Task::setAbortButtonText);
+    connect(instCreationTask.get(), &InstanceTask::installationMetadataChanged, this, &InstanceTask::installationMetadataChanged);
 
     connect(instCreationTask.get(), &Task::warningLogged, this, [this](const QString& line) { m_Warnings.append(line); });
 
@@ -442,8 +469,9 @@ void InstanceImportTask::processModrinth()
         instCreationTask = makeShared<ModrinthCreationTask>(m_stagingPath, m_trustedSource, m_globalSettings, m_parent, packId);
     }
 
-    instCreationTask->setExpectedTarget(m_extraInfo.value("discover_minecraft"), m_extraInfo.value("discover_loader"),
-                                        m_extraInfo.value("discover_hash"));
+    instCreationTask->setExpectedTarget(m_extraInfo.value("catalog_minecraft", m_extraInfo.value("discover_minecraft")),
+                                        m_extraInfo.value("catalog_loader", m_extraInfo.value("discover_loader")),
+                                        m_extraInfo.value("discover_hash"), m_extraInfo.value("catalog_source") == "Modrinth");
     instCreationTask->setName(modifiedName());
     instCreationTask->setOriginalName(originalName(), version());
     // if the icon was specified by user, use that. otherwise pull icon from the pack
@@ -474,6 +502,7 @@ void InstanceImportTask::processModrinth()
     connect(instCreationTask.get(), &Task::aborted, this, &InstanceImportTask::emitAborted);
     connect(instCreationTask.get(), &Task::abortStatusChanged, this, &Task::setAbortable);
     connect(instCreationTask.get(), &Task::abortButtonTextChanged, this, &Task::setAbortButtonText);
+    connect(instCreationTask.get(), &InstanceTask::installationMetadataChanged, this, &InstanceTask::installationMetadataChanged);
 
     connect(instCreationTask.get(), &Task::warningLogged, this, [this](const QString& line) { m_Warnings.append(line); });
 

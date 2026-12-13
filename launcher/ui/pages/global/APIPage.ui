@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Modified by Phantom Launcher on 2026-12-12. -->
 <ui version="4.0">
  <class>APIPage</class>
  <widget class="QWidget" name="APIPage">
@@ -365,14 +366,14 @@
              <bool>true</bool>
             </property>
             <property name="placeholderText">
-             <string>Use Default</string>
+             <string>Session only</string>
             </property>
            </widget>
           </item>
           <item>
            <widget class="QLabel" name="label_10">
             <property name="text">
-             <string>Note: you probably don't need to set this if CurseForge already works.</string>
+             <string>Use a CurseForge API key authorized for Phantom. Changes apply only to this session and remove any previously saved key.</string>
             </property>
             <property name="wordWrap">
              <bool>true</bool>

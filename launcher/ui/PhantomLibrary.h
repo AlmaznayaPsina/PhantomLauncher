@@ -1,24 +1,55 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
+#include <QPixmap>
 #include <QStringList>
 #include <QWidget>
 
+class DiscoverPage;
 class QLabel;
 class QListWidget;
 class QLineEdit;
 class QComboBox;
 class QMenu;
 class QPushButton;
-class QProgressBar;
+class PhantomProgressBar final : public QWidget {
+    Q_OBJECT
+
+   public:
+    PhantomProgressBar();
+    void setValue(int value);
+    int value() const { return m_value; }
+    void setLaunching(bool launching);
+
+   protected:
+    void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
+    void paintEvent(QPaintEvent*) override;
+    void timerEvent(QTimerEvent*) override;
+
+   private:
+    void advance();
+    QBasicTimer m_timer;
+    QElapsedTimer m_clock;
+    qint64 m_previous = 0;
+    int m_value = -1;
+    bool m_launching = false;
+    qreal m_left = 0;
+    qreal m_right = 0;
+};
+
 class QTabWidget;
 class Task;
 class LaunchController;
 class InstanceList;
 class SettingsObject;
 class MinecraftInstance;
+class InstanceTask;
 
 namespace PhantomVisuals { class Banner; }
 
@@ -27,12 +58,13 @@ class PhantomLibrary final : public QWidget {
 
    public:
     PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent = nullptr);
+    void setCoverLoader(DiscoverPage* page);
     void setBannerRoot(const QString& dataRoot);
     void addInstanceActions(const QList<QAction*>& actions);
     void setSelectedInstance(const QString& id);
     void watchLaunch(LaunchController* controller);
     bool installationActive() const;
-    void startInstallation(Task* task);
+    void startInstallation(Task* task, const QString& name = {}, const QString& version = {}, const QString& icon = {}, InstanceTask* source = nullptr);
 
    signals:
     void discoverRequested();
@@ -48,6 +80,21 @@ class PhantomLibrary final : public QWidget {
    private:
     void refresh();
     void refreshDetails();
+    void updatePanel();
+    void requestCover(MinecraftInstance* instance);
+    QPixmap cover(MinecraftInstance* instance);
+    QWidget* resourcePanel(MinecraftInstance* instance);
+    QWidget* worldPanel(MinecraftInstance* instance);
+    QWidget* settingsPanel(MinecraftInstance* instance);
+    void diagnostics();
+    QPointer<DiscoverPage> m_loader;
+    QHash<QString, QPixmap> m_originals;
+    QHash<QString, QPixmap> m_custom;
+    QPointer<MinecraftInstance> m_bound;
+    QList<QLabel*> m_stats;
+    QPushButton* m_folder;
+    QString m_messageId;
+    QPointer<LaunchController> m_controller;
     void refreshLaunch();
     void setProgressTask(Task* task);
     void scanSizes();
@@ -68,9 +115,10 @@ class PhantomLibrary final : public QWidget {
     QString m_bannerRoot;
     QLabel* m_meta;
     QLabel* m_status;
+    QLabel* m_progressPercent;
     QLabel* m_license;
     QPushButton* m_connectAccount;
-    QProgressBar* m_progress;
+    PhantomProgressBar* m_progress;
     QTabWidget* m_tabs;
     QPointer<Task> m_progressTask;
     QPointer<Task> m_installTask;
@@ -87,8 +135,15 @@ class PhantomLibrary final : public QWidget {
     QStringList m_favorites;
     QStringList m_order;
     QHash<QString, qint64> m_sizes;
+    int m_transfers = 0;
     bool m_scanning = false;
     bool m_scanAgain = false;
     bool m_refreshQueued = false;
     bool m_stepProgress = false;
+    QString m_installName;
+    QString m_installVersion;
+    QString m_installIcon;
+    QString m_installGame;
+    QString m_installLoader;
+    static constexpr const char* InstallSelectionId = "__phantom_installing__";
 };

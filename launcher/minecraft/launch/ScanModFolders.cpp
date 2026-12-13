@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -44,23 +45,18 @@ void ScanModFolders::executeTask()
 {
     auto m_inst = m_parent->instance();
 
+    // A concurrent library refresh queues another scan and returns false. Wait for updateFinished in either case.
     auto loaders = m_inst->loaderModList();
     connect(loaders, &ModFolderModel::updateFinished, this, &ScanModFolders::modsDone, Qt::SingleShotConnection);
-    if (!loaders->update()) {
-        m_modsDone = true;
-    }
+    loaders->update();
 
     auto cores = m_inst->coreModList();
     connect(cores, &ModFolderModel::updateFinished, this, &ScanModFolders::coreModsDone, Qt::SingleShotConnection);
-    if (!cores->update()) {
-        m_coreModsDone = true;
-    }
+    cores->update();
 
     auto nils = m_inst->nilModList();
     connect(nils, &ModFolderModel::updateFinished, this, &ScanModFolders::nilModsDone, Qt::SingleShotConnection);
-    if (!nils->update()) {
-        m_nilModsDone = true;
-    }
+    nils->update();
     checkDone();
 }
 

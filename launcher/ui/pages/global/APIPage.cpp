@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -147,8 +148,8 @@ void APIPage::loadSettings()
     ui->resourceURL->setText(resourceURL);
     QString fmlLibsURL = s->get("LegacyFMLLibsURLOverride").toString();
     ui->legacyFMLLibsURL->setText(fmlLibsURL);
-    QString flameKey = s->get("FlameKeyOverride").toString();
-    ui->flameKey->setText(flameKey);
+    ui->flameKey->setEchoMode(QLineEdit::Password);
+    ui->flameKey->setText(APPLICATION->getFlameAPIKey());
     QString modrinthToken = s->get("ModrinthToken").toString();
     ui->modrinthToken->setText(modrinthToken);
     QString customUserAgent = s->get("UserAgentOverride").toString();
@@ -196,8 +197,10 @@ void APIPage::applySettings()
     s->set("MetaURLOverride", metaURL.toString());
     s->set("ResourceURLOverride", resourceURL.toString());
     s->set("LegacyFMLLibsURLOverride", fmlLibsURL.toString());
-    QString flameKey = ui->flameKey->text();
-    s->set("FlameKeyOverride", flameKey);
+    if (ui->flameKey->isModified()) {
+        s->set("FlameKeyOverride", QString());
+        APPLICATION->setFlameSessionKey(ui->flameKey->text());
+    }
     QString modrinthToken = ui->modrinthToken->text();
     s->set("ModrinthToken", modrinthToken);
     s->set("UserAgentOverride", ui->userAgentLineEdit->text());
@@ -207,6 +210,7 @@ void APIPage::applySettings()
 bool APIPage::apply()
 {
     applySettings();
+    APPLICATION->updateCapabilities();
     return true;
 }
 

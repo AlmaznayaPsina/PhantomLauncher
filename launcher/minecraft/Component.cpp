@@ -146,7 +146,9 @@ QString Component::getName()
 
 QString Component::getVersion()
 {
-    return m_cachedVersion;
+    // Keep profile versions available when the version index is offline and
+    // no cached metadata has been resolved yet.
+    return m_cachedVersion.isEmpty() ? m_version : m_cachedVersion;
 }
 
 QString Component::getFilename()

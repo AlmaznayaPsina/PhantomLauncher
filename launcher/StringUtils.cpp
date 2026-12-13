@@ -164,6 +164,7 @@ QString StringUtils::truncateUrlHumanFriendly(QUrl& url, int max_len, bool hard_
 
 static const QStringList s_units_si{ "KB", "MB", "GB", "TB" };
 static const QStringList s_units_kibi{ "KiB", "MiB", "GiB", "TiB" };
+static const QStringList s_units_kibi_ru{ "КиБ", "МиБ", "ГиБ", "ТиБ" };
 
 namespace {
 bool platformUsesSIUnits()
@@ -180,8 +181,8 @@ bool platformUsesSIUnits()
 
 QString StringUtils::humanReadableFileSize(double bytes, int decimal_points)
 {
-    const bool useSI = platformUsesSIUnits();
-    const QStringList units = useSI ? s_units_si : s_units_kibi;
+    const bool useSI = QLocale().language() != QLocale::Russian && platformUsesSIUnits();
+    const QStringList units = useSI ? s_units_si : (QLocale().language() == QLocale::Russian ? s_units_kibi_ru : s_units_kibi);
     const int scale = useSI ? 1000 : 1024;
 
     int u = -1;

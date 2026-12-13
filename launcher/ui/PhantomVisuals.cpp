@@ -45,43 +45,6 @@ QLabel* label(const QString& text, const QString& name)
 
 namespace {
 
-class PopupShape final : public QObject {
-   public:
-    PopupShape(QWidget* popup, int cornerRadius, bool drawFrame = false)
-        : QObject(popup), m_cornerRadius(cornerRadius), m_drawFrame(drawFrame)
-    {
-        popup->installEventFilter(this);
-        updateShape(popup);
-    }
-
-   protected:
-    bool eventFilter(QObject* object, QEvent* event) override
-    {
-        auto* popup = static_cast<QWidget*>(object);
-        if (event->type() == QEvent::Resize || event->type() == QEvent::Show)
-            updateShape(popup);
-        if (m_drawFrame && event->type() == QEvent::Paint) {
-            QPainter painter(popup);
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(QColor(tone("#454454")));
-            painter.setBrush(QColor(tone(surface)));
-            painter.drawRoundedRect(QRectF(popup->rect()).adjusted(0.5, 0.5, -0.5, -0.5), m_cornerRadius, m_cornerRadius);
-            return true;
-        }
-        return false;
-    }
-
-   private:
-    void updateShape(QWidget* popup) const
-    {
-        QPainterPath outline;
-        outline.addRoundedRect(QRectF(popup->rect()), m_cornerRadius, m_cornerRadius);
-        popup->setMask(QRegion(outline.toFillPolygon().toPolygon()));
-    }
-    int m_cornerRadius;
-    bool m_drawFrame;
-};
-
 class ComboItemDelegate final : public QStyledItemDelegate {
    public:
     ComboItemDelegate(QComboBox* combo, QListView* view) : QStyledItemDelegate(view), m_combo(combo), m_view(view) {}
@@ -234,7 +197,8 @@ QIcon icon(Icon shape)
 
 void roundPopup(QWidget* popup, int cornerRadius)
 {
-    new PopupShape(popup, cornerRadius);
+    Q_UNUSED(cornerRadius);
+    popup->setAttribute(Qt::WA_TranslucentBackground, true);
 }
 
 void prepareComboBox(QComboBox* combo, bool drawPopupFrame)
@@ -248,21 +212,27 @@ void prepareComboBox(QComboBox* combo, bool drawPopupFrame)
     combo->setItemDelegate(new ComboItemDelegate(combo, list));
     auto* popup = list->window();
     popup->setObjectName(drawPopupFrame ? "phantomLibraryComboPopup" : "phantomComboPopup");
-    popup->setWindowFlag(Qt::NoDropShadowWindowHint);
+    popup->setWindowFlag(Qt::NoDropShadowWindowHint, true);
     if (drawPopupFrame) {
-        popup->setAttribute(Qt::WA_TranslucentBackground);
-        if (auto* popupLayout = popup->layout())
-            popupLayout->setContentsMargins(5, 5, 5, 5);
-        list->setStyleSheet(QStringLiteral("QListView#phantomComboList { background: transparent; padding: 0; }"));
-        list->viewport()->setAutoFillBackground(false);
+        popup->setAttribute(Qt::WA_TranslucentBackground, false);
+        popup->setStyleSheet(QStringLiteral("QFrame#phantomLibraryComboPopup { background: %1; border: 1px solid #30303A; border-radius: 9px; }")
+                                 .arg(tone(surface)));
+        list->setStyleSheet(QStringLiteral("QListView#phantomComboList { background: transparent; padding: 3px; border: none; }"));
+        list->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     }
-    new PopupShape(popup, 9, drawPopupFrame);
 }
 
 bool russian()
 {
     return APPLICATION_DYN ? APPLICATION->settings()->get("Language").toString().startsWith("ru")
                            : QLocale().language() == QLocale::Russian;
+}
+
+QString cancelButtonText(const QString& text)
+{
+    return text.compare(QStringLiteral("Cancel"), Qt::CaseInsensitive) == 0
+               ? (russian() ? QStringLiteral("Отменить") : QStringLiteral("Cancel"))
+               : text;
 }
 
 bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel, bool showCancel)
@@ -487,11 +457,12 @@ QString styleSheet(bool light)
         QLabel#discoverPanelTitle { font-size: 17px; }
         QLabel#discoverGroupTitle { font-size: 15px; }
         QToolButton#phantomHeaderAction, QToolButton[phantomTab="true"], QToolButton[phantomNav="true"],
-        QPushButton#phantomMode, QPushButton#phantomSecondary, QComboBox#phantomField, QLineEdit#phantomField {
+        QPushButton#phantomMode, QPushButton#phantomSecondary, QComboBox#phantomField, QComboBox#phantomModKind,
+        QComboBox#phantomModSource, QLineEdit#phantomField {
             border: 1px solid transparent; border-radius: 9px; color: @text@; padding: 8px 13px;
         }
         QToolButton#phantomHeaderAction, QPushButton#phantomMode, QPushButton#phantomSecondary,
-        QComboBox#phantomField, QLineEdit#phantomField { background: #252531; }
+        QComboBox#phantomField, QComboBox#phantomModKind, QComboBox#phantomModSource, QLineEdit#phantomField { background: #252531; }
         QToolButton#phantomHeaderAction:hover, QToolButton[phantomTab="true"]:hover, QToolButton[phantomNav="true"]:hover,
         QPushButton#phantomSecondary:hover, QPushButton#phantomMode:hover { background: #2C2C38; }
         QToolButton[phantomTab="true"]:checked, QToolButton[phantomNav="true"]:checked, QPushButton#phantomMode:checked {
@@ -508,25 +479,26 @@ QString styleSheet(bool light)
         QPushButton#phantomPrimary:disabled, QPushButton#phantomSecondary:disabled { background: #24242C; color: #8A8A9B; }
         QPushButton#phantomPrimary:focus, QPushButton#phantomSecondary:focus, QPushButton#phantomMode:focus,
         QToolButton#phantomHeaderAction:focus, QToolButton[phantomTab="true"]:focus, QToolButton[phantomNav="true"]:focus,
-        QComboBox#phantomField:focus { border-color: @focus@; }
-        QComboBox#phantomField { padding-right: 32px; combobox-popup: 0; }
-        QComboBox#phantomField::drop-down {
+        QComboBox#phantomField:focus, QComboBox#phantomModKind:focus, QComboBox#phantomModSource:focus { border-color: @focus@; }
+        QComboBox#phantomField, QComboBox#phantomModKind, QComboBox#phantomModSource { padding-right: 32px; combobox-popup: 0; }
+        QComboBox#phantomField::drop-down, QComboBox#phantomModKind::drop-down, QComboBox#phantomModSource::drop-down {
             subcontrol-origin: padding; subcontrol-position: center right; width: 28px;
             border: none; background: transparent;
         }
-        QComboBox#phantomField::down-arrow { image: url(:/icons/multimc/scalable/phantom-chevron-down.svg); width: 12px; height: 8px; }
+        QComboBox#phantomField::down-arrow, QComboBox#phantomModKind::down-arrow, QComboBox#phantomModSource::down-arrow {
+            image: url(:/icons/multimc/scalable/phantom-chevron-down.svg); width: 12px; height: 8px; }
         QWidget#phantomLibrary, QWidget#phantomLibraryDetails { background: @canvas@; color: @text@; }
-        QListWidget#phantomLibraryList { background: @surface@; color: @text@; border: 0; outline: none; }
-        QListWidget#phantomLibraryList::item { padding: 5px 8px; border-radius: 7px; }
-        QListWidget#phantomLibraryList::item:selected { background: #30243F; color: @text@; }
-        QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
+        QListWidget#phantomPackResults, QListWidget#phantomLibraryList { background: @surface@; color: @text@; border: 0; outline: none; }
+        QListWidget#phantomPackResults::item, QListWidget#phantomLibraryList::item { padding: 5px 8px; border-radius: 7px; }
+        QListWidget#phantomPackResults::item:selected, QListWidget#phantomLibraryList::item:selected { background: #30243F; color: @text@; }
+        QListWidget#phantomPackResults::item:hover:!selected, QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
         QLabel#phantomLibraryCover { background: @surface@; border-radius: 8px; }
-        QTabWidget#phantomLibraryTabs::pane, QTabWidget#discoverTabs::pane { background: @surface@; border: 0; border-radius: 8px; margin-top: 6px; }
+        QTabWidget#phantomLibraryTabs::pane, QTabWidget#discoverTabs::pane { background: @surface@; border: 0; border-radius: 8px; margin-top: 3px; }
         QTabWidget#phantomLibraryTabs QTabBar::tab, QTabWidget#discoverTabs QTabBar::tab { background: #252531; color: @text@;
             border: 1px solid transparent; border-radius: 7px; padding: 7px 12px; margin-right: 4px; }
         QTabWidget#phantomLibraryTabs QTabBar::tab:selected, QTabWidget#discoverTabs QTabBar::tab:selected { background: #30243F; color: #F1E8FF; }
         QTabWidget#phantomLibraryTabs QTabBar::tab:focus, QTabWidget#discoverTabs QTabBar::tab:focus { border-color: @focus@; }
-        QFrame#phantomComboPopup { background: @surface@; border: 1px solid #30303A; border-radius: 9px; }
+        QFrame#phantomComboPopup, QFrame#phantomLibraryComboPopup { background: @surface@; border: 1px solid #30303A; border-radius: 9px; }
         QListView#phantomComboList { background: @surface@; color: @text@; selection-background-color: #30243F;
                                     selection-color: #F1E8FF; border: none; padding: 5px; outline: 0; }
         QListView#phantomComboList::item { min-height: 26px; padding: 4px 8px; border-radius: 6px; }
@@ -540,10 +512,22 @@ QString styleSheet(bool light)
         QPushButton#discoverViewMode:hover { background: #2C2C38; }
         QPushButton#discoverViewMode:checked { background: #30243F; color: #F1E8FF; }
         QPushButton#discoverViewMode:focus { border-color: @focus@; }
-        QTreeWidget#discoverVersions { background: @canvas@; color: @text@; border: 0;
+        QFrame#phantomMetric { background: @canvas@; border-radius: 8px; }
+        QWidget#phantomLibraryDetails { background: @surface@; }
+        QWidget#phantomInstanceSettings QLabel { color: @text@; }
+        QWidget#phantomLibrary QCheckBox { color: @text@; spacing: 7px; }
+        QWidget#phantomLibrary QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid @muted@; border-radius: 5px; }
+        QWidget#phantomLibrary QCheckBox::indicator:checked { background: #9855ED; border-color: #9855ED; }
+        QWidget#phantomLibrary QSpinBox, QWidget#phantomLibrary QPlainTextEdit, QWidget#phantomLibrary QLineEdit#phantomField {
+            background: @canvas@; color: @text@; padding: 5px 8px; border: 1px solid #353541; border-radius: 7px; }
+        QWidget#phantomLibrary QSpinBox:focus, QWidget#phantomLibrary QLineEdit#phantomField:focus { border-color: @focus@; }
+        QSlider#phantomHeap::groove:horizontal { background: #353541; height: 5px; border-radius: 2px; }
+        QSlider#phantomHeap::sub-page:horizontal { background: #9855ED; }
+        QSlider#phantomHeap::handle:horizontal { width: 15px; margin: -5px 0; background: #B68BFF; border-radius: 7px; }
+        QTreeView#phantomFiles, QTreeWidget#discoverVersions { background: @canvas@; color: @text@; border: 0;
             border-radius: 8px; selection-background-color: #30243F; selection-color: @text@; }
-        QTreeWidget#discoverVersions::item { padding: 6px 10px; }
-        QTreeWidget#discoverVersions QHeaderView::section { color: @muted@; background: #252531;
+        QTreeView#phantomFiles::item, QTreeWidget#discoverVersions::item { padding: 6px 10px; }
+        QTreeView#phantomFiles QHeaderView::section, QTreeWidget#discoverVersions QHeaderView::section { color: @muted@; background: #252531;
             border: 0; padding: 8px 10px; }
         QTextBrowser#discoverAuthorText { background: @canvas@; color: @text@; border: 1px solid #30303A;
             border-radius: 8px; padding: 8px; }
@@ -557,8 +541,8 @@ QString styleSheet(bool light)
         QWidget#phantomLibrary QScrollBar::add-line:vertical, QWidget#phantomLibrary QScrollBar::sub-line:vertical { height: 0; }
         QWidget#phantomDiscover QScrollBar::add-page:vertical, QWidget#phantomDiscover QScrollBar::sub-page:vertical,
         QWidget#phantomLibrary QScrollBar::add-page:vertical, QWidget#phantomLibrary QScrollBar::sub-page:vertical { background: transparent; }
-        QProgressBar#phantomProgress { border: 0; border-radius: 2px; background: #282833; }
-        QProgressBar#phantomProgress::chunk { background: @accent@; }
+        QProgressBar#phantomProgress { border: 0; border-radius: 4px; background: #282833; }
+        QProgressBar#phantomProgress::chunk { background: @accent@; border-radius: 4px; }
     )").arg(radius).replace("@canvas@", canvas).replace("@surface@", surface).replace("@accent@", accent).replace("@primary@", primary)
       .replace("@text@", textColor).replace("@muted@", muted).replace("@focus@", focusColor);
     if (light) {
@@ -669,8 +653,10 @@ void Banner::paintEvent(QPaintEvent*)
         painter.setPen(QPen(QColor("#30303B"), 1));
         for (const int offset : { 0, 24, 48 })
             painter.drawLine(width() / 3 + offset, height() - 32, width() - 32, height() / 4 + offset);
-        painter.setPen(QPen(QColor("#9855ED"), 2));
-        painter.drawLine(24, 24, 57, 24);
+        if (!property("phantomLibraryEmpty").toBool()) {
+            painter.setPen(QPen(QColor("#9855ED"), 2));
+            painter.drawLine(24, 24, 57, 24);
+        }
     }
 }
 

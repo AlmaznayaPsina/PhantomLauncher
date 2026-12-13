@@ -2,6 +2,7 @@
 // Modified by Phantom Launcher on 2026-12-12.
 #pragma once
 
+#include <functional>
 #include <QJsonObject>
 #include <QSet>
 #include <QPointer>
@@ -31,6 +32,7 @@ class DiscoverPage final : public QWidget {
    public:
     explicit DiscoverPage(const QString& dataRoot, QWidget* parent = nullptr, Discover::Catalog* catalog = nullptr);
 
+    void loadPackCover(const QUrl& url, QWidget* target, std::function<void(const QPixmap&)> callback);
     void setVersions(const QList<QPair<QString, QString>>& versions);
     void setFullScreenBanner(bool fullScreen);
     void restoreFilters(const QJsonObject& saved);

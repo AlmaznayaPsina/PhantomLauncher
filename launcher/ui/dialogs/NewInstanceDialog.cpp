@@ -208,10 +208,13 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     connect(m_container, &PageContainer::selectedPageChanged, this, &NewInstanceDialog::selectedPageChanged);
 }
 
-void NewInstanceDialog::browsePacks(const QString& search)
+void NewInstanceDialog::browsePacks(const QString& search, bool curseForge)
 {
-    if (auto* page = dynamic_cast<ModrinthPage*>(m_container->getPage("modrinth"))) {
-        page->setSearchTerm(search);
+    const auto pageId = curseForge ? QStringLiteral("flame") : QStringLiteral("modrinth");
+    auto* page = m_container->getPage(pageId);
+    if (page) {
+        if (auto* provider = dynamic_cast<ModpackProviderBasePage*>(page))
+            provider->setSearchTerm(search);
         m_container->selectPage(page->id());
     }
 }

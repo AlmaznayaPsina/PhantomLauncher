@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // Modified by Phantom Launcher on 2026-12-11.
 #include "ModrinthInstanceCreationTask.h"
 
@@ -66,6 +67,12 @@ void ModrinthCreationTask::executeTask()
         }
     }
 
+    // Names are not unique across providers. Never offer an unrelated instance as an update target.
+    if (m_catalogInstall && (inst->getManagedPackType() != "modrinth" || inst->getManagedPackID() != m_managedId)) {
+        createInstance();
+        return;
+    }
+
     QString indexPath = FS::PathCombine(m_stagingPath, "modrinth.index.json");
     if (!parseManifest(indexPath, m_files, true, false)) {
         return;
@@ -106,7 +113,9 @@ void ModrinthCreationTask::executeTask()
             for (auto oldFilesIterator = oldFiles.begin(); oldFilesIterator != oldFiles.end();) {
                 const auto& oldFile = *oldFilesIterator;
 
-                if (oldFile.hash == file.hash) {
+                // A matching manifest hash alone does not mean the file still exists at the requested path.
+                if (oldFile.hash == file.hash && oldFile.path == file.path &&
+                    QFileInfo(QDir(inst->gameRoot()).filePath(file.path)).isFile()) {
                     qDebug() << "Removed file at" << file.path << "from list of downloads";
                     filesIterator = m_files.erase(filesIterator);
                     oldFilesIterator = oldFiles.erase(oldFilesIterator);
@@ -239,6 +248,7 @@ void ModrinthCreationTask::createInstance()
         components->setComponentVersion("net.neoforged", m_neoForgeVersion);
         loader = ModPlatform::getModLoaderAsString(ModPlatform::ModLoaderType::NeoForge);
     }
+    emit installationMetadataChanged(m_minecraftVersion, loader.isEmpty() ? QString() : loader);
 
     if (m_instIcon != "default") {
         m_newInstance->setIconKey(m_instIcon);
@@ -350,7 +360,9 @@ bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<F
             auto env = modInfo["env"].toObject();
             // 'env' field is optional
             if (!env.isEmpty()) {
-                QString support = env["client"].toString("unsupported");
+                const auto support = env["client"].toString();
+                if (support != "required" && support != "optional" && support != "unsupported")
+                    return std::unexpected(tr("Invalid client requirement for %1").arg(file.path));
                 if (support == "unsupported") {
                     continue;
                 }

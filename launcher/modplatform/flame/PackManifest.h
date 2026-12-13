@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -83,5 +84,6 @@ struct Manifest {
     bool isLoaded = false;
 };
 
+QString selectedLoader(const Minecraft& minecraft);
 Result<> loadManifest(Flame::Manifest& m, const QString& filepath);
 }  // namespace Flame

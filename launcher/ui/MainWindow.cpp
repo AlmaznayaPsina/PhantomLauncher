@@ -45,6 +45,7 @@
 
 #include "MainWindow.h"
 #include "PhantomHome.h"
+#include "PhantomPackCatalog.h"
 #include "PhantomLibrary.h"
 #include "PhantomVisuals.h"
 #include "DiscoverPage.h"
@@ -902,7 +903,7 @@ void MainWindow::instanceFromInstanceTask(InstanceTask* rawTask)
         rawTask->deleteLater();
         return;
     }
-    m_phantomLibrary->startInstallation(APPLICATION->instances()->wrapInstanceTask(rawTask));
+    m_phantomLibrary->startInstallation(APPLICATION->instances()->wrapInstanceTask(rawTask), rawTask->name(), rawTask->version(), rawTask->icon(), rawTask);
 }
 
 void MainWindow::playLibraryInstance(MinecraftInstance* instance)
@@ -936,7 +937,7 @@ void MainWindow::on_actionCopyInstance_triggered()
     runModalTask(task.get());
 }
 
-void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& extra_info, const QString& packSearch)
+void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& extra_info, const QString& packSearch, bool curseForge)
 {
     if (m_phantomLibrary && (m_phantomLibrary->installationActive() || !APPLICATION->updatesAreAllowed())) {
         m_phantomHome->showLibrary();
@@ -962,7 +963,7 @@ void MainWindow::addInstance(const QString& url, const QMap<QString, QString>& e
 
     NewInstanceDialog newInstDlg(groupName, url, extra_info, this);
     if (!packSearch.isEmpty())
-        newInstDlg.browsePacks(packSearch);
+        newInstDlg.browsePacks(packSearch, curseForge);
     if (!newInstDlg.exec())
         return;
 
@@ -2012,12 +2013,40 @@ void MainWindow::setupPhantomHome()
     });
     connect(m_phantomHome, &PhantomHome::versionsRequested, this, &MainWindow::loadPhantomVersions);
     connect(m_phantomHome, &PhantomHome::playRequested, this, &MainWindow::playVanilla);
-    connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search, bool packs) {
-        if (packs) {
-            addInstance({}, {}, search);
-        } else if (requireSelectedInstance()) {
+    connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search) {
+        if (requireSelectedInstance())
             APPLICATION->showInstanceWindow(m_selectedInstance, "mods")->openModCatalog(search);
+    });
+    connect(m_phantomHome->packCatalog(), &PhantomPackCatalog::installRequested, this,
+            [this](ModPlatform::IndexedPack project, ModPlatform::IndexedVersion file, QString minecraft, QString loader) {
+        if (m_phantomLibrary->installationActive()) {
+            m_phantomHome->showLibrary();
+            return;
         }
+        const bool flame = project.provider == ModPlatform::ResourceProvider::FLAME;
+        if (!APPLICATION->updatesAreAllowed() || project.addonId != file.addonId || !PhantomPackCatalog::validArchive(file, flame))
+            return;
+        const auto source = flame ? QStringLiteral("CurseForge") : QStringLiteral("Modrinth");
+        const auto ru = PhantomVisuals::russian();
+        const auto prompt = (ru ? QStringLiteral("Установить «%1» из %2?\n\n%3") : QStringLiteral("Install “%1” from %2?\n\n%3"))
+                                .arg(project.name, source, file.getVersionDisplayString());
+        if (!PhantomVisuals::confirm(this, ru ? QStringLiteral("Установка сборки") : QStringLiteral("Install modpack"), prompt,
+                                    ru ? QStringLiteral("Установить") : QStringLiteral("Install")))
+            return;
+
+        QMap<QString, QString> metadata{
+            { "pack_id", project.addonId.toString() }, { "pack_version_id", file.fileId.toString() },
+            { "catalog_source", source }, { "catalog_hash_type", file.hashType }, { "catalog_hash", file.hash },
+            { "catalog_minecraft", minecraft }, { "catalog_loader", loader }
+        };
+        auto* task = new InstanceImportTask(QUrl(file.downloadUrl), true, this, std::move(metadata));
+        // Release titles often include the full project name. Display the
+        // project and release separately on the in-progress library card.
+        task->setName(project.name);
+        task->setOriginalName(project.name, file.version);
+        task->setGroup(source);
+        task->setIcon(QStringLiteral("default"));
+        instanceFromInstanceTask(task);
     });
     connect(m_phantomHome, &PhantomHome::worldsRequested, this, [this] {
         if (requireSelectedInstance())
@@ -2032,6 +2061,7 @@ void MainWindow::setupPhantomHome()
     connect(discover, &DiscoverPage::filtersChanged, this, [settings](const QJsonObject& filters) {
         settings->set("PhantomDiscoverFilters", QString::fromUtf8(QJsonDocument(filters).toJson(QJsonDocument::Compact)));
     });
+    m_phantomLibrary->setCoverLoader(discover);
     connect(discover, &DiscoverPage::installRequested, this, [this](const Discover::Recommendation& result) {
         if (m_phantomLibrary->installationActive()) {
             m_phantomHome->showLibrary();

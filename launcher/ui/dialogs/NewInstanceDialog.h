@@ -62,7 +62,7 @@ class NewInstanceDialog : public QDialog, public BasePageProvider {
     ~NewInstanceDialog() override;
 
     void updateDialogState();
-    void browsePacks(const QString& search);
+    void browsePacks(const QString& search, bool curseForge = false);
 
     void setSuggestedPack(const QString& name = QString(), InstanceTask* task = nullptr);
     void setSuggestedPack(const QString& name, QString version, InstanceTask* task = nullptr);

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
 #pragma once
@@ -7,6 +8,7 @@
 #include <QWidget>
 
 class DiscoverPage;
+class PhantomPackCatalog;
 class QAction;
 class QCheckBox;
 class QComboBox;
@@ -43,12 +45,13 @@ class PhantomHome : public QWidget {
     void showLibrary();
     void showDiscover();
     DiscoverPage* discover() const { return m_discoverPage; }
+    PhantomPackCatalog* packCatalog() const { return m_packCatalog; }
     bool libraryVisible() const;
 
    signals:
     void playRequested(const QString& version);
     void versionsRequested();
-    void modCatalogRequested(const QString& search, bool packs);
+    void modCatalogRequested(const QString& search);
     void serverRequested(const QString& address);
     void serverEntriesChanged(const QJsonArray& entries);
     void animationPreferenceChanged(bool enabled);
@@ -75,6 +78,7 @@ class PhantomHome : public QWidget {
     QString m_dataRoot;
     QWidget* m_library;
     DiscoverPage* m_discoverPage;
+    PhantomPackCatalog* m_packCatalog;
     QWidget* m_categoriesPage;
     QWidget* m_profile;
     QStackedWidget* m_pages;
@@ -97,6 +101,7 @@ class PhantomHome : public QWidget {
     QComboBox* m_versionKind;
     QComboBox* m_version;
     QComboBox* m_modKind;
+    QComboBox* m_modSource;
     QPushButton* m_play;
     QPushButton* m_retry;
     QAction* m_animations;

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -67,6 +68,7 @@
 #include "minecraft/World.h"
 #include "minecraft/mod/tasks/LocalResourceParse.h"
 #include "net/ApiRequest.h"
+#include "net/ChecksumValidator.h"
 #include "ui/dialogs/UntrustedModsDialog.h"
 #include "ui/pages/modplatform/OptionalModDialog.h"
 
@@ -109,6 +111,12 @@ void FlameCreationTask::executeTask()
                 return;
             }
         }
+    }
+
+    // Names are not unique across providers. Never offer an unrelated instance as an update target.
+    if (m_catalogInstall && (inst->getManagedPackType() != "flame" || inst->getManagedPackID() != m_managedId)) {
+        createInstance();
+        return;
     }
 
     m_rootPath = QFileInfo(inst->gameRoot()).fileName();
@@ -422,7 +430,10 @@ void FlameCreationTask::createInstance()
     QString loaderUid;
     QString loaderVersion;
 
+    const auto selected = Flame::selectedLoader(m_pack.minecraft);
     for (auto& loader : m_pack.minecraft.modLoaders) {
+        if (m_catalogInstall && loader.id != selected)
+            continue;
         auto id = loader.id;
         if (id.startsWith("neoforge-")) {
             id.remove("neoforge-");
@@ -444,6 +455,10 @@ void FlameCreationTask::createInstance()
             loaderType = "quilt";
             loaderUid = "org.quiltmc.quilt-loader";
         } else {
+            if (m_catalogInstall) {
+                emitFailed(tr("Unsupported mod loader in manifest: %1").arg(id));
+                return;
+            }
             logWarning(tr("Unknown mod loader in manifest: %1").arg(id));
             continue;
         }
@@ -472,6 +487,7 @@ void FlameCreationTask::createInstance()
         }
         components->setComponentVersion(loaderUid, version);
     }
+    emit installationMetadataChanged(mcVersion, loaderType.isEmpty() ? QString() : loaderType + " " + loaderVersion);
 
     if (m_instIcon != "default") {
         m_newInstance->setIconKey(m_instIcon);
@@ -524,7 +540,7 @@ void FlameCreationTask::createInstance()
 
     m_newInstance->setName(name());
 
-    m_modIdResolver.reset(new Flame::FileResolvingTask(m_pack));
+    m_modIdResolver.reset(new Flame::FileResolvingTask(m_pack, !m_catalogInstall));
     connect(m_modIdResolver.get(), &Flame::FileResolvingTask::succeeded, this, &FlameCreationTask::idResolverSucceeded);
     connect(m_modIdResolver.get(), &Flame::FileResolvingTask::failed, this, [this](const QString& reason) {
         m_modIdResolver.reset();
@@ -598,8 +614,13 @@ void FlameCreationTask::idResolverSucceeded()
 
         if (messageDialog.exec() != 0) {
             qDebug() << "Post dialog blocked mods list:" << blockedMods;
+            if (m_catalogInstall && std::ranges::any_of(blockedMods, [](const auto& mod) { return !mod.matched && !mod.disabled; })) {
+                emitFailed(tr("Required CurseForge files are missing."));
+                return;
+            }
             copyBlockedMods(blockedMods);
-            setupDownloadJob();
+            if (isRunning())
+                setupDownloadJob();
         } else {
             m_modIdResolver.reset();
             emitAborted();
@@ -636,11 +657,16 @@ void FlameCreationTask::setupDownloadJob()
         if (!result.version.downloadUrl.isEmpty()) {
             qDebug() << "Will download" << result.version.downloadUrl << "to" << *path;
             auto dl = Net::ApiRequest::makeFile(result.version.downloadUrl, *path);
+            if (result.version.hashType == "sha1")
+                dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha1, result.version.hash));
+            else if (result.version.hashType == "md5")
+                dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Md5, result.version.hash));
             m_filesJob->addNetAction(dl);
         }
     }
 
-    connect(m_filesJob.get(), &NetJob::finished, this, [this]() {
+    connect(m_filesJob.get(), &NetJob::aborted, this, &FlameCreationTask::emitAborted);
+    connect(m_filesJob.get(), &NetJob::succeeded, this, [this]() {
         m_filesJob.reset();
         validateOtherResources();
     });
@@ -684,11 +710,13 @@ void FlameCreationTask::copyBlockedMods(const QList<BlockedMod>& blockedMods)
 
         if (mod.move) {
             if (!FS::move(mod.localPath, destPath)) {
-                qDebug() << "Move of" << mod.localPath << "to" << destPath << "Failed";
+                emitFailed(tr("Could not install %1.").arg(mod.name));
+                return;
             }
         } else {
             if (!FS::copy(mod.localPath, destPath)()) {
-                qDebug() << "Copy of" << mod.localPath << "to" << destPath << "Failed";
+                emitFailed(tr("Could not install %1.").arg(mod.name));
+                return;
             }
         }
 

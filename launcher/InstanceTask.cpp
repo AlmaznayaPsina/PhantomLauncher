@@ -154,6 +154,10 @@ void InstanceTask::downloadFiles(MinecraftInstance* inst)
     for (const auto& t : updateTasks) {
         task->addTask(t);
     }
+    // Resolution may have added components (e.g. Intermediary and LWJGL).
+    // Flush the delayed mmc-pack.json write on success, before finished()
+    // publishes the staging directory and reloads it from its final path.
+    connect(task.get(), &Task::succeeded, inst, &MinecraftInstance::saveNow);
     startPreparation(task);
 }
 
