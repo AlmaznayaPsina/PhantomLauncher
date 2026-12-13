@@ -1334,6 +1334,10 @@ class PhantomHomeTest : public QObject {
                 }
                 QCoreApplication::processEvents();
                 QTRY_COMPARE(home.size(), size);
+                for (auto* line : skins->findChildren<QLabel*>()) {
+                    if (line->isVisible() && !line->wordWrap() && !line->text().isEmpty())
+                        QVERIFY2(line->contentsRect().width() >= line->fontMetrics().horizontalAdvance(line->text()), qPrintable(line->text()));
+                }
                 QList<QRect> controls;
                 for (auto* button : skins->findChildren<QPushButton*>()) {
                     if (!button->isVisible())

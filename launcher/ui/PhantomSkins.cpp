@@ -98,8 +98,13 @@ PhantomSkins::PhantomSkins(const QString& dataRoot, QWidget* parent)
     auto* glyph = label({});
     glyph->setPixmap(PhantomVisuals::icon(Icon::Skin).pixmap(64, 64));
     intro->addWidget(glyph, 0, Qt::AlignCenter);
-    intro->addWidget(label(tr("Импортируйте первый скин"), "phantomHeading"), 0, Qt::AlignCenter);
-    intro->addWidget(label(tr("Перетащите сюда PNG 64×64 или 64×32"), "phantomMuted"), 0, Qt::AlignCenter);
+    auto* invitation = label(tr("Импортируйте первый скин"), "phantomHeading");
+    auto* formats = label(tr("Перетащите сюда PNG 64×64 или 64×32"), "phantomMuted");
+    for (auto* line : { invitation, formats }) {
+        line->setWordWrap(false);
+        line->setAlignment(Qt::AlignCenter);
+        intro->addWidget(line);
+    }
     intro->addStretch();
     left->addWidget(m_empty, 1);
     m_apply = new PhantomSkinApply;
@@ -145,7 +150,7 @@ PhantomSkins::PhantomSkins(const QString& dataRoot, QWidget* parent)
         "QListWidget {background:transparent; color:%1; border:none; outline:none;}"
         "QListWidget::item {border-radius:9px; padding:6px; border:1px solid transparent;}"
         "QListWidget::item:hover {background:%2;}"
-        "QListWidget::item:selected {background:%3; border-color:%4;}")
+        "QListWidget::item:selected {color:%1; background:%3; border-color:%4;}")
         .arg(tone(textColor), tone("#2C2C38"), tone("#30213F"), tone(accent)));
     m_results->addWidget(m_list);
     m_message = label({}, "phantomMuted");
