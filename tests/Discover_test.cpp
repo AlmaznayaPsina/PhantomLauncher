@@ -180,6 +180,8 @@ class DiscoverTest : public QObject {
         QCOMPARE(Discover::assessProject(pack, { {}, {}, { "technology", "automation", "long-grind" } }).relevance.weighted, 10000);
         pack.description = "Horror modpack with custom world generation.";
         QCOMPARE(Discover::assessProject(pack, { {}, {}, { "horror", "worldgen" } }).relevance.weighted, 10000);
+        pack.description = "For fans of horror. No custom world generation.";
+        QCOMPARE(Discover::assessProject(pack, { {}, {}, { "horror", "worldgen" } }).relevance.tier, Discover::RelevanceTier::Unrelated);
         pack.description = "Авторская карта. Квесты на русском.";
         QCOMPARE(Discover::assessProject(pack, { {}, {}, { "custom-map", "ru-quests" } }).relevance.weighted, 10000);
         pack.description = "No custom map. Russian wiki. 300 mods.";
@@ -212,7 +214,18 @@ class DiscoverTest : public QObject {
         auto first = Discover::assessProject(pack, query);
         pack.provider = ModPlatform::ResourceProvider::FLAME;
         pack.addonId = 123;
-        auto second = Discover::assessProject(pack, query);
+        auto archive = file("321", "1.20.1", ModPlatform::Forge, "2026-03-01");
+        archive.addonId = pack.addonId;
+        archive.fileName = "fixture.zip";
+        archive.downloadUrl = "https://edge.forgecdn.net/files/fixture.zip";
+        archive.hashType = "sha1";
+        archive.hash = QString(40, 'a');
+        const auto verified = Discover::recommend(pack, { archive }, query);
+        QVERIFY(verified);
+        QVERIFY(!Discover::recommend(pack, { archive }, { "1.20.1", ModPlatform::Fabric, {} }));
+        archive.downloadUrl.clear();
+        QVERIFY(!Discover::recommend(pack, { archive }, query));
+        auto second = *verified;
         QCOMPARE(first.relevance.weighted, second.relevance.weighted);
         first.file.hashType = second.file.hashType = "sha1";
         first.file.hash = second.file.hash = QString(40, 'a');
@@ -223,6 +236,33 @@ class DiscoverTest : public QObject {
         results.append(second);
         Discover::sortRecommendations(results);
         QCOMPARE(results.size(), 2);
+    }
+
+    void unavailableCatalogAndRestart()
+    {
+        class OfflineCatalog final : public Discover::Catalog {
+           public:
+            using Catalog::finishRound;
+            void searchRound(const Discover::Filters&, int) override {}
+        } catalog;
+        const Discover::Filters query{ {}, {}, { "quests" } };
+        catalog.search(query, 0);
+        catalog.finishRound({}, query, true, false);
+        catalog.cancel();
+        QList<Discover::Recommendation> received;
+        int emitted = 0;
+        connect(&catalog, &Discover::Catalog::pageReady, this, [&](const QList<Discover::Recommendation>& page, bool, bool incomplete) {
+            QVERIFY(incomplete);
+            received = page;
+            ++emitted;
+        });
+        catalog.search({}, 0);
+        auto available = Discover::assessProject(project(), {});
+        catalog.finishRound({ available }, {}, false, true);
+        QCoreApplication::processEvents();
+        QCOMPARE(emitted, 1);
+        QCOMPARE(received.size(), 1);
+        QCOMPARE(received.first().project.provider, ModPlatform::ResourceProvider::MODRINTH);
     }
 
     void liveRelevanceAudit()

@@ -39,14 +39,18 @@ QByteArray readEntry(const MetaEntryPtr& entry)
     return file.readAll();
 }
 
-bool usableFile(const ModPlatform::IndexedVersion& file)
+bool usableFile(const ModPlatform::IndexedVersion& file, ModPlatform::ResourceProvider provider)
 {
     const QUrl url(file.downloadUrl);
     const auto hash = QByteArray::fromHex(file.hash.toLatin1());
     const qsizetype size = file.hashType == "sha512" ? 64 : file.hashType == "sha1" ? 20 : 0;
-    return url.scheme() == "https" && url.host() == "cdn.modrinth.com" && url.userInfo().isEmpty() &&
-           !file.fileId.toString().isEmpty() && file.fileName.endsWith(".mrpack", Qt::CaseInsensitive) &&
-           size > 0 && hash.size() == size && file.hash.size() == size * 2;
+    if (!url.isValid() || url.scheme() != "https" || url.port(443) != 443 || !url.userInfo().isEmpty() ||
+        file.fileId.toString().isEmpty() || !size || hash.size() != size || file.hash.size() != size * 2)
+        return false;
+    if (provider == ModPlatform::ResourceProvider::FLAME)
+        return file.hashType == "sha1" && url.host().endsWith(".forgecdn.net") && url.fileName().endsWith(".zip", Qt::CaseInsensitive) &&
+               file.fileName.endsWith(".zip", Qt::CaseInsensitive);
+    return url.host() == "cdn.modrinth.com" && file.fileName.endsWith(".mrpack", Qt::CaseInsensitive);
 }
 
 const QRegularExpression packHash(QStringLiteral(R"(\A(?:[a-fA-F0-9]{128}|[a-fA-F0-9]{40})\z)"));
@@ -120,7 +124,7 @@ void extractEvidence(const QString& line, const QStringList& preferences, QHash<
         { "magic", QRegularExpression(QStringLiteral(R"(\b(?:magic(?:al)? (?:modpack|pack|adventure|world|realm|progression)|magic[ -](?:focused|centered)|(?:focus(?:es|ed|ing)?|centered) on magic|(?:built|based) around magic|master (?:the art of )?magic|become a wizard|магическ\w* (?:сборк\w*|мир)|заклинани\w*)\b)"), options) },
         { "hardcore", QRegularExpression(QStringLiteral(R"(\b(?:permadeath|hardcore[ -](?:mode|survival|experience|gameplay|one block)|хардкорн\w* выживани\w*)\b)"), options) },
         { "survival", QRegularExpression(QStringLiteral(R"(\b(?:hardcore[ -]survival|survival[ -](?:focused|modpack|experience|adventure)|выживани\w*)\b)"), options) },
-        { "horror", QRegularExpression(QStringLiteral(R"(\b(?:horror|хоррор|ужасы)\b)"), options) },
+        { "horror", QRegularExpression(QStringLiteral(R"(\b(?:horror[ -](?:survival|experience|gameplay|modpack|pack|adventure|focused|themed|elements)|survival horror|психологический хоррор|хоррор[ -]сборк\w*)\b)"), options) },
         { "vanilla-plus", QRegularExpression(QStringLiteral(R"(\bvanilla\s*(?:\+|plus\b)(?! mods\b)|\bpreserv(?:e|es|ing) (?:the )?(?:game's |minecraft's )?original (?:feel|vibe)\b)"), options) },
         { "story", QRegularExpression(QStringLiteral(R"(\b(?:story[ -](?:driven|campaign|focused)|main story|story quests?|storylines?|сюжетная линия|narrative[ -]driven|сюжетн\w* (?:кампани\w*|сборк\w*))\b)"), options) },
         { "character-progression", QRegularExpression(QStringLiteral(R"(\b(?:skill[ -]trees?|level up your skills|skill points|skill level(?:ing|ling)|character development|прокачк\w* персонаж\w*|talent trees?|character progression|character level(?:ing|ling)|(?:robust |custom )level(?:ing|ling) systems?|unlock(?:able|ing) character classes|level up (?:your character|(?:your )?stats)|развити\w* персонаж\w*|дерев\w* навыков)\b)"), options) },
@@ -161,7 +165,7 @@ void extractEvidence(const QString& line, const QStringList& preferences, QHash<
         { "horror", QRegularExpression(QStringLiteral(R"(\b(?:хоррорн\w* сборк\w*)\b)"), options) },
     };
     static const QRegularExpression boundaries(QStringLiteral(R"([.!;]\s+|,\s+(?:but|но|однако)\s+|\n)"));
-    static const QRegularExpression caveat(QStringLiteral(R"(\b(?:never|not yet|missing|except|unavailable|no|not|without|doesn['’]t|removed|disabled|lack(?:s|ing)?|optional|partial(?:ly)?|wip|upcoming|soon|planned|in development|roadmap|нет|отсутству\w*|убран\w*|частичн\w*|в разработке|планир\w*|будут|unlike|instead of|coming soon|(?:in a |in the )?future (?:version|update)|will (?:add|include)|не|без|планируется|будет добавлен\w*)\b)"), options);
+    static const QRegularExpression caveat(QStringLiteral(R"(\b(?:never|not yet|missing|except|unavailable|inspired by|fans of|similar to|compatible with|для любителей|вдохновлен\w*|вдохновлён\w*|похож\w* на|no|not|without|doesn['’]t|removed|disabled|lack(?:s|ing)?|optional|partial(?:ly)?|wip|upcoming|soon|planned|in development|roadmap|нет|отсутству\w*|убран\w*|частичн\w*|в разработке|планир\w*|будут|unlike|instead of|coming soon|(?:in a |in the )?future (?:version|update)|will (?:add|include)|не|без|планируется|будет добавлен\w*)\b)"), options);
     static const QRegularExpression hardcoreContext(QStringLiteral(R"(\b(?:series|stream|quality of life|qol|easier|my smp|pro in|for hardcore|keep your world|recommended|recommend|compatible|supports)\b)"), options);
     for (const auto& sentence : line.split(boundaries, Qt::SkipEmptyParts)) {
         if (sentence.contains('?') || caveat.match(sentence).hasMatch())
@@ -359,9 +363,11 @@ void applyAuthorEvidence(Recommendation& output, const QString& body)
     for (const auto& group : { QStringList{ "easy", "medium", "challenging" },
                                QStringList{ "low-grind", "moderate-grind", "long-grind" },
                                QStringList{ "hours-0", "hours-20", "hours-50", "hours-100" } }) {
-        if (std::any_of(group.begin(), group.end(), [&](const QString& id) { return evidence.contains(id); })) {
+        const bool difficult = group.contains("challenging") && output.project.categoryIds.contains("challenging") &&
+                               !conflicts.contains("difficulty");
+        if (difficult || std::any_of(group.begin(), group.end(), [&](const QString& id) { return evidence.contains(id); })) {
             for (const auto& id : group) {
-                if (!evidence.contains(id) && output.matchedPreferences.removeAll(id))
+                if (!evidence.contains(id) && !(difficult && id == "challenging") && output.matchedPreferences.removeAll(id))
                     output.contradicted.append(id);
             }
         }
@@ -689,11 +695,9 @@ QList<SearchRoute> searchPlan(const Filters& filters)
         { "end-goal", "end goal" }, { "skyblock", "skyblock" }, { "new-combat", "combat" },
         { "realistic-survival", "realistic survival" }, { "post-apocalyptic", "apocalypse" }
     };
-    if (routes.size() < 4) {
-        for (const auto& [id, topic] : topics) {
-            if (preferences.contains(id) && routes.size() < 6)
-                routes.append({ topic, {}, true });
-        }
+    for (const auto& [id, topic] : topics) {
+        if (preferences.contains(id) && routes.size() < 5)
+            routes.append({ topic, {}, true });
     }
     if (routes.isEmpty()) {
         for (const auto& id : preferences) {
@@ -709,8 +713,25 @@ QList<SearchRoute> searchPlan(const Filters& filters)
         recent.recentlyUpdated = true;
         routes.append(recent);
     }
-    if (routes.size() > 8)
-        routes.resize(8);
+    if (routes.size() > 8) {
+        // Keep a route for each genre even when several RPG refinements were selected.
+        QList<SearchRoute> balanced;
+        for (const auto& genre : genres) {
+            if (!preferences.contains(genre) || (genre == "survival" && preferences.contains("hardcore")))
+                continue;
+            const auto term = genre == "vanilla-plus" ? QStringLiteral("vanilla plus") : genre;
+            const auto route = std::find_if(routes.begin(), routes.end(), [&](const auto& entry) {
+                return entry.categories.contains(genre) || entry.query.contains(term);
+            });
+            if (route != routes.end())
+                balanced.append(*route);
+        }
+        for (const auto& entry : std::as_const(routes)) {
+            if (balanced.size() < 8 && !balanced.contains(entry))
+                balanced.append(entry);
+        }
+        return balanced;
+    }
     return routes;
 }
 
@@ -823,7 +844,7 @@ std::optional<Recommendation> verifyFile(Recommendation result,
     const ModPlatform::IndexedVersion* best = nullptr;
     QList<ModPlatform::IndexedVersion> eligible;
     for (const auto& file : versions) {
-        if (!usableFile(file) || file.addonId != project.addonId || file.mcVersion.isEmpty() ||
+        if (!usableFile(file, project.provider) || file.addonId != project.addonId || file.mcVersion.isEmpty() ||
             (!filters.version.isEmpty() && !file.mcVersion.contains(filters.version)) ||
             (filters.loader != 0U && !(file.loaders & filters.loader)))
             continue;
@@ -837,7 +858,7 @@ std::optional<Recommendation> verifyFile(Recommendation result,
     const auto loaders = ModPlatform::modLoaderTypesToList(filters.loader);
     const auto loader = loaders.isEmpty() ? QString() : ModPlatform::getModLoaderAsString(loaders.first());
     result.file = *best;
-    if (useCache)
+    if (useCache && project.provider == ModPlatform::ResourceProvider::MODRINTH)
         composition = cachedComposition(best->hash);
     result.requestedVersion = filters.version;
     result.requestedLoader = loader;
@@ -916,6 +937,7 @@ void Catalog::search(const Filters& filters, int offset)
         m_nextOffset = 0;
         m_publishedProjects.clear();
     }
+    m_pendingInspected.clear();
     m_batch.clear();
     m_batchProjects.clear();
     m_expanded = false;
@@ -961,6 +983,10 @@ void Catalog::searchRound(const Filters& filters, int offset)
         QList<QList<ModPlatform::IndexedPack>> pages;
         bool more = false;
         for (const auto& request : requests) {
+            if (request.action->replyStatusCode() == 429) {
+                failRound(tr("Достигнут лимит запросов Modrinth. Повторите поиск позже."));
+                return;
+            }
             if (!request.action->wasSuccessful())
                 continue;
             if (auto projects = request.parse(readEntry(request.entry))) {
@@ -980,7 +1006,8 @@ void Catalog::searchRound(const Filters& filters, int offset)
                     continue;
                 const auto& project = page.at(row);
                 const auto id = project.addonId.toString();
-                if (id.isEmpty() || seen.contains(id) || m_inspected.contains(id) || m_publishedProjects.contains(id) || m_batchProjects.contains(id))
+                if (id.isEmpty() || seen.contains(id) || m_inspected.contains(id) || m_pendingInspected.contains(id) ||
+                    m_publishedProjects.contains(id) || m_batchProjects.contains(id))
                     continue;
                 seen.insert(id);
                 projects.append(project);
@@ -1018,6 +1045,10 @@ void Catalog::describe(const QList<ModPlatform::IndexedPack>& projects, const Fi
     m_job->setAskRetry(false);
     m_job->addNetAction(action);
     connect(m_job.get(), &Task::finished, this, [this, projects, filters, more, incomplete, entry, action] {
+        if (action->replyStatusCode() == 429) {
+            failRound(tr("Достигнут лимит запросов Modrinth. Повторите поиск позже."));
+            return;
+        }
         using Batch = QPair<QList<Recommendation>, bool>;
         auto* watcher = new QFutureWatcher<Batch>(this);
         connect(watcher, &QFutureWatcher<Batch>::finished, this, [this, watcher, filters, more, incomplete, generation = m_searchGeneration] {
@@ -1086,9 +1117,11 @@ void Catalog::verify(QList<Recommendation> candidates, const Filters& filters, b
     connect(m_job.get(), &Task::finished, this, [this, pending = std::move(pending), filters, more, incomplete]() mutable {
         bool missing = incomplete;
         int checked = 0;
+        bool rateLimited = false;
         QList<Recommendation> results;
         for (auto& item : pending) {
             if (!item.action->wasSuccessful()) {
+                rateLimited |= item.action->replyStatusCode() == 429;
                 missing = true;
                 continue;
             }
@@ -1098,15 +1131,18 @@ void Catalog::verify(QList<Recommendation> candidates, const Filters& filters, b
                 continue;
             }
             ++checked;
-            m_inspected.insert(item.candidate.project.addonId.toString());
+            m_pendingInspected.insert(item.candidate.project.addonId.toString());
             auto match = verifyFile(std::move(item.candidate), *files, filters, {}, true);
             if (match && match->relevance.tier != RelevanceTier::Unrelated)
                 results.append(std::move(*match));
         }
         if (checked == 0) {
-            failRound(tr("Не удалось проверить версии сборок Modrinth."));
+            failRound(rateLimited ? tr("Достигнут лимит запросов Modrinth. Повторите поиск позже.")
+                                  : tr("Не удалось проверить версии сборок Modrinth."));
             return;
         }
+        if (rateLimited)
+            m_expanded = true; // Never auto-fetch another page after HTTP 429.
         finishRound(std::move(results), filters, more, missing);
     });
     m_job->start();
@@ -1156,6 +1192,7 @@ void Catalog::failRound(const QString& message)
 
 void Catalog::publishResults(bool more, bool incomplete)
 {
+    m_inspected.unite(m_pendingInspected);
     sortRecommendations(m_batch);
     for (const auto& result : m_batch)
         m_publishedProjects.insert(result.project.addonId.toString());

@@ -149,6 +149,7 @@ class Catalog : public QObject {
     std::optional<Filters> m_running;
     int m_requestedOffset = 0;
     QSet<QString> m_inspected;
+    QSet<QString> m_pendingInspected;
     std::shared_ptr<std::atomic_bool> m_cancelled;
     QSet<QString> m_publishedProjects;
     QSet<QString> m_batchProjects;
