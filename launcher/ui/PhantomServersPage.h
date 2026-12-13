@@ -60,7 +60,7 @@ class PhantomServersPage : public QWidget {
     QString m_path;
     PhantomServers::State m_state;
     QList<PhantomServers::Entry> m_catalog;
-    QHash<QString, QJsonObject> m_status;
+    QHash<QString, std::optional<QJsonObject>> m_status;
     QHash<QString, QObject*> m_activePings;
     QCache<QByteArray, QPixmap> m_icons{ 64 };
     QByteArray m_payload;

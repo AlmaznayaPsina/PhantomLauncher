@@ -121,6 +121,26 @@ QList<Entry> readEntries(const QJsonArray& array, int limit)
     return result;
 }
 
+std::string javaNbtString(const QString& text)
+{
+    // Java Edition's NBT strings use DataInput.readUTF, including surrogate pairs encoded as two units.
+    std::string bytes;
+    for (const auto character : text) {
+        const auto value = character.unicode();
+        if (value > 0 && value <= 0x7F) {
+            bytes.push_back(char(value));
+        } else if (value <= 0x7FF) {
+            bytes.push_back(char(0xC0 | (value >> 6)));
+            bytes.push_back(char(0x80 | (value & 0x3F)));
+        } else {
+            bytes.push_back(char(0xE0 | (value >> 12)));
+            bytes.push_back(char(0x80 | ((value >> 6) & 0x3F)));
+            bytes.push_back(char(0x80 | (value & 0x3F)));
+        }
+    }
+    return bytes;
+}
+
 QJsonArray writeEntries(const QList<Entry>& entries)
 {
     QJsonArray result;
@@ -316,7 +336,7 @@ SaveToGameResult addToGame(const QString& gameRoot, const Entry& server)
                 return SaveToGameResult::AlreadyPresent;
         }
         nbt::tag_compound item;
-        item.insert("name", server.name.toUtf8().toStdString());
+        item.insert("name", javaNbtString(server.name.left(120)));
         item.insert("ip", address->text().toUtf8().toStdString());
         list.push_back(std::move(item));
 

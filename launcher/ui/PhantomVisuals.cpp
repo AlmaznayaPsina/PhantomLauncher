@@ -247,7 +247,6 @@ bool confirm(QWidget* parent, const QString& heading, const QString& message, co
     content->setSpacing(12);
     content->addWidget(label(heading, "phantomHeading"));
     auto* body = label(message);
-    body->setTextFormat(Qt::PlainText);
     body->setTextInteractionFlags(Qt::TextSelectableByMouse);
     content->addWidget(body);
     auto* actions = new QHBoxLayout;

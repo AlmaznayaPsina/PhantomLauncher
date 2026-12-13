@@ -282,7 +282,7 @@ void PhantomServersPage::refreshCatalog()
     }
     if (QDir::isAbsolutePath(m_state.source)) {
         QFile file(m_state.source);
-        if (!file.open(QIODevice::ReadOnly)) {
+        if (!QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly)) {
             m_catalogMessage = tr("Не удалось открыть файл каталога.");
             rebuild();
             return;
@@ -374,12 +374,12 @@ QList<Entry> PhantomServersPage::entriesForTab() const
                 entry.name = custom->name;
         }
         if (const auto status = m_status.constFind(keyFor(entry.address)); status != m_status.cend()) {
-            if (status->isEmpty()) {
+            if (!status->has_value()) {
                 entry.available = false;
                 entry.online = -1;
                 entry.maximum = -1;
             } else {
-                entry = withStatus(std::move(entry), *status);
+                entry = withStatus(std::move(entry), **status);
             }
         }
         entry.favorite = (custom != m_state.custom.cend() && custom->favorite) || findAddress(m_state.favorites, entry.address) != m_state.favorites.cend();
@@ -790,7 +790,7 @@ void PhantomServersPage::finishPing(const QString& key, const std::optional<QJso
     m_activePings.take(key)->deleteLater();
     if (m_status.size() >= statusCacheSize && !m_status.contains(key))
         m_status.erase(m_status.begin());
-    m_status.insert(key, result.value_or(QJsonObject()));
+    m_status.insert(key, result);
     m_notice = result ? tr("Статус обновлён.") : tr("Сервер не ответил. Проверьте адрес и подключение к сети.");
     rebuild();
 }

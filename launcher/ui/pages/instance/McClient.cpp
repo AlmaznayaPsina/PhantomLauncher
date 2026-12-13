@@ -18,17 +18,13 @@ constexpr int maxStatusPacket = 256 * 1024;
 constexpr auto g_varIntValueMask = 0x7F;
 constexpr auto g_varIntContinue = 0x80;
 
-void writeVarInt(QByteArray& data, int value)
+void writeVarInt(QByteArray& data, quint32 value)
 {
-    while ((value & ~g_varIntValueMask) != 0) {  // check if the value is too big to fit in 7 bits
-        // Write 7 bits
-        data.append(static_cast<uint8_t>((value & ~g_varIntValueMask) | g_varIntContinue));
-
-        // Erase theses 7 bits from the value to write
-        // Note: >>> means that the sign bit is shifted with the rest of the number rather than being left alone
+    while (value > g_varIntValueMask) {
+        data.append(static_cast<char>((value & g_varIntValueMask) | g_varIntContinue));
         value >>= 7;
     }
-    data.append(static_cast<uint8_t>(value));
+    data.append(static_cast<char>(value));
 }
 
 Result<uint8_t> readByte(QByteArray& data)

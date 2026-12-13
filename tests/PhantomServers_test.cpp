@@ -49,6 +49,7 @@ void useDialog(QWidget* parent, const std::function<void(QDialog*)>& action)
     QTimer::singleShot(0, parent, [action] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         QVERIFY(dialog);
+        QTimer::singleShot(2500, dialog, &QDialog::reject);
         action(dialog);
     });
 }
@@ -151,7 +152,7 @@ class PhantomServersTest : public QObject {
         QVERIFY(writeFile(path, QByteArray::fromStdString(stream.str())));
         Entry entry;
         entry.address = "mc.example";
-        entry.name = "New";
+        entry.name = QStringLiteral("New \U0001F680");
         QCOMPARE(addToGame(root.path(), entry), SaveToGameResult::Added);
         const auto bytes = readFile(path);
         std::istringstream check(bytes.toStdString());
@@ -163,6 +164,8 @@ class PhantomServersTest : public QObject {
         QCOMPARE(servers.at(0).as<nbt::tag_compound>().at("unrecognizedField").as<nbt::tag_string>().get(), std::string("reserved"));
         QCOMPARE(servers.at(0).as<nbt::tag_compound>().at("acceptTextures").as<nbt::tag_byte>().get(), 1);
         QCOMPARE(servers.at(1).as<nbt::tag_compound>().at("ip").as<nbt::tag_string>().get(), std::string("mc.example"));
+        QCOMPARE(servers.at(1).as<nbt::tag_compound>().at("name").as<nbt::tag_string>().get(),
+                 std::string("New \xED\xA0\xBD\xED\xBA\x80"));
         entry.address = "MC.example:25565";
         QCOMPARE(addToGame(root.path(), entry), SaveToGameResult::AlreadyPresent);
         QCOMPARE(readFile(path), bytes);

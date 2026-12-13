@@ -2298,14 +2298,15 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
                     [this, entry, target, log = log.get(), recorded = false](const QModelIndex&, int first, int last) mutable {
                 if (recorded)
                     return;
+                const auto original = parseAddress(entry.address);
                 for (int row = first; row <= last; ++row) {
-                    const auto text = log->index(row, 0).data().toString();
+                    const auto text = log->index(row, 0).data().toString().trimmed();
                     const auto targetText = target->address + ", " + QString::number(target->port);
-                    const auto original = parseAddress(entry.address);
-                    if (text.contains("Connecting to " + targetText, Qt::CaseInsensitive)
-                        || text.contains("Connecting to " + original->host + ", " + QString::number(original->port), Qt::CaseInsensitive)) {
+                    if (text.endsWith("Connecting to " + targetText, Qt::CaseInsensitive)
+                        || text.endsWith("Connecting to " + original->host + ", " + QString::number(original->port), Qt::CaseInsensitive)) {
                         recorded = true;
-                        m_phantomHome->servers()->recordLaunch(entry);
+                        auto* page = m_phantomHome->servers();
+                        QTimer::singleShot(0, page, [page, entry] { page->recordLaunch(entry); });
                         break;
                     }
                 }
