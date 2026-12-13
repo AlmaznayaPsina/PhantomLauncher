@@ -348,3 +348,11 @@ SHA-256 архива PhantomLauncher-Build25-Windows-x64.zip по данным G
 Длинный запрос `Medieval fantasy RPG story quests skill progression bosses` с категориями Adventure and RPG и Quests дал 0 результатов. Вариант с дополнительной категорией Map Based также мог обнулить выдачу. Количество проектов отражает момент проверки. Поиск через Google проверялся как переход по ссылке. Просмотр выдачи Google в проверку не входил.
 
 На локальном стенде Qt проверены начальные запросы, независимое редактирование двух вариантов, переключение категории и кодирование спецсимволов. В тестах Windows добавлены проверки предпросмотра, пропущенных критериев, URL, Google и сохранения фильтров Discover.
+
+### Windows x64 Portable Build 25 Fix
+
+Один запуск на коммите `67e258302b00d0414d37b9a1be3eb5bade2265c2` завершился успешно. Windows Server 2022, MSVC x64 Debug, Qt 6.11.2. Прошли 25 из 25 наборов CTest. Discover прошёл 27 проверок QtTest, PhantomHome — 21, включая инициализацию и завершение. Этап снимков Qt offscreen прошёл при трёх разрешениях. Ручной запуск лаунчера на Windows не проверялся.
+
+Скачанный ZIP прошёл проверку целостности и содержит PhantomLauncher.exe, portable.txt и platforms/qwindows.dll. SHA-256 совпал с GitHub Actions — `7afb2ffa67081545142b07984e7f529b0b086cc3d6376dad25bfb8514a219d3f`.
+
+[Windows x64 Portable ZIP](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/49105726448/artifacts/16673695146) · [Журнал CI](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/49105726448) · [Исходники сборки](https://github.com/AlmaznayaPsina/PhantomLauncher/tree/67e258302b00d0414d37b9a1be3eb5bade2265c2)
