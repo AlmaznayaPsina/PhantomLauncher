@@ -207,6 +207,131 @@ void openWebLink(const QUrl& url)
         QDesktopServices::openUrl(url);
 }
 
+void previewCurseForge(QWidget* parent, const Discover::Filters& filters)
+{
+    auto* dialog = new QDialog(parent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(QObject::tr("Поиск сборок на CurseForge"));
+    dialog->setObjectName("phantomWelcome");
+    dialog->setStyleSheet(PhantomVisuals::styleSheet());
+    dialog->setFixedWidth(640);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(20, 18, 20, 18);
+    layout->setSpacing(12);
+    auto* modes = new QHBoxLayout;
+    auto* group = new QButtonGroup(dialog);
+    auto* pages = new QStackedWidget;
+    layout->addLayout(modes);
+    layout->addWidget(pages);
+    layout->addWidget(label(QObject::tr("CurseForge ищет по словам и не гарантирует совпадения всех условий. "
+                                        "Если сборок мало, попробуйте широкий поиск."), "phantomMuted"));
+
+    for (bool refined : { false, true }) {
+        auto* mode = button(refined ? QObject::tr("Уточнённый поиск") : QObject::tr("Широкий поиск"), "phantomMode");
+        mode->setProperty("discoverAction", refined ? "refined" : "broad");
+        mode->setCheckable(true);
+        mode->setAutoDefault(false);
+        group->addButton(mode);
+        modes->addWidget(mode);
+        auto* pane = new QWidget;
+        pages->addWidget(pane);
+        QObject::connect(mode, &QPushButton::clicked, dialog, [pages, pane] { pages->setCurrentWidget(pane); });
+        mode->setChecked(!refined);
+
+        auto* column = new QVBoxLayout(pane);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(10);
+        const auto initial = Discover::thematicSearch(filters, refined);
+        auto* editor = new QLineEdit(initial.text);
+        editor->setObjectName("phantomField");
+        editor->setAccessibleName(QObject::tr("Запрос CurseForge"));
+        editor->setPlaceholderText(QObject::tr("Введите запрос или оставьте поле пустым для просмотра каталога"));
+        editor->setMaxLength(240);
+        editor->setClearButtonEnabled(true);
+        column->addWidget(editor);
+        column->addWidget(label(refined ? QObject::tr("Запрос можно изменить. Выбранные категории сужают выдачу.")
+                                        : QObject::tr("Короткий запрос без фильтров каталога. Текст можно изменить."), "phantomMuted"));
+
+        QStringList compatibility;
+        if (!filters.version.isEmpty())
+            compatibility << "Minecraft " + filters.version;
+        for (auto loader : ModPlatform::modLoaderTypesToList(filters.loader))
+            compatibility << ModPlatform::getModLoaderAsString(loader);
+        if (refined && !compatibility.isEmpty())
+            column->addWidget(label(QObject::tr("Версия и загрузчик · %1").arg(compatibility.join(" · "))));
+
+        QList<QPushButton*> chips;
+        if (!initial.categoryByPreference.isEmpty()) {
+            column->addWidget(label(QObject::tr("Категории CurseForge · нажмите для переключения")));
+            auto* row = new PhantomVisuals::ChipLayout;
+            QStringList slugs = initial.categoryByPreference.values();
+            slugs.removeDuplicates();
+            slugs.sort();
+            for (const auto& slug : slugs) {
+                QString name = slug;
+                name.replace('-', ' ');
+                if (slug == "adventure-and-rpg")
+                    name = "Adventure and RPG";
+                if (slug == "vanilla")
+                    name = "Vanilla+";
+                name[0] = name.at(0).toUpper();
+                auto* chip = new PhantomVisuals::Chip(name);
+                chip->setProperty("category", slug);
+                chip->setChecked(initial.categories.contains(slug));
+                chip->setAutoDefault(false);
+                row->addWidget(chip);
+                chips.append(chip);
+            }
+            column->addLayout(row);
+        }
+        const auto current = [initial, editor, chips] {
+            auto query = initial;
+            query.text = editor->text();
+            query.categories.clear();
+            for (const auto* chip : chips) {
+                if (chip->isChecked())
+                    query.categories.append(chip->property("category").toString());
+            }
+            return query;
+        };
+        auto* omitted = label({}, "phantomMuted");
+        omitted->setProperty("externalOmissions", true);
+        column->addWidget(omitted);
+        const auto refresh = [current, omitted, filters, refined, compatibility] {
+            QStringList missing;
+            if (!refined)
+                missing = compatibility;
+            for (const auto& id : current().omitted(filters.preferences))
+                missing.append(matchName(id));
+            omitted->setText(missing.isEmpty() ? QString() :
+                QObject::tr("Не передаются отдельно · %1").arg(missing.join(", ")));
+            omitted->setVisible(!missing.isEmpty());
+        };
+        QObject::connect(editor, &QLineEdit::textChanged, dialog, refresh);
+        for (auto* chip : chips)
+            QObject::connect(chip, &QPushButton::toggled, dialog, refresh);
+        refresh();
+        column->addStretch();
+        auto* actions = new QHBoxLayout;
+        auto* cancel = button(QObject::tr("Отмена"));
+        auto* open = button(QObject::tr("Открыть в браузере ↗"), "phantomPrimary");
+        open->setAutoDefault(false);
+        cancel->setAutoDefault(false);
+        open->setProperty("discoverAction", refined ? "openRefined" : "openBroad");
+        QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+        QObject::connect(editor, &QLineEdit::returnPressed, open, &QPushButton::click);
+        QObject::connect(open, &QPushButton::clicked, dialog, [dialog, current] {
+            openWebLink(current().url());
+            dialog->accept();
+        });
+        actions->addStretch();
+        actions->addWidget(cancel);
+        actions->addWidget(open);
+        column->addLayout(actions);
+    }
+    dialog->open();
+}
+
 }  // namespace
 
 class DiscoverImageLoader final : public QObject {
@@ -531,6 +656,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
             row->addWidget(link);
             connect(link, &QPushButton::clicked, this, [this, filters, google] {
                 const auto query = filters();
+                if (!google && query.text.isEmpty()) {
+                    previewCurseForge(this, query);
+                    return;
+                }
                 rememberQuery(query.text);
                 openWebLink(Discover::externalSearch(query, google));
             });

@@ -81,6 +81,19 @@ struct SearchRoute {
     bool operator==(const SearchRoute&) const = default;
 };
 
+struct CurseForgeSearch {
+    QString text;
+    QString version;
+    QStringList loaderIds;
+    QStringList categories;
+    QHash<QString, QString> categoryByPreference;
+    QHash<QString, QString> termByPreference;
+
+    QStringList omitted(const QStringList& preferences) const;
+    QUrl url() const;
+};
+
+CurseForgeSearch thematicSearch(const Filters& filters, bool refined);
 QUrl externalSearch(const Filters& filters, bool google = false);
 QList<SearchRoute> searchPlan(const Filters& filters);
 int candidatesPerRoute(qsizetype routeCount);

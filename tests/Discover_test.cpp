@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QScopeGuard>
 #include <QUrlQuery>
 #include <QJsonArray>
@@ -677,12 +678,92 @@ class DiscoverTest : public QObject {
         action(page, "externalText")->click();
         action(page, "quick")->click();
         action(page, "externalPreferences")->click();
+        QCOMPARE(probe.opened.size(), 1);
+        auto* preview = page.findChild<QDialog*>("phantomWelcome");
+        QVERIFY(preview);
+        action(page, "openBroad")->click();
         QCOMPARE(probe.opened.size(), 2);
         QCOMPARE(QUrlQuery(probe.opened.first()).queryItemValue("search", QUrl::FullyDecoded),
                  QString("A&B"));
         QCOMPARE(QUrlQuery(probe.opened.last()).queryItemValue("search", QUrl::FullyDecoded),
                  QString("RPG story"));
         QCOMPARE(catalog->requestedOffset, -1);
+    }
+
+    void editThematicSearch()
+    {
+        BrowserProbe probe;
+        QDesktopServices::setUrlHandler("https", &probe, "open");
+        const auto reset = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        auto* catalog = new FakeCatalog;
+        DiscoverPage page({}, nullptr, catalog);
+        page.restoreFilters({ { "preferences", QJsonArray{ "rpg", "quests", "custom-map", "mods-300" } },
+                              { "version", "1.20.1" }, { "loader", static_cast<int>(ModPlatform::Forge) } });
+        const auto saved = page.savedFilters();
+        action(page, "advanced")->click();
+        action(page, "externalPreferences")->click();
+        auto* dialog = page.findChild<QDialog*>("phantomWelcome");
+        QVERIFY(dialog);
+        auto* broad = action(page, "openBroad")->parentWidget()->findChild<QLineEdit*>();
+        auto* refined = action(page, "openRefined")->parentWidget()->findChild<QLineEdit*>();
+        QVERIFY(broad && refined);
+        broad->setText("wide draft");
+        action(page, "refined")->click();
+        refined->setText("A+B & RPG #1");
+        QPushButton* map = nullptr;
+        for (auto* chip : dialog->findChildren<QPushButton*>("discoverChip")) {
+            if (chip->property("category").toString() == "map-based")
+                map = chip;
+        }
+        QVERIFY(map && !map->isChecked());
+        map->click();
+        action(page, "broad")->click();
+        QCOMPARE(broad->text(), QString("wide draft"));
+        action(page, "refined")->click();
+        QVERIFY(probe.opened.isEmpty());
+        action(page, "openRefined")->click();
+        QCOMPARE(probe.opened.size(), 1);
+        const QUrlQuery url(probe.opened.first());
+        QCOMPARE(url.queryItemValue("search", QUrl::FullyDecoded), QString("A+B & RPG #1"));
+        QCOMPARE(url.queryItemValue("categories", QUrl::FullyDecoded), QString("adventure-and-rpg,map-based,quests"));
+        QCOMPARE(url.queryItemValue("version"), QString("1.20.1"));
+        QCOMPARE(url.queryItemValue("gameVersionTypeId"), QString("1"));
+        QCOMPARE(page.savedFilters(), saved);
+        QCOMPARE(catalog->requestedOffset, -1);
+        action(page, "externalPreferencesGoogle")->click();
+        QCOMPARE(probe.opened.size(), 2);
+        QCOMPARE(probe.opened.last().host(), QString("www.google.com"));
+    }
+
+    void refinedQueries()
+    {
+        const Discover::Filters request{ "1.20.1", ModPlatform::Fabric,
+            { "rpg", "story", "quests", "character-progression", "end-goal", "full-story", "quest-chapters", "skills",
+              "open-world", "custom-map", "worldgen", "medieval", "fantasy", "bosses", "new-combat", "mods-300", "ru-quests" } };
+        const auto broad = Discover::thematicSearch(request, false);
+        QCOMPARE(broad.text, QString("RPG story quests"));
+        QVERIFY(!QUrlQuery(broad.url()).hasQueryItem("categories"));
+        QVERIFY(!QUrlQuery(broad.url()).hasQueryItem("version"));
+        auto refined = Discover::thematicSearch(request, true);
+        QCOMPARE(refined.text, QString("Medieval fantasy RPG story bosses"));
+        QCOMPARE(refined.categories, (QStringList{ "adventure-and-rpg", "quests" }));
+        QCOMPARE(QUrlQuery(refined.url()).queryItemValue("gameVersionTypeId"), QString("4"));
+        const auto missing = refined.omitted(request.preferences);
+        QVERIFY(missing.size() < broad.omitted(request.preferences).size());
+        QVERIFY(missing.contains("mods-300") && missing.contains("ru-quests") && missing.contains("custom-map"));
+        QVERIFY(!missing.contains("quests") && !missing.contains("bosses"));
+        refined.text = "RPG";
+        QVERIFY(refined.omitted(request.preferences).contains("bosses"));
+
+        const auto query = [](const QStringList& preferences) {
+            return Discover::thematicSearch({ {}, {}, preferences }, true).text;
+        };
+        QCOMPARE(query({ "automation", "quests", "challenging", "technology", "long-grind" }),
+                 QString("Expert technology quests automation progression"));
+        QCOMPARE(query({ "easy", "vanilla-plus", "low-grind" }), QString("Cozy Vanilla+"));
+        QCOMPARE(query({ "horror", "post-apocalyptic", "survival" }), QString("Post apocalyptic survival horror"));
+        QCOMPARE(query({ "skills", "character-progression", "quests", "quest-chapters" }), QString("quests skill progression"));
+        QCOMPARE(query({ "quests", "ru-quests" }), QString("Russian quests"));
     }
 
     void textSearch()

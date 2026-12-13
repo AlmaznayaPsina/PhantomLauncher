@@ -764,60 +764,174 @@ int textScore(const ModPlatform::IndexedPack& pack, const QString& text, const Q
     }
     return points / tokens.size();
 }
+
+QString broadTerms(const Filters& filters, QHash<QString, QString>& terms)
+{
+    // Select by importance, independently of the order in which chips were clicked.
+    static const QList<QPair<QString, QString>> topics{
+        { "rpg", "RPG" }, { "technology", "technology" }, { "horror", "horror" },
+        { "vanilla-plus", "Vanilla+" }, { "magic", "magic" }, { "hardcore", "hardcore" }, { "survival", "survival" },
+        { "story", "story" }, { "full-story", "story" }, { "quests", "quests" }, { "quest-chapters", "quests" },
+        { "adventure", "adventure" }, { "sandbox", "sandbox" }, { "character-progression", "progression" },
+        { "automation", "automation" }, { "bosses", "bosses" }, { "new-combat", "combat" },
+        { "realistic-survival", "survival" }, { "building", "building" }, { "skills", "skills" },
+        { "skyblock", "skyblock" }, { "dungeons", "dungeons" }, { "open-world", "open world" },
+        { "custom-map", "custom map" }, { "worldgen", "worldgen" }, { "open-progression", "progression" },
+        { "end-goal", "endgame" }, { "ru-quests", "quests" }, { "en-quests", "quests" },
+        { "long-grind", "progression" }, { "low-grind", "Cozy" }
+    };
+    QStringList keywords;
+    for (const auto& [id, term] : topics) {
+        terms.insert(id, term);
+        if (keywords.size() < 3 && filters.preferences.contains(id) && !keywords.contains(term))
+            keywords.append(term);
+    }
+    if (keywords.removeAll("Cozy"))
+        keywords.prepend("Cozy");
+    // Keep a distinctive theme or difficulty ahead of generic progression.
+    static const QList<QPair<QString, QString>> modifiers{
+        { "post-apocalyptic", "Post apocalyptic" }, { "medieval", "Medieval" }, { "fantasy", "Fantasy" },
+        { "challenging", "Expert" }, { "easy", "Cozy" }, { "modern", "Modern" }
+    };
+    for (const auto& [id, term] : modifiers)
+        terms.insert(id, term);
+    for (const auto& [id, term] : modifiers) {
+        if (filters.preferences.contains(id) && !keywords.contains(term) &&
+            (keywords.size() < 3 || keywords.last() == "endgame")) {
+            keywords.prepend(term);
+            break;
+        }
+    }
+    // Generic quest/story keywords cannot specify language, chapters or completeness.
+    for (const auto* id : { "ru-quests", "en-quests", "full-story", "quest-chapters", "low-grind", "long-grind", "new-combat", "realistic-survival", "open-progression" })
+        terms.remove(id);
+    return keywords.mid(0, 3).join(' ');
+}
 }  // namespace
+
+CurseForgeSearch thematicSearch(const Filters& filters, bool refined)
+{
+    CurseForgeSearch result;
+    if (!refined) {
+        result.text = broadTerms(filters, result.termByPreference);
+        return result;
+    }
+
+    result.version = filters.version;
+    // IDs and slugs emitted by the public Minecraft Modpacks catalog.
+    for (const auto& [loader, id] : QList<QPair<ModPlatform::ModLoaderType, QString>>{
+             { ModPlatform::Forge, "1" }, { ModPlatform::Fabric, "4" },
+             { ModPlatform::Quilt, "5" }, { ModPlatform::NeoForge, "6" } }) {
+        if (filters.loader.testFlag(loader))
+            result.loaderIds.append(id);
+    }
+    static const QList<QPair<QString, QString>> categories{
+        { "rpg", "adventure-and-rpg" }, { "technology", "tech" }, { "vanilla-plus", "vanilla" },
+        { "horror", "horror" }, { "magic", "magic" }, { "hardcore", "hardcore" },
+        { "quests", "quests" }, { "adventure", "adventure-and-rpg" }, { "custom-map", "map-based" },
+        { "skyblock", "skyblock" }, { "challenging", "expert" }
+    };
+    const auto& selected = filters.preferences;
+    for (const auto& [id, category] : categories) {
+        if (!selected.contains(id))
+            continue;
+        result.categoryByPreference.insert(id, category);
+        // More simultaneous categories frequently yielded no packs. Offer the rest in preview.
+        if (result.categories.size() < 2 && !result.categories.contains(category))
+            result.categories.append(category);
+    }
+
+    // Keep phrases intact. Extra words also narrow the catalog even with matching tags.
+    const bool skills = selected.contains("skills") && selected.contains("character-progression");
+    const QList<QPair<QString, QString>> phrases{
+        { "post-apocalyptic", "Post apocalyptic" }, { "medieval", "Medieval" }, { "fantasy", "fantasy" },
+        { "modern", "Modern" }, { "easy", "Cozy" }, { "low-grind", "Cozy" }, { "challenging", "Expert" },
+        { "rpg", "RPG" }, { "technology", "technology" }, { "vanilla-plus", "Vanilla+" },
+        { "realistic-survival", "realistic survival" }, { "survival", "survival" }, { "horror", "horror" },
+        { "magic", "magic" }, { "hardcore", "hardcore" }, { "skyblock", "skyblock" },
+        { "story", "story" }, { "full-story", "story" }, { "adventure", "adventure" }, { "sandbox", "sandbox" },
+        { "ru-quests", "Russian quests" }, { "en-quests", "English quests" },
+        { "quests", "quests" }, { "quest-chapters", "quests" }, { "automation", "automation" },
+        { "building", "building" }, { "bosses", "bosses" }, { "new-combat", "combat" },
+        { "skills", skills ? "skill progression" : "skills" },
+        { "character-progression", skills ? "skill progression" : "progression" },
+        { "end-goal", "endgame" }, { "open-progression", "open progression" },
+        { "open-world", "open world" }, { "dungeons", "dungeons" }, { "worldgen", "world generation" },
+        { "custom-map", "custom map" }, { "long-grind", "progression" }
+    };
+    constexpr int wordLimit = 5;
+    QStringList words;
+    QStringList redundant;
+    for (const auto& [id, term] : phrases) {
+        if (!selected.contains(id))
+            continue;
+        result.termByPreference.insert(id, term);
+        const auto parts = term.split(' ');
+        if (words.size() + parts.size() > wordLimit || std::any_of(parts.begin(), parts.end(), [&](const QString& part) {
+                return words.contains(part, Qt::CaseInsensitive);
+            }))
+            continue;
+        // Reserve the last word for a feature not already covered by a category.
+        if (words.size() == wordLimit - 1 && result.categories.contains(term.toLower())) {
+            redundant.append(term);
+            continue;
+        }
+        words.append(parts);
+    }
+    if (words.size() < wordLimit && !redundant.isEmpty())
+        words.append(redundant.first());
+    result.text = words.join(' ');
+    // These are only approximations. A size band is not equivalent to a mod count either.
+    for (const auto* id : { "full-story", "quest-chapters", "low-grind", "long-grind", "new-combat" })
+        result.termByPreference.remove(id);
+    return result;
+}
+
+QStringList CurseForgeSearch::omitted(const QStringList& preferences) const
+{
+    const QString padded = " " + text.simplified() + " ";
+    QStringList missing;
+    for (const auto& id : preferences) {
+        const auto term = termByPreference.value(id);
+        if (!categories.contains(categoryByPreference.value(id)) &&
+            (term.isEmpty() || !padded.contains(" " + term + " ", Qt::CaseInsensitive)))
+            missing.append(id);
+    }
+    return missing;
+}
+
+QUrl CurseForgeSearch::url() const
+{
+    QByteArray url("https://www.curseforge.com/minecraft/search?class=modpacks&page=1&pageSize=20&sortBy=relevancy");
+    auto append = [&](const QByteArray& name, const QString& value) {
+        if (!value.isEmpty())
+            url += "&" + name + "=" + QUrl::toPercentEncoding(value);
+    };
+    append("search", text.trimmed());
+    append("categories", categories.join(','));
+    append("version", version);
+    append("gameVersionTypeId", loaderIds.join(','));
+    return QUrl::fromEncoded(url);
+}
 
 QUrl externalSearch(const Filters& filters, bool google)
 {
-    QString query = filters.text.trimmed();
-    if (!query.isEmpty()) {
-        const auto title = knownTitle(query);
+    CurseForgeSearch search;
+    search.text = filters.text.trimmed();
+    if (search.text.isEmpty()) {
+        search = thematicSearch(filters, false);
+    } else {
+        const auto title = knownTitle(search.text);
         // CurseForge indexes the numbered Better MC editions under BMC.
         if (title == "Better Minecraft" && !google)
-            query = "BMC";
+            search.text = "BMC";
         else if (!title.isEmpty())
-            query = title;
-    } else {
-        // Select by importance, independently of the order in which chips were clicked.
-        static const QList<QPair<QString, QString>> topics{
-            { "rpg", "RPG" }, { "technology", "technology" }, { "horror", "horror" },
-            { "vanilla-plus", "Vanilla+" }, { "magic", "magic" }, { "hardcore", "hardcore" }, { "survival", "survival" },
-            { "story", "story" }, { "full-story", "story" }, { "quests", "quests" }, { "quest-chapters", "quests" },
-            { "adventure", "adventure" }, { "sandbox", "sandbox" }, { "character-progression", "progression" },
-            { "automation", "automation" }, { "bosses", "bosses" }, { "new-combat", "combat" },
-            { "realistic-survival", "survival" }, { "building", "building" }, { "skills", "skills" },
-            { "skyblock", "skyblock" }, { "dungeons", "dungeons" }, { "open-world", "open world" },
-            { "custom-map", "custom map" }, { "worldgen", "worldgen" }, { "open-progression", "progression" },
-            { "end-goal", "endgame" }, { "ru-quests", "quests" }, { "en-quests", "quests" },
-            { "long-grind", "progression" }, { "low-grind", "Cozy" }
-        };
-        QStringList keywords;
-        for (const auto& [id, term] : topics) {
-            if (filters.preferences.contains(id) && !keywords.contains(term))
-                keywords.append(term);
-            if (keywords.size() == 3)
-                break;
-        }
-        // Keep a distinctive theme or difficulty ahead of generic progression.
-        static const QList<QPair<QString, QString>> modifiers{
-            { "post-apocalyptic", "Post apocalyptic" }, { "medieval", "Medieval" }, { "fantasy", "Fantasy" },
-            { "challenging", "Expert" }, { "easy", "Cozy" }, { "modern", "Modern" }
-        };
-        for (const auto& [id, term] : modifiers) {
-            if (filters.preferences.contains(id) && !keywords.contains(term) &&
-                (keywords.size() < 3 || keywords.last() == "endgame")) {
-                keywords.prepend(term);
-                break;
-            }
-        }
-        query = keywords.mid(0, 3).join(' ');
+            search.text = title;
     }
     if (google)
         return QUrl::fromEncoded("https://www.google.com/search?q=" +
-                                 QUrl::toPercentEncoding("site:curseforge.com/minecraft/modpacks " + query));
-    QByteArray url("https://www.curseforge.com/minecraft/search?class=modpacks&page=1&pageSize=20&sortBy=relevancy");
-    if (!query.isEmpty())
-        url += "&search=" + QUrl::toPercentEncoding(query);
-    return QUrl::fromEncoded(url);
+                                 QUrl::toPercentEncoding("site:curseforge.com/minecraft/modpacks " + search.text));
+    return search.url();
 }
 
 QList<SearchRoute> searchPlan(const Filters& filters)

@@ -3,7 +3,7 @@ name: Phantom Windows x64
 
 on:
   push:
-    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish]
+    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix]
     paths-ignore: [PROGRESS.md]
   pull_request:
   merge_group:
@@ -102,13 +102,13 @@ jobs:
           $paths = Get-ChildItem -LiteralPath $destination -File -Recurse |
             ForEach-Object { [IO.Path]::GetRelativePath($destination, $_.FullName).Replace('\', '/') }
           $paths + 'manifest.txt' | Set-Content -Encoding utf8 (Join-Path $destination 'manifest.txt')
-          Compress-Archive -Path "$destination/*" -DestinationPath PhantomLauncher-Build25-Windows-x64.zip
-          $checksum = (Get-FileHash PhantomLauncher-Build25-Windows-x64.zip -Algorithm SHA256).Hash
+          Compress-Archive -Path "$destination/*" -DestinationPath PhantomLauncher-Build25-Fix-Windows-x64.zip
+          $checksum = (Get-FileHash PhantomLauncher-Build25-Fix-Windows-x64.zip -Algorithm SHA256).Hash
           "SHA-256: $checksum" | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - name: Upload portable ZIP
         uses: actions/upload-artifact@v7
         with:
-          path: PhantomLauncher-Build25-Windows-x64.zip
+          path: PhantomLauncher-Build25-Fix-Windows-x64.zip
           archive: false
           if-no-files-found: error
