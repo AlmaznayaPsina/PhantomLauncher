@@ -2205,16 +2205,17 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
         if (!instance)
             continue;
         auto* profile = instance->getPackProfile();
-        const auto version = profile->getComponentVersion("net.minecraft");
-        if (play && (!matchesVersion(entry, version)
+        const auto loaded = profile->loadComponentListIfNeeded();
+        const auto version = loaded ? profile->getComponentVersion("net.minecraft") : QString();
+        if (play && (instance->settings()->get("UseLatestMinecraftVersion").toBool() || !matchesVersion(entry, version)
                      || ((entry.requiresMods == false || entry.categories.contains("vanilla")) && profile->getModLoaders().has_value())))
             continue;
         ids.append(id);
-        labels.append(tr("%1. %2 (%3)").arg(ids.size()).arg(instance->name(), version));
+        labels.append(tr("%1. %2 (%3)").arg(ids.size()).arg(instance->name(), version.isEmpty() ? tr("версия неизвестна") : version));
     }
     if (ids.isEmpty()) {
         if (PhantomVisuals::confirm(this, tr("Создание установки"),
-                                    play ? tr("Для этого сервера нужна одна из поддерживаемых версий Minecraft: %1.")
+                                    play ? tr("Для этого сервера нужна установка с фиксированной версией Minecraft из списка: %1.")
                                                .arg(entry.versions.join(", "))
                                          : tr("Создайте установку Minecraft, чтобы сохранить в неё адрес сервера."),
                                     tr("Создать установку"))) {
@@ -2243,7 +2244,7 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
         return;
     }
     const auto version = instance->getPackProfile()->getComponentVersion("net.minecraft");
-    if (play && !matchesVersion(entry, version)) {
+    if (play && (instance->settings()->get("UseLatestMinecraftVersion").toBool() || !matchesVersion(entry, version))) {
         report(tr("Версия выбранной установки изменилась. Выберите установку снова."));
         return;
     }

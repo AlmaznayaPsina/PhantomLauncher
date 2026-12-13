@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // SPDX-FileCopyrightText: 2022-2023 Sefa Eyeoglu <contact@scrumplex.net>
 //
 // SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
@@ -325,6 +326,13 @@ Result<> PackProfile::load()
     endResetModel();
     d->loaded = true;
     return {};
+}
+
+Result<> PackProfile::loadComponentListIfNeeded()
+{
+    if (d->loaded)
+        return {};
+    return load();
 }
 
 Result<> PackProfile::reload(Net::Mode netmode)

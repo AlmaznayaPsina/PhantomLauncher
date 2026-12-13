@@ -29,6 +29,9 @@
 #include <tag_string.h>
 #include <sstream>
 
+#include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
+#include "settings/INISettingsObject.h"
 #include "ui/PhantomHome.h"
 #include "ui/PhantomServersPage.h"
 #include "ui/pages/instance/McClient.h"
@@ -131,6 +134,33 @@ class PhantomServersTest : public QObject {
         QVERIFY(canDirectConnect("26.1"));
         QVERIFY(!canDirectConnect("1.6.4"));
         QVERIFY(!canDirectConnect("25w03a"));
+    }
+
+    void compatibleVersionAvailableBeforeMetadataResolution()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        INISettingsObject global(root.filePath("launcher.cfg"));
+        for (const auto* key : { "ShowGameTime", "RecordGameTime", "PreLoadCommand", "PreLaunchCommand", "WrapperCommand",
+                                 "PostExitCommand", "ShowConsole", "AutoCloseConsole", "ShowConsoleOnError", "LogPrePostOutput",
+                                 "ConsoleMaxLines", "ConsoleOverflowStop" })
+            global.registerSetting(key);
+        const auto pack = root.filePath("mmc-pack.json");
+        const QByteArray components = R"({"formatVersion":1,"components":[
+          {"uid":"net.minecraft","version":"1.21.1","important":true},
+          {"uid":"net.fabricmc.fabric-loader","version":"0.16.0"}
+        ]})";
+        QVERIFY(writeFile(pack, components));
+        MinecraftInstance instance(&global, std::make_unique<INISettingsObject>(root.filePath("instance.cfg")), root.path());
+        auto* profile = instance.getPackProfile();
+        QVERIFY(profile->getComponentVersion("net.minecraft").isEmpty());
+        QVERIFY(profile->loadComponentListIfNeeded());
+        Entry entry;
+        entry.versions = { "1.21.1" };
+        QVERIFY(matchesVersion(entry, profile->getComponentVersion("net.minecraft")));
+        QVERIFY(profile->getModLoaders().has_value());
+        QVERIFY(!profile->getCurrentTask());
+        QCOMPARE(readFile(pack), components);
     }
 
     void nbtAppendPreservesFields()

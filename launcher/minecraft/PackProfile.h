@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 // SPDX-FileCopyrightText: 2022-2023 Sefa Eyeoglu <contact@scrumplex.net>
 //
 // SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
@@ -101,6 +102,9 @@ class PackProfile : public QAbstractListModel {
     bool customize(int index);
 
     bool revertToBase(int index);
+
+    /// Read saved component choices without resolving or updating metadata.
+    Result<> loadComponentListIfNeeded();
 
     /// reload the list, reload all components, resolve dependencies
     Result<> reload(Net::Mode netmode);
