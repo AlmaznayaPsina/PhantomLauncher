@@ -727,7 +727,8 @@ int textScore(const ModPlatform::IndexedPack& pack, const QString& text, const Q
     if (!known.isEmpty()) {
         static const QHash<QString, QRegularExpression> editions{
             { "All the Mods", QRegularExpression("^all the mods [0-9]+$") },
-            { "Better Minecraft", QRegularExpression("^better (?:mc|minecraft)(?: (?:forge|fabric|neoforge|bmc[0-9]+|[0-9]+))*$") },
+            // Unrelated projects also use the bare title "Better MC".
+            { "Better Minecraft", QRegularExpression("^better (?:mc|minecraft)(?: (?:forge|fabric|neoforge))? bmc[0-9]+$") },
             { "Prominence", QRegularExpression("^prominence(?: ii| i| 2)?(?: hasturian era| classic)?$") }
         };
         return editions.value(known).match(title.join(' ')).hasMatch() ? 925 : 0;
@@ -770,7 +771,10 @@ QUrl externalSearch(const Filters& filters, bool google)
     QString query = filters.text.trimmed();
     if (!query.isEmpty()) {
         const auto title = knownTitle(query);
-        if (!title.isEmpty())
+        // CurseForge indexes the numbered Better MC editions under BMC.
+        if (title == "Better Minecraft" && !google)
+            query = "BMC";
+        else if (!title.isEmpty())
             query = title;
     } else {
         // Select by importance, independently of the order in which chips were clicked.

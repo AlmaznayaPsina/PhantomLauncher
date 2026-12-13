@@ -749,6 +749,7 @@ class DiscoverTest : public QObject {
             return Discover::assessProject(pack, query).relevance.weighted;
         };
         QVERIFY(!matches("ATM", "ATM"));
+        QVERIFY(!matches("Better MC", "BMC"));
         QVERIFY(!matches("BMC Remix", "BMC"));
         QVERIFY(!matches("All the Mods 10", "BMC"));
         QVERIFY(!matches("Better Minecraft unofficial", "Better Minecraft"));
@@ -760,7 +761,8 @@ class DiscoverTest : public QObject {
         query.text = "ATM";
         QCOMPARE(Discover::searchPlan(query).first().query, QString("All the Mods"));
         query.text = "BMC";
-        QCOMPARE(QUrlQuery(Discover::externalSearch(query)).queryItemValue("search"), QString("Better Minecraft"));
+        QCOMPARE(Discover::searchPlan(query).first().query, QString("Better Minecraft"));
+        QCOMPARE(QUrlQuery(Discover::externalSearch(query)).queryItemValue("search"), QString("BMC"));
     }
 
     void modesAndHistory()
