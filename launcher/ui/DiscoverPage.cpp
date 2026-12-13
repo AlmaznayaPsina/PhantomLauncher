@@ -567,19 +567,24 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     chips(criteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
     chips(criteria, tr("Обязательные файлы модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
     chips(criteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
-    criteria->addWidget(label(tr("Строгие требования"), "phantomHeading"));
-    m_version = field(criteria, tr("Версия Minecraft"));
+    filters->addWidget(m_requirements);
+    auto* compatibility = new QHBoxLayout;
+    auto* versionColumn = new QVBoxLayout;
+    auto* loaderColumn = new QVBoxLayout;
+    compatibility->addLayout(versionColumn, 1);
+    compatibility->addLayout(loaderColumn, 1);
+    filters->addLayout(compatibility);
+    m_version = field(versionColumn, tr("Версия Minecraft"));
     m_version->setProperty("discoverCriterion", "version");
     m_version->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_version->setMinimumContentsLength(12);
     m_version->addItem(tr("Любая"), QString());
-    m_loader = field(criteria, tr("Загрузчик"));
+    m_loader = field(loaderColumn, tr("Загрузчик"));
     m_loader->addItem(tr("Любой"), 0);
     for (const auto loader : { ModPlatform::Forge, ModPlatform::Fabric, ModPlatform::NeoForge, ModPlatform::Quilt })
         m_loader->addItem(ModPlatform::getModLoaderAsString(loader), static_cast<int>(loader));
     for (int i = 1; i < m_loader->count(); ++i)
         m_textLoader->addItem(m_loader->itemText(i), m_loader->itemData(i));
-    filters->addWidget(m_requirements);
     filters->addWidget(label(tr("Все параметры необязательны."), "phantomMuted"));
 
     m_resultsPanel = panel();
@@ -899,8 +904,6 @@ Discover::Filters DiscoverPage::currentFilters() const
         pc.videoMiB = adapter.second;
 #endif
     }
-    if (!advanced)
-        return { {}, {}, preferences, pc };
     return { m_version->currentData().toString(),
              static_cast<ModPlatform::ModLoaderType>(m_loader->currentData().toInt()), preferences, pc };
 }
@@ -986,10 +989,12 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
     if (!m_detailPage) {
         m_edit->setFocus();
         m_scroll->verticalScrollBar()->setValue(0);
-        QTimer::singleShot(0, this, [this] {
-            if (m_showResults && !m_detailPage)
-                m_scroll->verticalScrollBar()->setValue(0);
-        });
+        if (m_requestedOffset == 0) {
+            QTimer::singleShot(0, this, [this] {
+                if (m_showResults && !m_detailPage)
+                    m_scroll->verticalScrollBar()->setValue(0);
+            });
+        }
     }
 }
 
