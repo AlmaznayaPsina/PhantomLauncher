@@ -359,11 +359,19 @@ class DiscoverResultCard final : public QFrame {
 
     void setGridMode(bool grid)
     {
+        // Grid and list have different height-for-width constraints. Recompute
+        // after reparenting and reserve the styled button height in both modes.
+        for (auto* action : { details, install }) {
+            action->ensurePolished();
+            action->setMinimumHeight(qMax(PhantomVisuals::controlHeight, action->sizeHint().height()));
+        }
         m_layout->setDirection(grid ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         m_layout->setAlignment(cover, grid ? Qt::Alignment{} : Qt::AlignTop);
         cover->setSizePolicy(grid ? QSizePolicy::Expanding : QSizePolicy::Fixed, QSizePolicy::Fixed);
         cover->setMinimumSize(grid ? 0 : 104, grid ? 124 : 104);
         cover->setMaximumSize(grid ? QWIDGETSIZE_MAX : 104, grid ? 124 : 104);
+        m_layout->invalidate();
+        updateGeometry();
         if (!m_pixmap.isNull())
             setCover(m_pixmap);
     }
@@ -1014,8 +1022,8 @@ void DiscoverPage::layoutCards()
         const int index = isPartial ? partial++ : recommended++;
         if (changed || target->indexOf(card) == -1) {
             target->removeWidget(card);
-            card->setGridMode(grid);
             target->addWidget(card, index / columns, index % columns);
+            card->setGridMode(grid);
         }
     }
     for (auto* section : { m_recommendedCards, m_partialCards }) {

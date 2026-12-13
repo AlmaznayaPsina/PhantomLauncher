@@ -882,6 +882,11 @@ class PhantomHomeTest : public QObject {
                     };
                     findAction(discover, "list")->click();
                     fillCovers();
+                    for (const auto& action : { "details", "install" }) {
+                        auto* control = findAction(discover, action);
+                        QVERIFY(control);
+                        QTRY_VERIFY(control->height() >= PhantomVisuals::controlHeight);
+                    }
                     QVERIFY(save("discover-list"));
                     findAction(discover, "grid")->click();
                     QVERIFY(save("discover-grid"));
