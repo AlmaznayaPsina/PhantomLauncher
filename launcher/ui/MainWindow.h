@@ -62,6 +62,10 @@ class InstanceView;
 class KonamiCode;
 class InstanceTask;
 
+namespace PhantomServers {
+struct Entry;
+}
+
 namespace Ui {
 class MainWindow;
 }
@@ -234,6 +238,8 @@ class MainWindow : public QMainWindow {
     void setupPhantomHome();
     void loadPhantomVersions();
     void playVanilla(const QString& version);
+    void usePhantomServer(const PhantomServers::Entry& entry, bool play);
+    void createPhantomServerInstance(const QStringList& supported);
     bool requireSelectedInstance();
     void updatePhantomAccount();
     void setCatBackground(bool enabled);

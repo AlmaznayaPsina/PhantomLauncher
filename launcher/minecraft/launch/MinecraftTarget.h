@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-13.
 /* Copyright 2013-2021 MultiMC Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +25,7 @@ struct MinecraftTarget {
     quint16 port;
 
     QString world;
+    bool resolveSrv = true;
     static MinecraftTarget parse(const QString& fullAddress, bool useWorld);
     using Ptr = std::shared_ptr<MinecraftTarget>;
 };

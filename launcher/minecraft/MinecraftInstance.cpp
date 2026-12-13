@@ -780,7 +780,8 @@ QStringList MinecraftInstance::processMinecraftArgs(AuthSessionPtr session, Mine
     if (targetToJoin) {
         if (!targetToJoin->address.isEmpty()) {
             if (profile->hasTrait("feature:is_quick_play_multiplayer")) {
-                args << "--quickPlayMultiplayer" << targetToJoin->address + ':' + QString::number(targetToJoin->port);
+                const auto host = targetToJoin->address.contains(':') ? '[' + targetToJoin->address + ']' : targetToJoin->address;
+                args << "--quickPlayMultiplayer" << host + ':' + QString::number(targetToJoin->port);
             } else {
                 args << "--server" << targetToJoin->address;
                 args << "--port" << QString::number(targetToJoin->port);
@@ -1186,7 +1187,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         }
     }
 
-    if (targetToJoin && targetToJoin->port == 25565) {
+    if (targetToJoin && targetToJoin->port == 25565 && targetToJoin->resolveSrv) {
         // Resolve server address to join on launch
         auto step = makeShared<LookupServerAddress>(pptr);
         step->setLookupAddress(targetToJoin->address);

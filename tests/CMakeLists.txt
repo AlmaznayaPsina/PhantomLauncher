@@ -30,6 +30,7 @@ set(TEST_SOURCES
     Commandline_test.cpp
     PhantomHome_test.cpp
     PhantomSkinStore_test.cpp
+    PhantomServers_test.cpp
     Discover_test.cpp
 )
 
@@ -69,4 +70,4 @@ discover_tests(
 )
 ]]#
 
-set_tests_properties(PhantomHome Discover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1")
+set_tests_properties(PhantomHome PhantomServers Discover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1")

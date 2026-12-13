@@ -46,6 +46,7 @@
 
 #include "MainWindow.h"
 #include "PhantomHome.h"
+#include "PhantomServersPage.h"
 #include "PhantomPackCatalog.h"
 #include "PhantomLibrary.h"
 #include "PhantomVisuals.h"
@@ -68,6 +69,7 @@
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QHostAddress>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -1953,7 +1955,7 @@ void MainWindow::setupPhantomHome()
     updatePhantomAccount();
     m_phantomHome->setSelectedInstance(m_selectedInstance ? m_selectedInstance->name() : QString());
     m_phantomHome->setAnimationsEnabled(settings->get("PhantomAnimations").toBool());
-    m_phantomHome->setServerEntries(QJsonDocument::fromJson(settings->get("PhantomServers").toString().toUtf8()).array());
+    m_phantomHome->servers()->restore(QJsonDocument::fromJson(settings->get("PhantomServers").toString().toUtf8()).array());
 
     auto* tools = new QMenu(m_phantomHome);
     for (auto* action : ui->menuBar->actions())
@@ -2003,9 +2005,6 @@ void MainWindow::setupPhantomHome()
     connect(m_phantomHome, &PhantomHome::settingsRequested, this, &MainWindow::on_actionSettings_triggered);
     connect(m_phantomHome, &PhantomHome::animationPreferenceChanged, this,
             [settings](bool enabled) { settings->set("PhantomAnimations", enabled); });
-    connect(m_phantomHome, &PhantomHome::serverEntriesChanged, this, [settings](const QJsonArray& entries) {
-        settings->set("PhantomServers", QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact)));
-    });
     connect(m_phantomHome, &PhantomHome::versionsRequested, this, &MainWindow::loadPhantomVersions);
     connect(m_phantomHome, &PhantomHome::playRequested, this, &MainWindow::playVanilla);
     connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search) {
@@ -2047,9 +2046,12 @@ void MainWindow::setupPhantomHome()
         if (requireSelectedInstance())
             APPLICATION->showInstanceWindow(m_selectedInstance, "worlds");
     });
-    connect(m_phantomHome, &PhantomHome::serverRequested, this, [this](const QString& address) {
-        if (requireSelectedInstance())
-            APPLICATION->launch(m_selectedInstance, LaunchMode::Normal, std::make_shared<MinecraftTarget>(MinecraftTarget::parse(address, false)));
+    auto* servers = m_phantomHome->servers();
+    connect(servers, &PhantomServersPage::playRequested, this, [this](const PhantomServers::Entry& entry) {
+        usePhantomServer(entry, true);
+    });
+    connect(servers, &PhantomServersPage::saveToGameRequested, this, [this](const PhantomServers::Entry& entry) {
+        usePhantomServer(entry, false);
     });
     auto* discover = m_phantomHome->discover();
     discover->restoreFilters(QJsonDocument::fromJson(settings->get("PhantomDiscoverFilters").toString().toUtf8()).object());
@@ -2171,4 +2173,174 @@ void MainWindow::playVanilla(const QString& id)
     });
     m_phantomHome->showLibrary();
     m_phantomLibrary->startInstallation(task);
+}
+
+
+void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
+{
+    using namespace PhantomServers;
+    const auto address = parseAddress(entry.address);
+    if (!address)
+        return;
+
+    const auto report = [this](const QString& message) {
+        PhantomVisuals::confirm(this, tr("Серверы Minecraft"), message, tr("Закрыть"), false);
+    };
+    if (play && (entry.requiresMods.value_or(false) || entry.versions.isEmpty())) {
+        const auto message = entry.requiresMods.value_or(false)
+            ? tr("Проверьте требуемые моды и загрузчик у владельца сервера. Адрес можно сохранить в выбранной установке и подключиться из Minecraft.")
+            : tr("Версия сервера неизвестна. Проверьте статус или уточните версию у владельца. Адрес можно сохранить в выбранной установке.");
+        if (!PhantomVisuals::confirm(this, tr("Совместимость установки"), message, tr("Выбрать установку")))
+            return;
+        play = false;
+    }
+
+    auto* instances = APPLICATION->instances();
+    QStringList labels;
+    QStringList ids;
+    for (int i = 0; i < instances->rowCount(); ++i) {
+        const auto id = instances->index(i, 0).data(InstanceList::InstanceIDRole).toString();
+        auto* instance = instances->getInstanceById(id);
+        if (!instance)
+            continue;
+        auto* profile = instance->getPackProfile();
+        const auto version = profile->getComponentVersion("net.minecraft");
+        if (play && (!matchesVersion(entry, version)
+                     || ((entry.requiresMods == false || entry.categories.contains("vanilla")) && profile->getModLoaders().has_value())))
+            continue;
+        ids.append(id);
+        labels.append(tr("%1. %2 (%3)").arg(ids.size()).arg(instance->name(), version));
+    }
+    if (ids.isEmpty()) {
+        if (PhantomVisuals::confirm(this, tr("Создание установки"),
+                                    play ? tr("Для этого сервера нужна одна из поддерживаемых версий Minecraft: %1.")
+                                               .arg(entry.versions.join(", "))
+                                         : tr("Создайте установку Minecraft, чтобы сохранить в неё адрес сервера."),
+                                    tr("Создать установку"))) {
+            if (play)
+                createPhantomServerInstance(entry.versions);
+            else
+                on_actionAddInstance_triggered();
+        }
+        return;
+    }
+
+    int choice = 0;
+    if (ids.size() > 1 || !play) {
+        bool accepted = false;
+        const auto selected = QInputDialog::getItem(this, tr("Выбор установки Minecraft"), tr("Установка"), labels,
+                                                    qMax(0, int(ids.indexOf(m_selectedInstance ? m_selectedInstance->id() : QString()))),
+                                                    false, &accepted);
+        if (!accepted)
+            return;
+        choice = int(labels.indexOf(selected));
+    }
+    auto* instance = instances->getInstanceById(ids.value(choice));
+    if (!instance || instance->isRunning() || instance->launchController()) {
+        report(tr("Закройте Minecraft или дождитесь завершения запуска выбранной установки."));
+        return;
+    }
+    const auto version = instance->getPackProfile()->getComponentVersion("net.minecraft");
+    if (play && !matchesVersion(entry, version)) {
+        report(tr("Версия выбранной установки изменилась. Выберите установку снова."));
+        return;
+    }
+    if (play && !canDirectConnect(version)) {
+        if (!PhantomVisuals::confirm(this, tr("Список Minecraft"),
+                                    tr("Для этой версии используйте список серверов в игре. Сохранить адрес в выбранной установке?"),
+                                    tr("Сохранить")))
+            return;
+        play = false;
+    }
+    if (!play) {
+        if (instance->window()) {
+            report(tr("Закройте окно редактирования выбранной установки, прежде чем менять её список серверов."));
+            return;
+        }
+        switch (addToGame(instance->gameRoot(), entry)) {
+            case SaveToGameResult::Added:
+                report(tr("Адрес добавлен в список серверов выбранной установки."));
+                break;
+            case SaveToGameResult::AlreadyPresent:
+                report(tr("Адрес уже есть в списке серверов выбранной установки."));
+                break;
+            case SaveToGameResult::Unreadable:
+                report(tr("Не удалось прочитать servers.dat. Исходный файл сохранён."));
+                break;
+            case SaveToGameResult::WriteFailed:
+                report(tr("Не удалось сохранить servers.dat. Проверьте права на запись и попробуйте снова."));
+                break;
+        }
+        return;
+    }
+
+    if (!instance->canLaunch()) {
+        report(tr("Установка сейчас недоступна для запуска."));
+        return;
+    }
+    auto target = std::make_shared<MinecraftTarget>();
+    target->address = address->host;
+    target->port = address->port;
+    target->resolveSrv = !address->explicitPort && !QHostAddress().setAddress(address->host);
+    if (!APPLICATION->launch(instance, LaunchMode::Normal, target)) {
+        report(tr("Не удалось начать запуск. Проверьте, завершены ли другие запуски или обновления."));
+        return;
+    }
+
+    // Prism queues the controller. Record an attempt only once Minecraft logs the connection.
+    auto* controller = instance->launchController();
+    if (controller) {
+        connect(instance, &BaseInstance::launchTaskChanged, controller, [this, entry, target, controller](LaunchTask* launch) {
+            if (!launch)
+                return;
+            auto log = launch->getLogModel();
+            connect(log.get(), &QAbstractItemModel::rowsInserted, controller,
+                    [this, entry, target, log = log.get(), recorded = false](const QModelIndex&, int first, int last) mutable {
+                if (recorded)
+                    return;
+                for (int row = first; row <= last; ++row) {
+                    const auto text = log->index(row, 0).data().toString();
+                    const auto targetText = target->address + ", " + QString::number(target->port);
+                    const auto original = parseAddress(entry.address);
+                    if (text.contains("Connecting to " + targetText, Qt::CaseInsensitive)
+                        || text.contains("Connecting to " + original->host + ", " + QString::number(original->port), Qt::CaseInsensitive)) {
+                        recorded = true;
+                        m_phantomHome->servers()->recordLaunch(entry);
+                        break;
+                    }
+                }
+            });
+        }, Qt::SingleShotConnection);
+    }
+}
+
+void MainWindow::createPhantomServerInstance(const QStringList& supported)
+{
+    if (m_phantomLibrary->installationActive() || !APPLICATION->updatesAreAllowed()) {
+        m_phantomHome->showLibrary();
+        return;
+    }
+    const auto metadata = APPLICATION->metadataIndex()->get("net.minecraft");
+    QStringList available;
+    for (const auto& version : supported) {
+        if (metadata->hasVersion(version))
+            available.append(version);
+    }
+    if (available.isEmpty()) {
+        on_actionAddInstance_triggered();
+        return;
+    }
+    auto versionId = available.constFirst();
+    if (available.size() > 1) {
+        bool accepted = false;
+        versionId = QInputDialog::getItem(this, tr("Создание установки"), tr("Выберите версию Minecraft"), available, 0, false, &accepted);
+        if (!accepted)
+            return;
+    }
+    auto* creation = new VanillaCreationTask(metadata->getVersion(versionId));
+    creation->setName(tr("Minecraft %1").arg(versionId));
+    creation->setGroup(QStringLiteral("Vanilla"));
+    creation->setIcon(QStringLiteral("default"));
+    m_phantomHome->showLibrary();
+    m_phantomLibrary->startInstallation(APPLICATION->instances()->wrapInstanceTask(creation));
 }

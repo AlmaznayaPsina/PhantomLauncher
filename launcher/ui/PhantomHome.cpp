@@ -5,28 +5,22 @@
 #include "PhantomLibrary.h"
 #include "PhantomHome.h"
 #include "PhantomSkins.h"
+#include "PhantomServersPage.h"
 #include "PhantomPackCatalog.h"
 #include "DiscoverPage.h"
 #include "PhantomVisuals.h"
 
 #include <QAction>
-#include <QCheckBox>
 #include <QIcon>
 #include <QPixmap>
 #include <QButtonGroup>
 #include <QFrame>
-#include <QUrl>
 #include <QComboBox>
 #include <QDir>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
-#include <QInputDialog>
-#include <QJsonObject>
 #include <QLabel>
-#include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -56,14 +50,7 @@ const QList<QList<Category>> categories{
         { "magic", "Магия", "Заклинания, ритуалы и магические предметы.", "magic" },
         { "optimization", "Оптимизация", "Моды и сборки для плавной работы Minecraft.", "optimization" },
     },
-    {
-        { "survival", "Выживание", "Сохраняйте адреса серверов выживания.", {} },
-        { "rpg", "RPG", "Храните адреса миров с ролями и заданиями.", {} },
-        { "anarchy", "Анархия", "Сохраняйте серверы со свободными правилами.", {} },
-        { "minigames", "Мини-игры", "Соберите адреса серверов с короткими игровыми режимами.", {} },
-        { "skyblock", "SkyBlock", "Сохраняйте серверы с островами в небе.", {} },
-        { "private", "Приватные серверы", "Сохраните адрес сервера друзей.", {} },
-    },
+    {},
     {
         { "skyblock", "SkyBlock", "Локальные карты с парящими островами.", {} },
         { "one-block", "One Block", "Миры, в которых всё начинается с одного блока.", {} },
@@ -171,6 +158,11 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
         button->setCheckable(true);
         tabs->addButton(button);
         m_tabs.append(button);
+        if (sectionId == Servers) {
+            connect(button, &QToolButton::clicked, this, &PhantomHome::showServers);
+            nav->addWidget(button);
+            continue;
+        }
         auto* menu = new QMenu(button);
         if (sectionId == Vanilla) {
             const QStringList kinds{ tr("Релизы"), tr("Снимки и эксперименты"), tr("Старые версии") };
@@ -195,6 +187,8 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_pages = new QStackedWidget;
     m_discoverPage = new DiscoverPage(m_dataRoot, nullptr, catalog);
     m_pages->addWidget(m_discoverPage);
+    m_serversPage = new PhantomServersPage(m_dataRoot);
+    m_pages->addWidget(m_serversPage);
     m_packCatalog = new PhantomPackCatalog;
     m_pages->addWidget(m_packCatalog);
     connect(m_packCatalog, &PhantomPackCatalog::backRequested, this, [this](bool flame) {
@@ -325,51 +319,6 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
         m_packCatalog->open(query, m_modSource->currentIndex() == 1);
     });
     connect(m_modKind, &QComboBox::currentIndexChanged, this, [this](int index) { m_modSource->setVisible(index == 1); });
-
-    auto* servers = new QWidget;
-    auto* serversLayout = new QVBoxLayout(servers);
-    serversLayout->addWidget(label(tr("Личный список. Публичный каталог пока не подключён.")));
-    m_servers = new QListWidget;
-    m_servers->setAccessibleName(tr("Сохранённые серверы"));
-    m_servers->setFixedHeight(86);
-    serversLayout->addWidget(m_servers);
-    auto* serverRow = new QHBoxLayout;
-    m_favoritesOnly = new QCheckBox(tr("Избранное"));
-    auto* add = new QPushButton(tr("Добавить"));
-    auto* favorite = new QPushButton(tr("В избранное"));
-    auto* join = new QPushButton(tr("Подключиться"));
-    serverRow->addWidget(m_favoritesOnly);
-    serverRow->addStretch();
-    serverRow->addWidget(add);
-    serverRow->addWidget(favorite);
-    serverRow->addWidget(join);
-    serversLayout->addLayout(serverRow);
-    m_controls->addWidget(servers);
-    connect(m_favoritesOnly, &QCheckBox::toggled, this, &PhantomHome::refreshServers);
-    connect(add, &QPushButton::clicked, this, &PhantomHome::addServer);
-    connect(m_servers, &QListWidget::currentItemChanged, this, [this, favorite, join](QListWidgetItem* item) {
-        const bool starred = item && m_serverEntries[item->data(Qt::UserRole).toInt()].toObject()["favorite"].toBool();
-        favorite->setText(starred ? tr("Из избранного") : tr("В избранное"));
-        favorite->setEnabled(item != nullptr);
-        join->setEnabled(item != nullptr);
-    });
-    favorite->setEnabled(false);
-    join->setEnabled(false);
-    connect(favorite, &QPushButton::clicked, this, [this] {
-        const auto* item = m_servers->currentItem();
-        if (!item)
-            return;
-        const int index = item->data(Qt::UserRole).toInt();
-        auto entry = m_serverEntries[index].toObject();
-        entry["favorite"] = !entry["favorite"].toBool();
-        m_serverEntries.replace(index, entry);
-        emit serverEntriesChanged(m_serverEntries);
-        refreshServers();
-    });
-    connect(join, &QPushButton::clicked, this, [this] {
-        if (const auto* item = m_servers->currentItem())
-            emit serverRequested(item->text());
-    });
 
     auto* maps = new QWidget;
     auto* mapsLayout = new QVBoxLayout(maps);
@@ -507,9 +456,7 @@ void PhantomHome::selectCategory(Section section, int index)
     m_tabs[section]->setChecked(true);
     m_libraryButton->setChecked(false);
     m_pages->setCurrentWidget(m_categoriesPage);
-    m_controls->setCurrentIndex(section);
-    if (section == Servers)
-        refreshServers();
+    m_controls->setCurrentIndex(section == Maps ? 2 : int(section));
     const auto& category = categories[section][index];
     refreshCategoryBanner();
     m_title->setText(category.title);
@@ -592,51 +539,12 @@ bool PhantomHome::libraryVisible() const
     return m_pages->currentWidget() == m_library;
 }
 
-void PhantomHome::setServerEntries(const QJsonArray& entries)
+void PhantomHome::showServers()
 {
-    m_serverEntries = entries;
-    refreshServers();
-}
-
-void PhantomHome::refreshServers()
-{
-    if (m_section != Servers)
-        return;
-
-    m_servers->clear();
-    const auto category = categories[Servers][m_category].id;
-    for (int i = 0; i < m_serverEntries.size(); ++i) {
-        const auto entry = m_serverEntries[i].toObject();
-        if (entry["category"].toString() != category || (m_favoritesOnly->isChecked() && !entry["favorite"].toBool()))
-            continue;
-        auto* item = new QListWidgetItem(entry["address"].toString(), m_servers);
-        item->setData(Qt::UserRole, i);
-    }
-    m_servers->setCurrentRow(0);
-}
-
-void PhantomHome::addServer()
-{
-    bool accepted = false;
-    const auto address = QInputDialog::getText(this, tr("Добавить сервер"), tr("Адрес Minecraft (сервер или сервер:порт)"),
-                                               QLineEdit::Normal, {}, &accepted).trimmed();
-    if (!accepted)
-        return;
-    const auto url = QUrl(QStringLiteral("minecraft://") + address, QUrl::StrictMode);
-    if (address.isEmpty() || !url.isValid() || url.host().isEmpty() || !url.path().isEmpty() || url.hasQuery() ||
-        url.hasFragment() || address.contains('@') || url.port(-1) == 0) {
-        QMessageBox::information(this, tr("Некорректный адрес"), tr("Введите имя сервера или адрес вида сервер:порт."));
-        return;
-    }
-
-    const auto category = categories[Servers][m_category].id;
-    for (const auto& value : m_serverEntries) {
-        const auto entry = value.toObject();
-        if (entry["category"].toString() == category && entry["address"].toString().compare(address, Qt::CaseInsensitive) == 0)
-            return;
-    }
-    m_serverEntries.append(QJsonObject{ { "address", address }, { "category", category }, { "favorite", false } });
-    emit serverEntriesChanged(m_serverEntries);
-    m_favoritesOnly->setChecked(false);
-    refreshServers();
+    const bool wasLibrary = libraryVisible();
+    m_pages->setCurrentWidget(m_serversPage);
+    m_libraryButton->setChecked(false);
+    m_tabs[Servers]->setChecked(true);
+    if (wasLibrary)
+        emit libraryVisibilityChanged(false);
 }

@@ -4,18 +4,16 @@
 // Modified by Phantom Launcher on 2026-12-11.
 #pragma once
 
-#include <QJsonArray>
 #include <QStringList>
 #include <QWidget>
 
 class DiscoverPage;
 class PhantomPackCatalog;
+class PhantomServersPage;
 class QAction;
-class QCheckBox;
 class QComboBox;
 class QGraphicsOpacityEffect;
 class QLabel;
-class QListWidget;
 class QMenu;
 class QPropertyAnimation;
 class QPushButton;
@@ -41,11 +39,12 @@ class PhantomHome : public QWidget {
     void setSelectedInstance(const QString& name);
     void setVersions(const QList<QPair<QString, QString>>& versions);
     void setVersionStatus(const QString& text, bool canRetry);
-    void setServerEntries(const QJsonArray& entries);
     void setAnimationsEnabled(bool enabled);
     void showLibrary();
     void showSkins();
     void showDiscover();
+    void showServers();
+    PhantomServersPage* servers() const { return m_serversPage; }
     DiscoverPage* discover() const { return m_discoverPage; }
     PhantomPackCatalog* packCatalog() const { return m_packCatalog; }
     bool libraryVisible() const;
@@ -54,8 +53,6 @@ class PhantomHome : public QWidget {
     void playRequested(const QString& version);
     void versionsRequested();
     void modCatalogRequested(const QString& search);
-    void serverRequested(const QString& address);
-    void serverEntriesChanged(const QJsonArray& entries);
     void animationPreferenceChanged(bool enabled);
     void worldsRequested();
     void newInstanceRequested();
@@ -71,14 +68,13 @@ class PhantomHome : public QWidget {
     void selectCategory(Section section, int index);
     void refreshCategoryBanner();
     void refreshVersions();
-    void refreshServers();
-    void addServer();
     void showProfile();
     void clearUpperSelection();
 
     QString m_dataRoot;
     QWidget* m_library;
     DiscoverPage* m_discoverPage;
+    PhantomServersPage* m_serversPage;
     PhantomPackCatalog* m_packCatalog;
     QWidget* m_categoriesPage;
     QWidget* m_profile;
@@ -107,9 +103,6 @@ class PhantomHome : public QWidget {
     QPushButton* m_play;
     QPushButton* m_retry;
     QAction* m_animations;
-    QListWidget* m_servers;
-    QCheckBox* m_favoritesOnly;
-    QJsonArray m_serverEntries;
     QList<QPair<QString, QString>> m_versions;
     Section m_section = Vanilla;
     bool m_compactBanner = false;

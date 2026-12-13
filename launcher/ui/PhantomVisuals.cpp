@@ -247,6 +247,7 @@ bool confirm(QWidget* parent, const QString& heading, const QString& message, co
     content->setSpacing(12);
     content->addWidget(label(heading, "phantomHeading"));
     auto* body = label(message);
+    body->setTextFormat(Qt::PlainText);
     body->setTextInteractionFlags(Qt::TextSelectableByMouse);
     content->addWidget(body);
     auto* actions = new QHBoxLayout;
@@ -444,7 +445,7 @@ QString tone(const char* dark, bool light)
 QString styleSheet(bool light)
 {
     auto sheet = QStringLiteral(R"(
-        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll, QDialog#discoverZoom {
+        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomServers, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll, QDialog#discoverZoom {
             background: @canvas@; color: @text@; font-family: "Segoe UI"; font-size: 15px;
         }
         QDialog#phantomWelcome QLabel { color: @text@; }
@@ -494,10 +495,10 @@ QString styleSheet(bool light)
         QListWidget#phantomPackResults::item:hover:!selected, QListWidget#phantomLibraryList::item:hover:!selected { background: #252531; }
         QLabel#phantomLibraryCover { background: @surface@; border-radius: 8px; }
         QTabWidget#phantomLibraryTabs::pane, QTabWidget#discoverTabs::pane { background: @surface@; border: 0; border-radius: 8px; margin-top: 3px; }
-        QTabWidget#phantomLibraryTabs QTabBar::tab, QTabWidget#discoverTabs QTabBar::tab { background: #252531; color: @text@;
+        QTabWidget#phantomLibraryTabs QTabBar::tab, QTabWidget#discoverTabs QTabBar::tab, QTabBar#phantomServerTabs::tab { background: #252531; color: @text@;
             border: 1px solid transparent; border-radius: 7px; padding: 7px 12px; margin-right: 4px; }
-        QTabWidget#phantomLibraryTabs QTabBar::tab:selected, QTabWidget#discoverTabs QTabBar::tab:selected { background: #30243F; color: #F1E8FF; }
-        QTabWidget#phantomLibraryTabs QTabBar::tab:focus, QTabWidget#discoverTabs QTabBar::tab:focus { border-color: @focus@; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab:selected, QTabWidget#discoverTabs QTabBar::tab:selected, QTabBar#phantomServerTabs::tab:selected { background: #30243F; color: #F1E8FF; }
+        QTabWidget#phantomLibraryTabs QTabBar::tab:focus, QTabWidget#discoverTabs QTabBar::tab:focus, QTabBar#phantomServerTabs::tab:focus { border-color: @focus@; }
         QFrame#phantomComboPopup, QFrame#phantomLibraryComboPopup { background: @surface@; border: 1px solid #30303A; border-radius: 9px; }
         QListView#phantomComboList { background: @surface@; color: @text@; selection-background-color: #30243F;
                                     selection-color: #F1E8FF; border: none; padding: 5px; outline: 0; }

@@ -815,6 +815,10 @@ SET(LAUNCHER_SOURCES
     modplatform/modrinth/DiscoverCatalog.cpp
     ui/DiscoverPage.h
     ui/DiscoverPage.cpp
+    ui/PhantomServerData.h
+    ui/PhantomServerData.cpp
+    ui/PhantomServersPage.h
+    ui/PhantomServersPage.cpp
     ui/PhantomVisuals.h
     ui/PhantomVisuals.cpp
     ui/PhantomSkins.cpp
