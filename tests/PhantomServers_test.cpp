@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFrame>
 #include <QLineEdit>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QPushButton>
 #include <QScreen>
@@ -311,13 +312,14 @@ class PhantomServersTest : public QObject {
             // Public addresses and game modes from the server operators' websites. Live data is absent.
             auto state = migrateLegacy(custom);
             state.source = root.filePath("capture-catalog.json");
-            QVERIFY(writeFile(state.source, R"({
-                "schema": 1,
-                "servers": [
-                    {"name":"Hypixel","address":"mc.hypixel.net","description":"Bed Wars, SkyBlock","categories":["minigames","skyblock"],"website":"https://hypixel.net/play/"},
-                    {"name":"Wynncraft","address":"play.wynncraft.com","description":"Minecraft MMORPG","categories":["rpg"],"website":"https://wynncraft.com/help"}
-                ]
-            })"));
+            const QJsonArray entries{
+                QJsonObject{ { "name", "Hypixel" }, { "address", "mc.hypixel.net" }, { "description", "Bed Wars, SkyBlock" },
+                             { "categories", QJsonArray{ "minigames", "skyblock" } }, { "website", "https://hypixel.net/play/" } },
+                QJsonObject{ { "name", "Wynncraft" }, { "address", "play.wynncraft.com" }, { "description", "Minecraft MMORPG" },
+                             { "categories", QJsonArray{ "rpg" } }, { "website", "https://wynncraft.com/help" } }
+            };
+            const QJsonDocument catalog(QJsonObject{ { "schema", 1 }, { "servers", entries } });
+            QVERIFY(writeFile(state.source, catalog.toJson()));
             QVERIFY(saveState(root.filePath("phantom-servers.json"), state));
         }
         home.servers()->restore(custom);
@@ -354,8 +356,8 @@ class PhantomServersTest : public QObject {
         QTRY_VERIFY(home.isFullScreen());
         QTRY_COMPARE(home.size(), home.screen()->geometry().size());
         QVERIFY(!area->horizontalScrollBar()->isVisible());
+        QTRY_COMPARE(visibleCards().size(), 2);
         const auto full = visibleCards();
-        QCOMPARE(full.size(), 2);
         QVERIFY(std::all_of(full.cbegin(), full.cend(), [area](QFrame* panel) {
             return area->viewport()->rect().contains(QRect(panel->mapTo(area->viewport(), QPoint()), panel->size()));
         }));
