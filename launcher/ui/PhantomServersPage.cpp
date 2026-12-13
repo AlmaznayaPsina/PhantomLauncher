@@ -170,9 +170,11 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent)
         const QSignalBlocker versionBlock(m_version);
         const QSignalBlocker categoryBlock(m_category);
         const QSignalBlocker searchBlock(m_search);
+        const QSignalBlocker orderBlock(m_order);
         m_search->clear();
         m_version->setCurrentIndex(0);
         m_category->setCurrentIndex(0);
+        m_order->setCurrentIndex(0);
         m_notice.clear();
         reset();
     });

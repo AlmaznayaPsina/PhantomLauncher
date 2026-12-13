@@ -78,6 +78,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPointer>
 #include <QProgressDialog>
 #include <QShortcut>
 #include <QStatusBar>
@@ -2235,7 +2236,8 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
             return;
         choice = int(labels.indexOf(selected));
     }
-    auto* instance = instances->getInstanceById(ids.value(choice));
+    const auto selectedId = ids.value(choice);
+    auto* instance = instances->getInstanceById(selectedId);
     if (!instance || instance->isRunning() || instance->launchController()) {
         report(tr("Закройте Minecraft или дождитесь завершения запуска выбранной установки."));
         return;
@@ -2250,6 +2252,11 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
                                     tr("Для этой версии используйте список серверов в игре. Сохранить адрес в выбранной установке?"),
                                     tr("Сохранить")))
             return;
+        instance = instances->getInstanceById(selectedId);
+        if (!instance || instance->isRunning() || instance->launchController()) {
+            report(tr("Выбранная установка больше не доступна для записи."));
+            return;
+        }
         play = false;
     }
     if (!play) {
@@ -2290,12 +2297,13 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
     // Prism queues the controller. Record an attempt only once Minecraft logs the connection.
     auto* controller = instance->launchController();
     if (controller) {
-        connect(instance, &BaseInstance::launchTaskChanged, controller, [this, entry, target, controller](LaunchTask* launch) {
-            if (!launch)
+        QPointer<PhantomServersPage> page(m_phantomHome->servers());
+        connect(instance, &BaseInstance::launchTaskChanged, controller, [entry, target, page](LaunchTask* launch) {
+            if (!launch || !page)
                 return;
             auto log = launch->getLogModel();
-            connect(log.get(), &QAbstractItemModel::rowsInserted, controller,
-                    [this, entry, target, log = log.get(), recorded = false](const QModelIndex&, int first, int last) mutable {
+            connect(log.get(), &QAbstractItemModel::rowsInserted, page.data(),
+                    [entry, target, page, log = log.get(), recorded = false](const QModelIndex&, int first, int last) mutable {
                 if (recorded)
                     return;
                 const auto original = parseAddress(entry.address);
@@ -2305,8 +2313,7 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
                     if (text.endsWith("Connecting to " + targetText, Qt::CaseInsensitive)
                         || text.endsWith("Connecting to " + original->host + ", " + QString::number(original->port), Qt::CaseInsensitive)) {
                         recorded = true;
-                        auto* page = m_phantomHome->servers();
-                        QTimer::singleShot(0, page, [page, entry] { page->recordLaunch(entry); });
+                        QTimer::singleShot(0, page.data(), [page, entry] { page->recordLaunch(entry); });
                         break;
                     }
                 }
