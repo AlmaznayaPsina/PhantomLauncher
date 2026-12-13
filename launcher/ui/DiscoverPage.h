@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-12.
+// Modified by Phantom Launcher on 2026-12-13.
 #pragma once
 
 #include <functional>
@@ -15,6 +15,7 @@ class QComboBox;
 class QFrame;
 class QGridLayout;
 class QLabel;
+class QLineEdit;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
@@ -53,6 +54,7 @@ class DiscoverPage final : public QWidget {
     void setAdvanced(bool advanced, bool explicitChoice = false);
     void updateFilterSummary();
     Discover::Filters currentFilters() const;
+    void startSearch(const Discover::Filters& filters);
     void request(int offset);
     void setBusy(bool busy);
     void addResults(const QList<Discover::Recommendation>& results, bool more, bool incomplete);
@@ -84,6 +86,11 @@ class DiscoverPage final : public QWidget {
     QFrame* m_hardware;
     QWidget* m_actions;
     QVBoxLayout* m_bannerLayout;
+    QWidget* m_textPanel;
+    QComboBox* m_textVersion;
+    QComboBox* m_textLoader;
+    QComboBox* m_order;
+    QLineEdit* m_text;
     QComboBox* m_version;
     QComboBox* m_loader;
     QLabel* m_status;

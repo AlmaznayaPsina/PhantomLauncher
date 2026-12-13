@@ -2,6 +2,8 @@
 // Modified by Phantom Launcher on 2026-12-13.
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QUrlQuery>
 #include <QJsonArray>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -111,7 +113,7 @@ class DiscoverTest : public QObject {
         QCOMPARE(Discover::assessProject(candidate, query).relevance.tier, Discover::RelevanceTier::Unrelated);
         candidate.description = "An RPG modpack in a medieval open world with bosses.";
         const auto genreOnly = Discover::assessProject(candidate, query);
-        QCOMPARE(genreOnly.relevance.tier, Discover::RelevanceTier::Partial);
+        QCOMPARE(genreOnly.relevance.tier, Discover::RelevanceTier::Recommended);
         candidate.description = "Medieval RPG modpack with a talent tree, bosses and an open world.";
         const auto withExperience = Discover::assessProject(candidate, query);
         QCOMPARE(withExperience.relevance.tier, Discover::RelevanceTier::Recommended);
@@ -121,7 +123,7 @@ class DiscoverTest : public QObject {
         QList<Discover::Recommendation> mixed(10, genreOnly);
         mixed.append(withExperience);
         Discover::sortRecommendations(mixed);
-        QCOMPARE(mixed.size(), 6);
+        QCOMPARE(mixed.size(), 11);
         QCOMPARE(mixed.front().relevance.tier, Discover::RelevanceTier::Recommended);
 
         const Discover::Filters tech{ {}, {}, { "technology" } };
@@ -145,11 +147,11 @@ class DiscoverTest : public QObject {
             "No quests. Without bosses.\n# Roadmap\nStory-driven campaign\n\x60\x60\x60\nBosses\n\x60\x60\x60");
         QCOMPARE(denied.matchedPreferences, QStringList{ "rpg" });
 
-        const Discover::Filters advanced{ {}, {}, { "rpg", "medium", "low-grind", "ru-quests", "hours-100", "mods-300" } };
+        const Discover::Filters advanced{ {}, {}, { "rpg", "medium", "low-grind", "ru-quests", "mods-300" } };
         const auto partial = Discover::assessProject(pack, advanced,
             "Средняя сложность. Минимальный гринд. Квесты переведены на русский.\nThe main story takes over 120 hours.\n350 mods");
-        QCOMPARE(partial.matchedPreferences, (QStringList{ "rpg", "medium", "low-grind", "ru-quests", "hours-100" }));
-        QCOMPARE(partial.relevance.tier, Discover::RelevanceTier::Partial);
+        QCOMPARE(partial.matchedPreferences, (QStringList{ "rpg", "medium", "low-grind", "ru-quests" }));
+        QCOMPARE(partial.relevance.tier, Discover::RelevanceTier::Recommended);
         const auto uncertain = Discover::assessProject(pack, advanced,
             "Russian wiki. 120 hours of development. Quests partially translated to Russian.\nDifficulty: medium\nDifficulty: hard");
         QCOMPARE(uncertain.matchedPreferences, QStringList{ "rpg" });
@@ -169,7 +171,9 @@ class DiscoverTest : public QObject {
         QCOMPARE(full.relevance.weighted, 10000);
         pack.description = "RPG modpack with quests.";
         const auto partial = Discover::assessProject(pack, query);
-        QCOMPARE(partial.relevance.weighted, 5500);
+        QCOMPARE(partial.relevance.weighted, full.relevance.weighted);
+        QVERIFY(partial.relevance.coverage < full.relevance.coverage);
+        QVERIFY(partial.relevance.score() < full.relevance.score());
         QVERIFY(partial.unknown.contains("story"));
         pack.description = "RPG modpack. No quests. Without story.";
         const auto negative = Discover::assessProject(pack, query);
@@ -350,8 +354,10 @@ class DiscoverTest : public QObject {
             QVERIFY2(!results.isEmpty(), qPrintable(scenario.key()));
             // The live catalog may have only partial matches, especially with uncached manifests.
             for (const auto& result : results) {
-                if (result.relevance.tier == Discover::RelevanceTier::Recommended)
-                    QCOMPARE(result.matchedPreferences, filters.preferences);
+                if (result.relevance.tier == Discover::RelevanceTier::Recommended) {
+                    QVERIFY(!result.confirmedPreferences.isEmpty());
+                    QVERIFY(result.contradicted.isEmpty());
+                }
             }
             const auto mains = std::count_if(results.cbegin(), results.cend(), [](const auto& result) {
                 return result.relevance.tier == Discover::RelevanceTier::Recommended;
@@ -400,11 +406,11 @@ class DiscoverTest : public QObject {
             "Quest language: Russian\nRecommended client RAM: 6 GiB\nServer RAM: 16 GiB");
         const Discover::Filters query{ "1.20.1", ModPlatform::Forge,
             { "rpg", "easy", "challenging", "custom-map", "medieval", "quest-chapters", "automation",
-              "bosses", "hours-20", "moderate-grind", "ru-quests", "en-quests" } };
+              "bosses", "moderate-grind", "ru-quests", "en-quests" } };
         const auto pick = Discover::recommend(project(), { candidate }, query, body);
         QVERIFY(pick.has_value());
         QCOMPARE(pick->matchedPreferences,
-                 (QStringList{ "rpg", "custom-map", "medieval", "quest-chapters", "hours-20", "moderate-grind", "ru-quests" }));
+                 (QStringList{ "rpg", "custom-map", "medieval", "quest-chapters", "moderate-grind", "ru-quests" }));
         QCOMPARE(pick->authorEvidence.value("rpg"), QString("**Genre:** RPG"));
         QCOMPARE(pick->authorMemory, QString("Recommended client RAM: 6 GiB"));
         QVERIFY(!pick->estimatedMemoryMiB);
@@ -603,21 +609,73 @@ class DiscoverTest : public QObject {
         QTRY_COMPARE(catalog.offsets, (QList<int>{ 0, stride }));
         QCOMPARE(published, 0);
         catalog.finishRound({ item }, filters, true, false);
+        QTRY_COMPARE(catalog.offsets.back(), 2 * stride);
+        QCOMPARE(published, 0);
+        catalog.finishRound({ item }, filters, true, false);
         QCOMPARE(published, 1);
         QCOMPARE(shown.size(), 1);
 
         catalog.search(filters, stride);
-        QCOMPARE(catalog.offsets.back(), 2 * stride);
+        QCOMPARE(catalog.offsets.back(), 3 * stride);
         catalog.finishRound({ item }, filters, true, false);
         catalog.cancel();
         QCoreApplication::processEvents();
-        QCOMPARE(catalog.offsets.back(), 2 * stride);
+        QCOMPARE(catalog.offsets.back(), 3 * stride);
         QCOMPARE(published, 1);
         catalog.search(filters, stride);
-        QCOMPARE(catalog.offsets.back(), 2 * stride);
+        QCOMPARE(catalog.offsets.back(), 3 * stride);
         catalog.finishRound({ item }, filters, false, false);
         QCOMPARE(published, 2);
         QVERIFY(shown.isEmpty());
+    }
+
+    void indirectSignals()
+    {
+        auto pack = project();
+        pack.categoryIds.clear();
+        const Discover::Filters query{ {}, {}, { "vanilla-plus", "easy", "low-grind" } };
+        pack.description = "Vanilla+ farming, QoL and automation.";
+        const auto plain = Discover::assessProject(pack, query);
+        QCOMPARE(plain.unknown, (QStringList{ "easy", "low-grind" }));
+        const auto probable = Discover::assessProject(pack, query, "Cozy world. Simplified recipes.");
+        QCOMPARE(probable.relatedThemes, plain.unknown);
+        QCOMPARE(probable.confirmedPreferences, QStringList{ "vanilla-plus" });
+        QVERIFY(probable.relevance.score() > plain.relevance.score());
+        const auto hard = Discover::assessProject(pack, query, "Difficulty: hard");
+        QVERIFY(hard.contradicted.contains("easy"));
+        const Discover::Filters expert{ {}, {}, { "challenging", "end-goal", "long-grind" } };
+        const auto inferred = Discover::assessProject(pack, expert, "Expert recipes. Defeat the final boss.");
+        QCOMPARE(inferred.relatedThemes, expert.preferences);
+        QVERIFY(inferred.confirmedPreferences.isEmpty());
+    }
+
+    void textSearch()
+    {
+        auto* catalog = new FakeCatalog;
+        DiscoverPage page({}, nullptr, catalog);
+        page.restoreFilters({ { "genre", "magic" }, { "version", "1.20.1" } });
+        auto* edit = page.findChild<QLineEdit*>("phantomField");
+        QVERIFY(edit);
+        edit->setText("RPG с квестами");
+        action(page, "textSearch")->click();
+        QVERIFY(catalog->query.preferences.isEmpty());
+        QVERIFY(catalog->query.version.isEmpty());
+        QCOMPARE(catalog->query.text, edit->text());
+        auto pack = project();
+        pack.name = "Ancient RPG";
+        QVERIFY(Discover::assessProject(pack, catalog->query).relevance.weighted > 0);
+        pack.name = "Ancient";
+        catalog->query.text = "Ancinet";
+        const auto typo = Discover::assessProject(pack, catalog->query);
+        QVERIFY(typo.relevance.weighted > 0);
+        catalog->query.text = "Ancient";
+        QVERIFY(Discover::assessProject(pack, catalog->query).relevance.score() > typo.relevance.score());
+        catalog->query.text = "A&B + #1";
+        const auto url = Discover::externalSearch(catalog->query);
+        QCOMPARE(url.host(), QString("www.google.com"));
+        QCOMPARE(QUrlQuery(url).queryItemValue("q", QUrl::FullyDecoded), QString("site:curseforge.com/minecraft/modpacks A&B + #1"));
+        const auto keywords = Discover::externalSearch({ {}, {}, { "rpg", "medieval", "ru-quests" } });
+        QVERIFY(QUrlQuery(keywords).queryItemValue("q").endsWith("rpg medieval Russian quests"));
     }
 
     void authorCurrentProgression()

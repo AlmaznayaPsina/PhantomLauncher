@@ -50,11 +50,15 @@ struct Hardware {
     bool operator==(const Hardware&) const = default;
 };
 
+enum class Order { Relevance, Downloads, Updated };
+
 struct Filters {
     QString version;
     ModPlatform::ModLoaderTypes loader;
     QStringList preferences;
     Hardware hardware;
+    QString text;
+    Order order = Order::Relevance;
     bool operator==(const Filters&) const = default;
 };
 
@@ -64,8 +68,10 @@ struct Relevance {
     RelevanceTier tier = RelevanceTier::Browse;
     int weighted = 0;
     int support = 0;
+    int coverage = 0;
+    qint64 sortKey = 0;
 
-    auto score() const { return std::tuple(tier, weighted, support); }
+    auto score() const { return std::tuple(tier, sortKey, support, weighted, coverage); }
 };
 
 struct SearchRoute {
@@ -75,6 +81,7 @@ struct SearchRoute {
     bool operator==(const SearchRoute&) const = default;
 };
 
+QUrl externalSearch(const Filters& filters);
 QList<SearchRoute> searchPlan(const Filters& filters);
 int candidatesPerRoute(qsizetype routeCount);
 
@@ -112,6 +119,7 @@ struct Recommendation {
     QList<ModPlatform::IndexedVersion> compatibleVersions;
     QHash<QString, QString> authorFacts;
     QStringList confirmedPreferences;
+    QHash<QString, QString> hints;
 };
 
 Recommendation assessProject(const ModPlatform::IndexedPack& project, const Filters& filters, const QString& authorBody = {});
@@ -134,6 +142,7 @@ class Catalog : public QObject {
 
    signals:
     void pageReady(const QList<Discover::Recommendation>& results, bool hasNextPage, bool incomplete);
+    void progress(const QString& message);
     void failed(const QString& message);
 
    protected:
@@ -156,7 +165,7 @@ class Catalog : public QObject {
     QList<Recommendation> m_batch;
     int m_nextOffset = 0;
     int m_roundOffset = 0;
-    bool m_expanded = false;
+    int m_expansions = 0;
     bool m_incomplete = false;
     quint64 m_searchGeneration = 0;
 };

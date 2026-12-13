@@ -1,4 +1,4 @@
-# Modified by Phantom Launcher on 2026-12-12.
+# Modified by Phantom Launcher on 2026-12-13.
 """Capture live Modrinth candidates and file metadata for the Discover quality test."""
 
 import concurrent.futures
@@ -21,7 +21,7 @@ SCENARIOS = {
         [("rpg progression", [], False), ("rpg open world", [], False), ("rpg skill", [], False), ("rpg", [], True)],
     ),
     "medieval-rpg": (
-        ["rpg", "character-progression", "medieval", "bosses", "medium", "low-grind", "hours-100", "mods-300", "ru-quests"],
+        ["rpg", "character-progression", "medieval", "bosses", "medium", "low-grind", "mods-300", "ru-quests"],
         [("rpg progression", [], False), ("medieval rpg", [], False), ("rpg bosses", [], False),
          ("rpg skill", [], False), ("rpg", [], True)],
     ),
@@ -63,7 +63,7 @@ def main():
     version_ids = set()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
         for name, (preferences, routes) in SCENARIOS.items():
-            limit = min(25, 75 // len(routes))
+            limit = min(25, 150 // len(routes))
 
             def search(request):
                 offset, route = request

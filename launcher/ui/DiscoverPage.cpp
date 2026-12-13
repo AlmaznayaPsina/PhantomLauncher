@@ -16,6 +16,7 @@
 #include <QImageReader>
 #include <QJsonArray>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
@@ -112,10 +113,6 @@ QString tagName(const QString& tag)
         { "long-grind", QObject::tr("Долгая прогрессия") },
         { "ru-quests", QObject::tr("Русский") },
         { "en-quests", QObject::tr("Английский") },
-        { "hours-0", QObject::tr("До 20 ч") },
-        { "hours-20", QObject::tr("20–49 ч") },
-        { "hours-50", QObject::tr("50–99 ч") },
-        { "hours-100", QObject::tr("100+ ч") },
         { "mods-0", QObject::tr("До 50") },
         { "mods-50", QObject::tr("50–149") },
         { "mods-150", QObject::tr("150–299") },
@@ -134,8 +131,6 @@ QString matchName(const QString& id)
         return QObject::tr("Гринд · %1").arg(tagName(id));
     if (id.endsWith("-quests") && (id.startsWith("ru-") || id.startsWith("en-")))
         return QObject::tr("Язык квестов · %1").arg(tagName(id));
-    if (id.startsWith("hours-"))
-        return QObject::tr("Основной сюжет · %1").arg(tagName(id));
     if (id.startsWith("mods-"))
         return QObject::tr("Файлы модов · %1").arg(tagName(id));
     if (id == "easy" || id == "medium")
@@ -344,6 +339,15 @@ class DiscoverResultCard final : public QFrame {
                 chips->addWidget(label(matchName(preference), "discoverMatch"));
             content->addLayout(chips);
         }
+        QStringList notes;
+        if (!result.relatedThemes.isEmpty())
+            notes << tr("Вероятно · %1").arg(matchName(result.relatedThemes.first()));
+        if (!result.unknown.isEmpty())
+            notes << tr("Нет данных · %1").arg(result.unknown.size());
+        if (!result.contradicted.isEmpty())
+            notes << tr("Расхождения · %1").arg(result.contradicted.size());
+        if (!notes.isEmpty())
+            content->addWidget(label(notes.join("   "), "phantomMuted"));
         content->addStretch();
         auto* actions = new QHBoxLayout;
         actions->addWidget(details);
@@ -447,6 +451,64 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     tagline->setStyleSheet("color: #E0E0E8;");
     bannerLayout->addWidget(tagline);
 
+    m_textPanel = panel();
+    auto* textLayout = new QVBoxLayout(m_textPanel);
+    auto* searchRow = new QHBoxLayout;
+    m_text = new QLineEdit;
+    m_text->setObjectName("phantomField");
+    m_text->setPlaceholderText(tr("Название, описание или тема сборки"));
+    m_text->setAccessibleName(tr("Поиск сборок"));
+    m_text->setMaxLength(120);
+    m_text->setClearButtonEnabled(true);
+    searchRow->addWidget(m_text, 1);
+    auto* find = button(tr("Найти"), "phantomPrimary");
+    find->setProperty("discoverAction", "textSearch");
+    find->setEnabled(false);
+    searchRow->addWidget(find);
+    textLayout->addLayout(searchRow);
+    auto* options = new QHBoxLayout;
+    auto option = [&](const QString& name) {
+        auto* combo = new QComboBox;
+        combo->setObjectName("phantomField");
+        combo->setAccessibleName(name);
+        combo->setToolTip(name);
+        PhantomVisuals::prepareComboBox(combo);
+        options->addWidget(combo, 1);
+        return combo;
+    };
+    m_textVersion = option(tr("Версия Minecraft"));
+    m_textVersion->addItem(tr("Все версии"), QString());
+    m_textLoader = option(tr("Загрузчик"));
+    m_textLoader->addItem(tr("Все загрузчики"), 0);
+    m_order = option(tr("Сортировка"));
+    m_order->addItems({ tr("По релевантности"), tr("По популярности"), tr("По обновлению") });
+    textLayout->addLayout(options);
+    auto external = [&](QVBoxLayout* layout) {
+        auto* row = new QHBoxLayout;
+        auto* link = button(tr("Искать на CurseForge ↗"));
+        row->addWidget(link);
+        row->addWidget(label(tr("Внешний поиск в браузере"), "phantomMuted"), 1);
+        layout->addLayout(row);
+        return link;
+    };
+    auto* web = external(textLayout);
+    web->setEnabled(false);
+    connect(m_text, &QLineEdit::textChanged, this, [find, web](const QString& value) {
+        find->setEnabled(!value.trimmed().isEmpty());
+        web->setEnabled(find->isEnabled());
+    });
+    auto textFilters = [this] {
+        Discover::Filters filters{};
+        filters.text = m_text->text().trimmed();
+        filters.version = m_textVersion->currentData().toString();
+        filters.loader = static_cast<ModPlatform::ModLoaderType>(m_textLoader->currentData().toInt());
+        filters.order = static_cast<Discover::Order>(m_order->currentIndex());
+        return filters;
+    };
+    connect(m_text, &QLineEdit::returnPressed, find, &QPushButton::click);
+    connect(find, &QPushButton::clicked, this, [this, textFilters] { startSearch(textFilters()); });
+    connect(web, &QPushButton::clicked, this, [textFilters] { openWebLink(Discover::externalSearch(textFilters())); });
+
     m_filters = panel();
     m_filters->setProperty("discoverFilters", true);
     m_filters->setFocusPolicy(Qt::StrongFocus);
@@ -500,7 +562,6 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     chips(criteria, tr("Мир"), { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" });
     chips(criteria, tr("Атмосфера"), { "medieval", "fantasy", "post-apocalyptic", "modern" });
     chips(criteria, tr("Механики"), { "bosses", "new-combat", "realistic-survival", "automation", "building", "magic" });
-    chips(criteria, tr("Основной сюжет · время"), { "hours-0", "hours-20", "hours-50", "hours-100" });
     chips(criteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
     chips(criteria, tr("Обязательные файлы модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
     chips(criteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
@@ -514,6 +575,8 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_loader->addItem(tr("Любой"), 0);
     for (const auto loader : { ModPlatform::Forge, ModPlatform::Fabric, ModPlatform::NeoForge, ModPlatform::Quilt })
         m_loader->addItem(ModPlatform::getModLoaderAsString(loader), static_cast<int>(loader));
+    for (int i = 1; i < m_loader->count(); ++i)
+        m_textLoader->addItem(m_loader->itemText(i), m_loader->itemData(i));
     filters->addWidget(m_requirements);
     filters->addWidget(label(tr("Все параметры необязательны."), "phantomMuted"));
 
@@ -593,6 +656,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_search = button(tr("Подобрать сборки"), "phantomPrimary");
     m_search->setProperty("discoverAction", "search");
     actions->addWidget(m_search, 1);
+    connect(external(filters), &QPushButton::clicked, this, [this] {
+        openWebLink(Discover::externalSearch(currentFilters()));
+    });
     filters->addWidget(bottom);
     setBusy(false);
     m_resultsPanel->hide();
@@ -604,18 +670,16 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     connect(m_edit, &QPushButton::clicked, this, [this] {
         m_showResults = false;
         updateLayout();
-        m_scroll->ensureWidgetVisible(m_filters);
-        (m_advanced->isChecked() ? m_advanced : m_quick)->setFocus();
+        if (m_query.text.isEmpty()) {
+            m_scroll->ensureWidgetVisible(m_modes);
+            (m_advanced->isChecked() ? m_advanced : m_quick)->setFocus();
+        } else {
+            m_text->setFocus();
+            m_scroll->verticalScrollBar()->setValue(0);
+        }
     });
-    connect(m_search, &QPushButton::clicked, this, [this] {
-        m_query = currentFilters();
-        qDeleteAll(std::exchange(m_cards, {}));
-        m_seenProjects.clear();
-        m_recommendations->hide();
-        m_partial->hide();
-        m_hasMore = false;
-        request(0);
-    });
+    connect(m_search, &QPushButton::clicked, this, [this] { startSearch(currentFilters()); });
+    connect(m_catalog, &Discover::Catalog::progress, m_status, &QLabel::setText);
     connect(m_more, &QPushButton::clicked, this, [this] { request(m_offset + ResourceAPI::SearchPageSize); });
     connect(m_cancel, &QPushButton::clicked, this, [this] {
         m_catalog->cancel();
@@ -637,6 +701,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     auto* column = new QVBoxLayout(m_searchColumn);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(12);
+    column->addWidget(m_textPanel);
     column->addWidget(m_modes);
     column->addWidget(m_filters);
     column->addWidget(m_resultsPanel);
@@ -698,6 +763,7 @@ void DiscoverPage::updateLayout()
         m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1);
     m_presentation->setVisible(!m_resultsLayout);
     m_resultsPanel->setVisible(m_resultsLayout);
+    m_textPanel->setVisible(!m_resultsLayout);
     m_modes->setVisible(!m_resultsLayout);
     m_filters->setVisible(!m_resultsLayout);
     m_filterSummary->setVisible(m_resultsLayout);
@@ -737,6 +803,8 @@ void DiscoverPage::refreshBanner()
 void DiscoverPage::updateFilterSummary()
 {
     QStringList filters;
+    if (!m_query.text.isEmpty())
+        filters << tr("«%1»").arg(m_query.text) << m_order->currentText();
     for (const auto& preference : m_query.preferences)
         filters.append(tagName(preference));
     if (!m_query.version.isEmpty())
@@ -748,6 +816,14 @@ void DiscoverPage::updateFilterSummary()
 
 void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
 {
+    const auto textVersion = m_textVersion->currentData();
+    m_textVersion->clear();
+    m_textVersion->addItem(tr("Все версии"), QString());
+    for (const auto& [version, type] : versions) {
+        if (type == "release")
+            m_textVersion->addItem(version, version);
+    }
+    m_textVersion->setCurrentIndex(qMax(0, m_textVersion->findData(textVersion)));
     const auto selected = m_version->currentData().toString();
     const QSignalBlocker blocker(m_version);
     m_version->clear();
@@ -799,8 +875,12 @@ QJsonObject DiscoverPage::savedFilters() const
 Discover::Filters DiscoverPage::currentFilters() const
 {
     QStringList preferences;
-    for (const auto& tag : savedFilters().value("preferences").toArray())
-        preferences.append(tag.toString());
+    const bool advanced = m_advanced->isChecked();
+    for (const auto* chip : m_preferences) {
+        if (chip->isChecked() && (advanced || !m_requirements->isAncestorOf(chip)))
+            preferences.append(chip->property("preference").toString());
+    }
+    preferences.removeDuplicates();
     Discover::Hardware pc;
     if (!preferences.isEmpty() && APPLICATION_DYN && APPLICATION->settings()) {
         pc.totalMiB = static_cast<int>(HardwareInfo::totalRamMiB());
@@ -815,8 +895,21 @@ Discover::Filters DiscoverPage::currentFilters() const
         pc.videoMiB = adapter.second;
 #endif
     }
+    if (!advanced)
+        return { {}, {}, preferences, pc };
     return { m_version->currentData().toString(),
              static_cast<ModPlatform::ModLoaderType>(m_loader->currentData().toInt()), preferences, pc };
+}
+
+void DiscoverPage::startSearch(const Discover::Filters& filters)
+{
+    m_query = filters;
+    qDeleteAll(std::exchange(m_cards, {}));
+    m_seenProjects.clear();
+    m_recommendations->hide();
+    m_partial->hide();
+    m_hasMore = false;
+    request(0);
 }
 
 void DiscoverPage::request(int offset)
@@ -848,7 +941,6 @@ void DiscoverPage::setBusy(bool busy)
 
 void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bool more, bool incomplete)
 {
-    const int previousScroll = m_scroll->verticalScrollBar()->value();
     for (const auto& item : results) {
         const auto id = item.project.addonId.toString();
         if (id.isEmpty() || m_seenProjects.contains(id) || item.relevance.tier == Discover::RelevanceTier::Unrelated)
@@ -880,12 +972,14 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
     }
     m_status->setText(status);
     m_status->setVisible(!status.isEmpty());
-    m_scroll->verticalScrollBar()->setValue(previousScroll);
+
     if (m_requestedOffset == 0) {
-        if (!m_cards.isEmpty())
-            m_cards.first()->details->setFocus();
-        else
-            m_edit->setFocus();
+        m_edit->setFocus();
+        m_scroll->verticalScrollBar()->setValue(0);
+        QTimer::singleShot(0, this, [this] {
+            if (m_showResults && !m_detailPage)
+                m_scroll->verticalScrollBar()->setValue(0);
+        });
     }
 }
 
@@ -1015,6 +1109,10 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
         explain(tr("Предположительно подходит · %1"), result.relatedThemes);
         explain(tr("Не совпадает · %1"), result.contradicted);
         explain(tr("Недостаточно данных · %1"), result.unknown);
+        for (const auto& id : result.relatedThemes) {
+            if (result.hints.contains(id))
+                overview->addWidget(label(tr("%1 · «%2»").arg(matchName(id), result.hints.value(id)), "phantomMuted"));
+        }
         for (const auto& note : result.hardwareNotes)
             overview->addWidget(label(note, "phantomMuted"));
     }
@@ -1039,7 +1137,6 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
     }
     const QList<QPair<QString, QStringList>> authorFields{
         { tr("Сложность"), { "easy", "medium", "challenging" } },
-        { tr("Длительность основного сюжета"), { "hours-0", "hours-20", "hours-50", "hours-100" } },
         { tr("Язык квестов"), { "ru-quests", "en-quests" } },
     };
     for (const auto& [name, ids] : authorFields) {
