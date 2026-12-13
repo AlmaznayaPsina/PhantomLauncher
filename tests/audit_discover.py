@@ -22,7 +22,7 @@ SCENARIOS = {
     ),
     "medieval-rpg": (
         ["rpg", "character-progression", "medieval", "bosses", "medium", "low-grind", "mods-300", "ru-quests"],
-        [("rpg progression", [], False), ("medieval rpg", [], False), ("rpg bosses", [], False),
+        [("рпг квесты", [], False), ("rpg progression", [], False), ("medieval rpg", [], False), ("rpg bosses", [], False),
          ("rpg skill", [], False), ("rpg", [], True)],
     ),
     "technology": (["technology"], [("automation", ["technology"], False), ("tech", ["technology"], False), ("", ["technology"], True)]),

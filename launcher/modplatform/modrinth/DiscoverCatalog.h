@@ -163,6 +163,9 @@ class Catalog : public QObject {
     QSet<QString> m_publishedProjects;
     QSet<QString> m_batchProjects;
     QList<Recommendation> m_batch;
+    QList<Recommendation> m_remaining;
+    QList<Recommendation> m_pendingRemaining;
+    bool m_remoteMore = false;
     int m_nextOffset = 0;
     int m_roundOffset = 0;
     int m_expansions = 0;

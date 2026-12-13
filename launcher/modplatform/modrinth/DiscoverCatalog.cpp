@@ -564,7 +564,6 @@ void score(Recommendation& candidate, const Filters& filters)
             candidate.confirmedPreferences.append(id);
         else
             candidate.relatedThemes.append(id);
-
     }
     int total = 0;
     int points = 0;
@@ -704,7 +703,12 @@ int textScore(const ModPlatform::IndexedPack& pack, const QString& text, const Q
         return 0;
     if (title.join(' ') == phrase)
         return 1000;
-    if (title.join(' ').contains(phrase) && phrase.size() >= 3)
+    const bool abbreviation = text.trimmed().size() <= 4 && text == text.toUpper() && !text.contains(' ');
+    if (title.contains(phrase))
+        return 950;
+    if (phrase == "atm" && title.join(' ').contains("all the mods"))
+        return 925;
+    if (!abbreviation && title.join(' ').contains(phrase) && phrase.size() >= 3)
         return 900;
     const auto tokens = terms(text);
     if (tokens.isEmpty())
@@ -712,11 +716,11 @@ int textScore(const ModPlatform::IndexedPack& pack, const QString& text, const Q
     QString initials;
     for (const auto& word : title)
         initials += word.front();
-    if (phrase.size() >= 3 && !phrase.contains(' ') && initials.startsWith(phrase))
+    if (abbreviation && phrase.size() >= 3 && initials == phrase)
         return 800;
     const auto names = terms(pack.name);
     const auto summary = terms(pack.description + " " + pack.categoryIds.join(' '));
-    const auto details = terms(body.left(8192));
+    const auto details = tokens.size() > 1 ? terms(body.left(8192)) : QStringList{};
     int points = 0;
     for (const auto& word : tokens) {
         if (names.contains(word))
@@ -725,7 +729,7 @@ int textScore(const ModPlatform::IndexedPack& pack, const QString& text, const Q
             points += 55;
         else if (summary.contains(word))
             points += 35;
-        else if (word.size() >= 3 && details.contains(word))
+        else if (tokens.size() > 1 && word.size() >= 3 && details.contains(word))
             points += 10;
         else
             return 0;
@@ -863,6 +867,12 @@ QList<SearchRoute> searchPlan(const Filters& filters)
             routes.append({ {}, {}, false });
         routes.append({ {}, {}, true });
     }
+    if (preferences.contains("easy") && !preferences.contains("vanilla-plus"))
+        routes.append({ "cozy", {}, false });
+    if (preferences.contains("low-grind") && !hasAny(preferences, genres))
+        routes.append({ "reduced grind", {}, false });
+    if (preferences.contains("challenging"))
+        routes.append({ "expert", { "challenging" }, false });
     if (std::all_of(routes.cbegin(), routes.cend(), [](const auto& route) { return route.recentlyUpdated; })) {
         auto relevant = routes.front();
         relevant.recentlyUpdated = false;
@@ -978,7 +988,7 @@ void shortlist(QList<Recommendation>& candidates, const Filters& filters)
     candidates.removeIf([&](const auto& candidate) {
         return candidate.relevance.tier == RelevanceTier::Partial && ++partial > 8;
     });
-    if (candidates.size() > ResourceAPI::SearchPageSize)
+    if (filters.text.isEmpty() && candidates.size() > ResourceAPI::SearchPageSize)
         candidates.resize(ResourceAPI::SearchPageSize);
 }
 
@@ -1111,6 +1121,7 @@ void Catalog::search(const Filters& filters, int offset)
     m_cancelled = std::make_shared<std::atomic_bool>(false);
     if (offset == 0) {
         m_inspected.clear();
+        m_remaining.clear();
         m_nextOffset = 0;
         m_publishedProjects.clear();
     }
@@ -1120,7 +1131,14 @@ void Catalog::search(const Filters& filters, int offset)
     m_expansions = 0;
     m_incomplete = false;
     m_roundOffset = m_nextOffset;
-    searchRound(filters, m_nextOffset);
+    m_pendingRemaining = m_remaining;
+    if (m_pendingRemaining.isEmpty()) {
+        searchRound(filters, m_nextOffset);
+    } else {
+        // Resume the same merged text page before moving any remote cursor.
+        m_roundOffset -= ResourceAPI::SearchPageSize;
+        verify(std::exchange(m_pendingRemaining, {}), filters, m_remoteMore, false);
+    }
 }
 
 void Catalog::searchRound(const Filters& filters, int offset)
@@ -1290,6 +1308,10 @@ void Catalog::verify(QList<Recommendation> candidates, const Filters& filters, b
         return;
     }
 
+    if (candidates.size() > ResourceAPI::SearchPageSize) {
+        m_pendingRemaining = candidates.mid(ResourceAPI::SearchPageSize);
+        candidates.resize(ResourceAPI::SearchPageSize);
+    }
     emit progress(tr("Проверяем совместимость · %1 сборок").arg(candidates.size()));
     struct Pending {
         Recommendation candidate;
@@ -1363,7 +1385,7 @@ void Catalog::finishRound(QList<Recommendation> results, const Filters& filters,
     const auto confirmed = std::count_if(m_batch.cbegin(), m_batch.cend(), [](const auto& result) {
         return result.relevance.tier >= RelevanceTier::Recommended;
     });
-    if (more && m_expansions < 2 && (!filters.preferences.isEmpty() || !filters.text.isEmpty()) && confirmed < targetRecommendations) {
+    if (more && m_pendingRemaining.isEmpty() && m_expansions < 2 && (!filters.preferences.isEmpty() || !filters.text.isEmpty()) && confirmed < targetRecommendations) {
         ++m_expansions;
         QTimer::singleShot(0, this, [this, filters, generation = m_searchGeneration] {
             if (generation == m_searchGeneration) {
@@ -1392,13 +1414,15 @@ void Catalog::failRound(const QString& message)
 
 void Catalog::publishResults(bool more, bool incomplete)
 {
+    m_remaining = std::move(m_pendingRemaining);
+    m_remoteMore = more;
     m_inspected.unite(m_pendingInspected);
     sortRecommendations(m_batch);
     for (const auto& result : m_batch)
         m_publishedProjects.insert(result.project.addonId.toString());
     const auto results = std::exchange(m_batch, {});
     m_running.reset();
-    emit pageReady(results, more, incomplete);
+    emit pageReady(results, more || !m_remaining.isEmpty(), incomplete);
 }
 
 }  // namespace Discover

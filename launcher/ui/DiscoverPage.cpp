@@ -30,6 +30,7 @@
 #include <QTextBrowser>
 #include <QTimer>
 #include <QTreeWidget>
+#include <algorithm>
 #include <utility>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
@@ -332,7 +333,7 @@ class DiscoverResultCard final : public QFrame {
         content->addWidget(label(result.project.name, "discoverPanelTitle"));
         content->addWidget(label(versionDetails(result.file), "phantomMuted"));
         const auto description = summary(result.project.description);
-        content->addWidget(label(description.size() > 260 ? description.left(257).trimmed() + QStringLiteral("…") : description));
+        content->addWidget(label(description.size() > 260 ? description.left(257).trimmed() + QStringLiteral("…") : description, "phantomMuted"));
         if (!result.confirmedPreferences.isEmpty()) {
             auto* chips = new PhantomVisuals::ChipLayout;
             for (const auto& preference : result.confirmedPreferences)
@@ -492,6 +493,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         return link;
     };
     auto* web = external(textLayout);
+    web->setProperty("discoverAction", "externalText");
     web->setEnabled(false);
     connect(m_text, &QLineEdit::textChanged, this, [find, web](const QString& value) {
         find->setEnabled(!value.trimmed().isEmpty());
@@ -632,7 +634,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
 
     m_status = label({}, "phantomMuted");
     m_status->setObjectName("phantomDiscoverStatus");
-    results->addWidget(m_status);
+    results->insertWidget(2, m_status);
     m_more = button(tr("Найти ещё сборки"));
     m_more->setProperty("discoverAction", "more");
     results->addWidget(m_more, 0, Qt::AlignLeft);
@@ -656,7 +658,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_search = button(tr("Подобрать сборки"), "phantomPrimary");
     m_search->setProperty("discoverAction", "search");
     actions->addWidget(m_search, 1);
-    connect(external(filters), &QPushButton::clicked, this, [this] {
+    auto* externalPreferences = external(filters);
+    externalPreferences->setProperty("discoverAction", "externalPreferences");
+    connect(externalPreferences, &QPushButton::clicked, this, [this] {
         openWebLink(Discover::externalSearch(currentFilters()));
     });
     filters->addWidget(bottom);
@@ -956,6 +960,12 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
         });
         m_cards.append(card);
     }
+    if (!m_query.text.isEmpty() && m_requestedOffset > 0) {
+        std::stable_sort(m_cards.begin(), m_cards.end(), [](const auto* a, const auto* b) {
+            return a->result.relevance.score() > b->result.relevance.score();
+        });
+        m_cardColumns = 0;
+    }
     m_offset = m_requestedOffset;
     m_hasMore = more;
     setBusy(false);
@@ -973,7 +983,7 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
     m_status->setText(status);
     m_status->setVisible(!status.isEmpty());
 
-    if (m_requestedOffset == 0) {
+    if (!m_detailPage) {
         m_edit->setFocus();
         m_scroll->verticalScrollBar()->setValue(0);
         QTimer::singleShot(0, this, [this] {

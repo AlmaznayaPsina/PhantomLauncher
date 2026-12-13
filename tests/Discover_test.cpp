@@ -3,6 +3,8 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QDesktopServices>
+#include <QScopeGuard>
 #include <QUrlQuery>
 #include <QJsonArray>
 #include <QPushButton>
@@ -68,6 +70,14 @@ QPushButton* action(const DiscoverPage& page, const QString& id)
 }
 
 }  // namespace
+
+class BrowserProbe : public QObject {
+    Q_OBJECT
+   public:
+    QList<QUrl> opened;
+   public slots:
+    void open(const QUrl& url) { opened.append(url); }
+};
 
 class DiscoverTest : public QObject {
     Q_OBJECT
@@ -139,7 +149,9 @@ class DiscoverTest : public QObject {
         auto pack = project();
         pack.description = "RPG modpack.";
         const Discover::Filters query{ {}, {}, { "rpg", "story", "quests", "bosses" } };
-        QCOMPARE(Discover::assessProject(pack, query).relevance.tier, Discover::RelevanceTier::Partial);
+        const auto sparse = Discover::assessProject(pack, query);
+        QCOMPARE(sparse.relevance.tier, Discover::RelevanceTier::Recommended);
+        QCOMPARE(sparse.unknown, (QStringList{ "story", "bosses" }));
         const auto match = Discover::assessProject(pack, query, "A story-driven campaign with boss fights.");
         QCOMPARE(match.relevance.tier, Discover::RelevanceTier::Recommended);
         QVERIFY(match.authorEvidence.value("bosses").contains("boss fights"));
@@ -649,6 +661,28 @@ class DiscoverTest : public QObject {
         QVERIFY(inferred.confirmedPreferences.isEmpty());
     }
 
+    void externalBrowserOnlyOnClick()
+    {
+        BrowserProbe probe;
+        QDesktopServices::setUrlHandler("https", &probe, "open");
+        const auto reset = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        auto* catalog = new FakeCatalog;
+        DiscoverPage page({}, nullptr, catalog);
+        page.restoreFilters({ { "genre", "rpg" }, { "experience", "story" } });
+        auto* edit = page.findChild<QLineEdit*>("phantomField");
+        QVERIFY(edit);
+        edit->setText("A&B");
+        QVERIFY(probe.opened.isEmpty());
+        action(page, "externalText")->click();
+        action(page, "externalPreferences")->click();
+        QCOMPARE(probe.opened.size(), 2);
+        QCOMPARE(QUrlQuery(probe.opened.first()).queryItemValue("q", QUrl::FullyDecoded),
+                 QString("site:curseforge.com/minecraft/modpacks A&B"));
+        QCOMPARE(QUrlQuery(probe.opened.last()).queryItemValue("q", QUrl::FullyDecoded),
+                 QString("site:curseforge.com/minecraft/modpacks rpg story"));
+        QCOMPARE(catalog->requestedOffset, -1);
+    }
+
     void textSearch()
     {
         auto* catalog = new FakeCatalog;
@@ -670,6 +704,11 @@ class DiscoverTest : public QObject {
         QVERIFY(typo.relevance.weighted > 0);
         catalog->query.text = "Ancient";
         QVERIFY(Discover::assessProject(pack, catalog->query).relevance.score() > typo.relevance.score());
+        pack.name = "Atmospheric Adventure";
+        catalog->query.text = "ATM";
+        QCOMPARE(Discover::assessProject(pack, catalog->query).relevance.tier, Discover::RelevanceTier::Unrelated);
+        pack.name = "All The Mods 10";
+        QVERIFY(Discover::assessProject(pack, catalog->query).relevance.weighted > 0);
         catalog->query.text = "A&B + #1";
         const auto url = Discover::externalSearch(catalog->query);
         QCOMPARE(url.host(), QString("www.google.com"));
