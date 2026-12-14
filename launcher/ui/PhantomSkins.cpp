@@ -77,7 +77,7 @@ PhantomSkins::PhantomSkins(const QString& dataRoot, QWidget* parent)
     m_title = label({}, "phantomHeading");
     m_title->setWordWrap(false);
     m_title->setMinimumWidth(90);
-    m_title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_title->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     header->addWidget(m_title, 1);
     m_model = new QComboBox;
     m_model->setObjectName("phantomField");
