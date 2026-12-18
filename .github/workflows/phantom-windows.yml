@@ -1,9 +1,9 @@
-# Modified by Phantom Launcher on 2026-12-13.
+# Modified by Phantom Launcher on 2026-12-18.
 name: Phantom Windows x64
 
 on:
   push:
-    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers]
+    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix]
     paths-ignore: [PROGRESS.md]
   pull_request:
   merge_group:
@@ -91,17 +91,31 @@ jobs:
           QT_SCALE_FACTOR: '1'
         shell: pwsh
         run: |
-          & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomServers_test layout -platform "offscreen:configfile=visual-data/display-1680x1050.json"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:GITHUB_REF_NAME -eq 'phantom-build27-fix') {
+            $env:PHANTOM_SERVERS_SNAPSHOT = "$PWD/visual-data/servers-public.json"
+            curl.exe --fail --silent --show-error --retry 2 --retry-delay 2 --max-time 25 -H 'Accept: application/json' "https://minecraftserve.rs/api/servers?edition=java&per=24&page=1" -o $env:PHANTOM_SERVERS_SNAPSHOT
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $captureRoot = $env:PHANTOM_SERVERS_CAPTURES
+            foreach ($size in '1280x720', '1920x1080') {
+              $env:PHANTOM_SERVERS_WINDOW_SIZE = $size
+              $env:PHANTOM_SERVERS_CAPTURES = Join-Path $captureRoot $size
+              & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomServers_test layout -platform "offscreen:configfile=visual-data/display-$size.json"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          } else {
+            & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomServers_test layout -platform "offscreen:configfile=visual-data/display-1680x1050.json"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Upload Servers screenshots
         uses: actions/upload-artifact@v7
         with:
           name: Phantom-Build27-Servers-screenshots
-          path: server-captures/*.png
+          path: server-captures/**/*.png
           if-no-files-found: error
 
       - name: Package portable ZIP
+        id: package
         shell: pwsh
         run: |
           $destination = Join-Path $PWD 'install-portable'
@@ -119,13 +133,15 @@ jobs:
           $paths = Get-ChildItem -LiteralPath $destination -File -Recurse |
             ForEach-Object { [IO.Path]::GetRelativePath($destination, $_.FullName).Replace('\', '/') }
           $paths + 'manifest.txt' | Set-Content -Encoding utf8 (Join-Path $destination 'manifest.txt')
-          Compress-Archive -Path "$destination/*" -DestinationPath PhantomLauncher-Build27-Windows-x64.zip
-          $checksum = (Get-FileHash PhantomLauncher-Build27-Windows-x64.zip -Algorithm SHA256).Hash
+          $archive = if ($env:GITHUB_REF_NAME -eq 'phantom-build27-fix') { 'PhantomLauncher-Build27-Fix-Windows-x64.zip' } else { 'PhantomLauncher-Build27-Windows-x64.zip' }
+          Compress-Archive -Path "$destination/*" -DestinationPath $archive
+          $checksum = (Get-FileHash $archive -Algorithm SHA256).Hash
           "SHA-256: $checksum" | Add-Content $env:GITHUB_STEP_SUMMARY
+          "archive=$archive" | Add-Content $env:GITHUB_OUTPUT
 
       - name: Upload portable ZIP
         uses: actions/upload-artifact@v7
         with:
-          path: PhantomLauncher-Build27-Windows-x64.zip
+          path: ${{ steps.package.outputs.archive }}
           archive: false
           if-no-files-found: error

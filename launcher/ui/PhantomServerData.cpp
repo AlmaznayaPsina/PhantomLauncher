@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-13.
+// Modified by Phantom Launcher on 2026-12-18.
 #include "PhantomServerData.h"
 
 #include <algorithm>
 #include <sstream>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QHostAddress>
@@ -12,6 +13,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QUrlQuery>
 #include <QVersionNumber>
 #include <io/stream_reader.h>
 #include <io/stream_writer.h>
@@ -225,6 +227,106 @@ bool matchesVersion(const Entry& entry, const QString& version)
     return entry.versions.contains(version);
 }
 
+QUrl publicCatalogUrl(const QString& query, const QString& version, const QString& category, Order order, int page)
+{
+    QUrl url(QStringLiteral("https://minecraftserve.rs/api/servers"));
+    QUrlQuery parameters;
+    parameters.addQueryItem("edition", "java");
+    parameters.addQueryItem("per", QString::number(publicPageSize));
+    parameters.addQueryItem("page", QString::number(page));
+    if (!query.trimmed().isEmpty())
+        parameters.addQueryItem("q", QString::fromLatin1(QUrl::toPercentEncoding(query.trimmed())));
+    if (!version.isEmpty())
+        parameters.addQueryItem("version", QString::fromLatin1(QUrl::toPercentEncoding(version)));
+    if (categoryIds().contains(category))
+        parameters.addQueryItem("tag", category == "rpg" ? QStringLiteral("roleplay") : category);
+    if (order != Order::Default)
+        parameters.addQueryItem("sort", order == Order::Online ? "players" : "votes");
+    url.setQuery(parameters);
+    return url;
+}
+
+std::optional<PublicPage> readPublicPage(const QByteArray& payload, int page)
+{
+    if (payload.size() > maxCatalogBytes)
+        return std::nullopt;
+    const auto object = QJsonDocument::fromJson(payload).object();
+    const auto servers = object["servers"];
+    const int total = metric(object["total"]);
+    const int pages = metric(object["pages"]);
+    if (object.contains("error") || !servers.isArray() || total < 0 || pages < 0
+        || object["page"].toInt(-1) != page || total < servers.toArray().size() || (total > 0 && pages == 0))
+        return std::nullopt;
+    PublicPage result{ {}, total, pages };
+    QSet<QString> seen;
+    for (const auto& item : servers.toArray()) {
+        if (result.entries.size() >= publicPageSize)
+            break;
+        const auto row = item.toObject();
+        const auto host = textField(row, "host", 253);
+        const int port = row["port"].toInt(-1);
+        if (row["edition"].toString() != "java" || host.isEmpty() || port < 1 || port > 65535)
+            continue;
+        const auto address = parseAddress(Address{host, quint16(port), port != 25565}.text());
+        if (!address || seen.contains(address->key()))
+            continue;
+        auto tags = strings(row["tags"], 20);
+        tags.replaceInStrings(QRegularExpression(QStringLiteral("^roleplay$")), QStringLiteral("rpg"));
+        const auto categories = categoryIds();
+        tags.removeIf([&categories](const QString& tag) { return !categories.contains(tag); });
+        QJsonObject fields{
+            { "address", address->text() }, { "name", row["name"] }, { "description", row["tagline"] },
+            { "details", row["motd"] }, { "categories", QJsonArray::fromStringList(tags) }, { "website", row["url"] },
+            { "online", row["players"].toObject()["online"] }, { "maximum", row["players"].toObject()["max"] },
+            { "popularity", row["votes"].toObject()["month"] }, { "available", row["online"] },
+        };
+        // Keep the ping version separate from the versions confirmed compatible with Prism.
+        auto entry = readEntry(fields);
+        if (!entry)
+            continue;
+        const auto reported = textField(row, "version", 140);
+        static const QRegularExpression minecraftVersion(QStringLiteral(R"(\b(?:1|[2-9]\d)\.\d{1,2}(?:\.\d{1,2})?\b)"));
+        if (minecraftVersion.match(reported).hasMatch())
+            entry->reportedVersion = reported;
+        const QUrl iconUrl(textField(row, "icon", 2048), QUrl::StrictMode);
+        if (iconUrl.isValid() && iconUrl.scheme() == "https" && iconUrl.host() == "minecraftserve.rs"
+            && iconUrl.port(443) == 443 && iconUrl.userInfo().isEmpty() && iconUrl.path().startsWith("/uploads/"))
+            entry->remoteIcon = iconUrl;
+        seen.insert(address->key());
+        result.entries.append(std::move(*entry));
+    }
+    if (result.entries.isEmpty() && !servers.toArray().isEmpty())
+        return std::nullopt;
+    return result;
+}
+
+QString catalogCachePath(const QString& directory, const QUrl& url)
+{
+    const auto key = QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex();
+    return QDir(directory).filePath(QString::fromLatin1(key) + ".json");
+}
+
+bool cacheCatalog(const QString& directory, const QUrl& url, const QByteArray& payload)
+{
+    if (payload.size() > maxCatalogBytes || !QDir().mkpath(directory))
+        return false;
+    QSaveFile file(catalogCachePath(directory, url));
+    if (!file.open(QIODevice::WriteOnly) || file.write(payload) != payload.size() || !file.commit())
+        return false;
+    const auto keep = QFileInfo(catalogCachePath(directory, publicCatalogUrl())).fileName();
+    const auto files = QDir(directory).entryInfoList({ "*.json" }, QDir::Files, QDir::Time);
+    int retained = QFileInfo(file.fileName()).fileName() == keep ? 1 : 2;
+    for (const auto& candidate : files) {
+        if (candidate.fileName() == keep || candidate.absoluteFilePath() == file.fileName())
+            continue;
+        if (retained < 12)
+            ++retained;
+        else
+            QFile::remove(candidate.absoluteFilePath());
+    }
+    return true;
+}
+
 bool canDirectConnect(const QString& version)
 {
     if (!releaseVersion(version))
@@ -237,7 +339,8 @@ QList<Entry> filter(QList<Entry> entries, const QString& query, const QString& v
 {
     const auto name = query.trimmed();
     entries.removeIf([&](const Entry& entry) {
-        return !entry.name.contains(name, Qt::CaseInsensitive) || (!version.isEmpty() && !matchesVersion(entry, version))
+        return (!entry.name.contains(name, Qt::CaseInsensitive) && !entry.address.contains(name, Qt::CaseInsensitive))
+               || (!version.isEmpty() && !matchesVersion(entry, version) && !entry.reportedVersion.startsWith(version))
                || (!category.isEmpty() && !entry.categories.contains(category));
     });
     if (order != Order::Default) {

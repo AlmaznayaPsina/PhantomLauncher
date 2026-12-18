@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-13.
+// Modified by Phantom Launcher on 2026-12-18.
 #pragma once
 
 #include <QCache>
 #include <QHash>
 #include <QPixmap>
+#include <QPointer>
+#include <QQueue>
 #include <QWidget>
 
 #include "PhantomServerData.h"
@@ -18,12 +20,13 @@ class QNetworkReply;
 class QPushButton;
 class QScrollArea;
 class QTabBar;
+class QTimer;
 
 class PhantomServersPage : public QWidget {
     Q_OBJECT
 
    public:
-    explicit PhantomServersPage(const QString& dataRoot, QWidget* parent = nullptr);
+    explicit PhantomServersPage(const QString& dataRoot, QWidget* parent = nullptr, QNetworkAccessManager* network = nullptr);
     void restore(const QJsonArray& legacy);
     void recordLaunch(const PhantomServers::Entry& entry);
 
@@ -40,6 +43,11 @@ class PhantomServersPage : public QWidget {
     enum Tab { Catalog, Custom, Favorites, Recent };
     void chooseSource();
     void refreshCatalog();
+    void requestPublicPage(int page);
+    void showPublicPage(PhantomServers::PublicPage result, int page, bool offlineFilter);
+    void catalogError(const QUrl& url, int page, const QString& message);
+    bool publicCatalog() const;
+    QString selectedVersion() const;
     void catalogFinished(const QByteArray& payload);
     void rebuild();
     void replaceVersions(const QList<PhantomServers::Entry>& entries);
@@ -55,17 +63,30 @@ class PhantomServersPage : public QWidget {
     bool commit(PhantomServers::State state);
     void showError(const QString& message);
     QPixmap icon(const PhantomServers::Entry& entry);
+    void loadIcon(const QUrl& url, QLabel* label);
+    void fetchIcons();
     QString categoryText(const PhantomServers::Entry& entry) const;
 
     QString m_path;
+    QString m_catalogCache;
     PhantomServers::State m_state;
     QList<PhantomServers::Entry> m_catalog;
     QHash<QString, std::optional<QJsonObject>> m_status;
     QHash<QString, QObject*> m_activePings;
     QCache<QByteArray, QPixmap> m_icons{ 64 };
+    QCache<QUrl, QPixmap> m_remoteIcons{ 64 };
+    QHash<QUrl, QList<QPointer<QLabel>>> m_iconLabels;
+    QQueue<QUrl> m_iconQueue;
+    int m_activeIcons = 0;
     QByteArray m_payload;
     QNetworkAccessManager* m_network;
     QNetworkReply* m_reply = nullptr;
+    QTimer* m_searchDelay;
+    qint64 m_retryAt = 0;
+    int m_page = 1;
+    int m_pages = 0;
+    int m_total = 0;
+    bool m_offlineFilter = false;
     QString m_catalogMessage;
     QString m_notice;
     bool m_loaded = false;
@@ -80,6 +101,10 @@ class PhantomServersPage : public QWidget {
     QPushButton* m_source;
     QPushButton* m_action;
     QLabel* m_summary;
+    QWidget* m_pager;
+    QPushButton* m_previous;
+    QPushButton* m_next;
+    QLabel* m_pageNumber;
     QScrollArea* m_scroll;
     QGridLayout* m_cards;
 };

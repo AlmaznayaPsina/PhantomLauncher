@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-13.
+// Modified by Phantom Launcher on 2026-12-18.
 #include <algorithm>
 #include <functional>
 #include <QApplication>
 #include <QDialog>
+#include <QDateTime>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFrame>
 #include <QLineEdit>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QPushButton>
 #include <QScreen>
 #include <QSignalSpy>
@@ -21,6 +25,7 @@
 #include <QTimer>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QUrlQuery>
 #include <io/stream_reader.h>
 #include <io/stream_writer.h>
 #include <tag_compound.h>
@@ -82,6 +87,88 @@ bool writeFile(const QString& path, const QByteArray& bytes)
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
+
+QByteArray providerResponse(int page, bool empty = false)
+{
+    const QJsonArray rows = empty ? QJsonArray{} : QJsonArray{ QJsonObject{
+        { "name", page == 1 ? "North" : "South" }, { "host", page == 1 ? "north.example" : "south.example" },
+        { "port", 25566 }, { "edition", "java" }, { "tagline", "A test description" }, { "online", true },
+        { "tags", QJsonArray{ "towny", "roleplay", "survival" } }, { "version", "1.21.4" },
+        { "players", QJsonObject{ { "online", 4 } } }, { "votes", QJsonObject{ { "month", 0 } } },
+    } };
+    return QJsonDocument(QJsonObject{ { "page", page }, { "pages", empty ? 0 : 2 },
+                                      { "total", empty ? 0 : 25 }, { "servers", rows } }).toJson();
+}
+
+class CatalogReply final : public QNetworkReply {
+   public:
+    CatalogReply(const QNetworkRequest& request, int code, const QByteArray& response, QObject* parent)
+        : QNetworkReply(parent), m_response(response)
+    {
+        setRequest(request);
+        setUrl(request.url());
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, code);
+        if (code == 429)
+            setRawHeader("Retry-After", "90");
+        open(QIODevice::ReadOnly);
+        QTimer::singleShot(0, this, [this, code] {
+            if (isFinished())
+                return;
+            if (code != 200)
+                setError(QNetworkReply::UnknownContentError, QStringLiteral("Simulated catalogue error"));
+            setFinished(true);
+            emit readyRead();
+            emit finished();
+        });
+    }
+
+    void abort() override
+    {
+        if (isFinished())
+            return;
+        setError(QNetworkReply::OperationCanceledError, QStringLiteral("Cancelled"));
+        setFinished(true);
+        emit finished();
+    }
+
+    qint64 bytesAvailable() const override
+    {
+        return m_response.size() - m_offset + QNetworkReply::bytesAvailable();
+    }
+
+   protected:
+    qint64 readData(char* destination, qint64 length) override
+    {
+        const auto count = qMin(length, qint64(m_response.size()) - m_offset);
+        if (count <= 0)
+            return -1;
+        std::copy_n(m_response.constData() + m_offset, count, destination);
+        m_offset += count;
+        return count;
+    }
+
+   private:
+    QByteArray m_response;
+    qint64 m_offset = 0;
+};
+
+class CatalogNetwork final : public QNetworkAccessManager {
+   public:
+    QList<QUrl> requests;
+    int status = 200;
+    bool malformed = false;
+
+   protected:
+    QNetworkReply* createRequest(Operation, const QNetworkRequest& request, QIODevice*) override
+    {
+        requests.append(request.url());
+        const QUrlQuery query(request.url());
+        const auto page = query.queryItemValue("page").toInt();
+        const bool empty = query.queryItemValue("q") == "nonexistent";
+        const auto response = malformed ? QByteArrayLiteral("{\"error\":\"invalid\"}") : providerResponse(page, empty);
+        return new CatalogReply(request, status, response, this);
+    }
+};
 }  // namespace
 
 class PhantomServersTest : public QObject {
@@ -298,6 +385,98 @@ class PhantomServersTest : public QObject {
         QTRY_VERIFY(findButton(&page, QStringLiteral("Играть")));
     }
 
+    void publicCatalogMapping()
+    {
+        const auto parsed = readPublicPage(providerResponse(1), 1);
+        QVERIFY(parsed);
+        QCOMPARE(parsed->total, 25);
+        QCOMPARE(parsed->pages, 2);
+        const auto entry = parsed->entries.first();
+        QCOMPARE(entry.address, QStringLiteral("north.example:25566"));
+        QCOMPARE(entry.reportedVersion, QStringLiteral("1.21.4"));
+        QVERIFY(entry.versions.isEmpty());
+        QCOMPARE(entry.categories, QStringList({ "rpg", "survival" }));
+        QCOMPARE(entry.online, 4);
+        QCOMPARE(entry.maximum, -1);
+        QCOMPARE(entry.popularity, 0);
+        auto invalidVersion = providerResponse(1);
+        invalidVersion.replace("1.21.4", "24h 59m 53s 330/500");
+        QVERIFY(readPublicPage(invalidVersion, 1)->entries.first().reportedVersion.isEmpty());
+        QCOMPARE(filter(parsed->entries, "NORTH.example", "1.21", "rpg", Order::Online).size(), 1);
+        QVERIFY(!readPublicPage(providerResponse(1), 2));
+        QVERIFY(!readPublicPage(R"({"page":1,"pages":0,"total":0,"servers":[],"error":"failed"})", 1));
+        const auto empty = readPublicPage(providerResponse(1, true), 1);
+        QVERIFY(empty && empty->entries.isEmpty());
+        const QUrl url = publicCatalogUrl("a&b+%c", "1.20", "rpg", Order::Online, 2);
+        const QUrlQuery query(url);
+        QCOMPARE(query.queryItemValue("q", QUrl::FullyDecoded), QStringLiteral("a&b+%c"));
+        QVERIFY(url.toEncoded().contains("q=a%26b%2B%25c"));
+        QCOMPARE(query.queryItemValue("tag"), QStringLiteral("roleplay"));
+        QCOMPARE(query.queryItemValue("sort"), QStringLiteral("players"));
+    }
+
+    void publicCatalogFetchAndOffline()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto cache = root.filePath("phantom-server-catalog");
+        const auto initial = catalogCachePath(cache, publicCatalogUrl());
+        CatalogNetwork network;
+        {
+            PhantomServersPage page(root.path(), nullptr, &network);
+            page.resize(1280, 720);
+            page.show();
+            auto* summary = page.findChild<QLabel*>("phantomMuted");
+            QVERIFY(summary);
+            QTRY_VERIFY(summary->text().contains("25"));
+            QVERIFY(QFileInfo::exists(initial));
+            auto* next = findButton(&page, QStringLiteral("Дальше"));
+            QVERIFY(next && next->isEnabled());
+            next->click();
+            QTRY_COMPARE(QUrlQuery(network.requests.last()).queryItemValue("page"), QStringLiteral("2"));
+            QTRY_VERIFY(findButton(&page, QStringLiteral("Назад")) && findButton(&page, QStringLiteral("Назад"))->isEnabled());
+            auto* version = page.findChildren<QComboBox*>().at(0);
+            QVERIFY(version->isEditable());
+            version->setEditText("1.21");
+            auto* category = page.findChildren<QComboBox*>().at(1);
+            category->setCurrentIndex(category->findData("rpg"));
+            auto* search = page.findChild<QLineEdit*>("phantomField");
+            QVERIFY(search);
+            search->setText("nonexistent");
+            QTRY_VERIFY(summary->text().contains(QStringLiteral("Серверы не найдены")));
+            const QUrlQuery filtered(network.requests.last());
+            QCOMPARE(filtered.queryItemValue("q"), QStringLiteral("nonexistent"));
+            QCOMPARE(filtered.queryItemValue("version"), QStringLiteral("1.21"));
+            QCOMPARE(filtered.queryItemValue("tag"), QStringLiteral("roleplay"));
+        }
+
+        QFile old(initial);
+        QVERIFY(old.open(QIODevice::ReadWrite));
+        QVERIFY(old.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-300), QFileDevice::FileModificationTime));
+        old.close();
+        network.status = 503;
+        PhantomServersPage reopened(root.path(), nullptr, &network);
+        reopened.resize(1280, 720);
+        reopened.show();
+        auto* summary = reopened.findChild<QLabel*>("phantomMuted");
+        QTRY_VERIFY(summary->text().contains(QStringLiteral("недоступен")) && summary->text().contains(QStringLiteral("сохранённая страница")));
+        QTRY_VERIFY(findButton(&reopened, QStringLiteral("Играть")));
+        auto* search = reopened.findChild<QLineEdit*>("phantomField");
+        network.status = 200;
+        network.malformed = true;
+        search->setText("broken");
+        QTRY_VERIFY(summary->text().contains(QStringLiteral("некорректный ответ")));
+        network.malformed = false;
+        network.status = 429;
+        search->setText("north.example");
+        QTRY_VERIFY(summary->text().contains(QStringLiteral("ограничил запросы")));
+        QTRY_VERIFY(findButton(&reopened, QStringLiteral("Играть")));
+        const auto count = network.requests.size();
+        search->setText("offline filter");
+        QTRY_VERIFY(!findButton(&reopened, QStringLiteral("Играть")));
+        QCOMPARE(network.requests.size(), count);
+    }
+
     void statusPacket()
     {
         QTcpServer server;
@@ -332,13 +511,21 @@ class PhantomServersTest : public QObject {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const auto folder = qEnvironmentVariable("PHANTOM_SERVERS_CAPTURES");
+        const auto snapshotFile = qEnvironmentVariable("PHANTOM_SERVERS_SNAPSHOT");
+        const auto dimensions = qEnvironmentVariable("PHANTOM_SERVERS_WINDOW_SIZE").split('x');
+        const auto window = dimensions.size() == 2 ? QSize(dimensions[0].toInt(), dimensions[1].toInt()) : QSize(1160, 740);
         PhantomHome home(new QWidget, root.path());
         home.setAnimationsEnabled(false);
         const QJsonArray custom{
             QJsonObject{ { "name", "Hypixel" }, { "address", "mc.hypixel.net" } },
             QJsonObject{ { "name", "Wynncraft" }, { "address", "play.wynncraft.com" }, { "category", "rpg" } }
         };
-        if (!folder.isEmpty()) {
+        if (!snapshotFile.isEmpty()) {
+            const auto payload = readFile(snapshotFile);
+            const auto snapshot = readPublicPage(payload, 1);
+            QVERIFY(snapshot && snapshot->entries.size() > 2);
+            QVERIFY(cacheCatalog(root.filePath("phantom-server-catalog"), publicCatalogUrl(), payload));
+        } else {
             // Public addresses and game modes from the server operators' websites. Live data is absent.
             auto state = migrateLegacy(custom);
             state.source = root.filePath("capture-catalog.json");
@@ -348,12 +535,12 @@ class PhantomServersTest : public QObject {
                 QJsonObject{ { "name", "Wynncraft" }, { "address", "play.wynncraft.com" }, { "description", "Minecraft MMORPG" },
                              { "categories", QJsonArray{ "rpg" } }, { "website", "https://wynncraft.com/help" } }
             };
-            const QJsonDocument catalog(QJsonObject{ { "schema", 1 }, { "servers", entries } });
+            const QJsonDocument catalog(QJsonObject{ { "schema", 1 }, { "servers", folder.isEmpty() ? QJsonArray{} : entries } });
             QVERIFY(writeFile(state.source, catalog.toJson()));
             QVERIFY(saveState(root.filePath("phantom-servers.json"), state));
         }
         home.servers()->restore(custom);
-        home.resize(1160, 740);
+        home.resize(window);
         home.show();
         home.showServers();
         auto* page = home.servers();
@@ -368,6 +555,13 @@ class PhantomServersTest : public QObject {
             }
         };
         QCoreApplication::processEvents();
+        if (!snapshotFile.isEmpty()) {
+            QTRY_VERIFY(page->findChild<QLabel*>("phantomMuted")->text().startsWith("MinecraftServe.rs"));
+            QTRY_VERIFY(findButton(page, QStringLiteral("Играть")));
+            QTRY_COMPARE(home.size(), window);
+            QVERIFY(!area->horizontalScrollBar()->isVisible());
+            QTest::qWait(1500);  // Give the asynchronous icons a chance to appear in the capture.
+        }
         capture("servers-catalog-windowed.png");
         tabs->setCurrentIndex(1);
         QCoreApplication::processEvents();
@@ -388,9 +582,20 @@ class PhantomServersTest : public QObject {
         QVERIFY(!area->horizontalScrollBar()->isVisible());
         QTRY_COMPARE(visibleCards().size(), 2);
         const auto full = visibleCards();
-        QVERIFY(std::all_of(full.cbegin(), full.cend(), [area](QFrame* panel) {
-            return area->viewport()->rect().contains(QRect(panel->mapTo(area->viewport(), QPoint()), panel->size()));
-        }));
+        for (auto* panel : full) {
+            const auto cardFits = [&] {
+                area->ensureWidgetVisible(panel, 0, 0);
+                return area->viewport()->rect().contains(QRect(panel->mapTo(area->viewport(), QPoint()), panel->size()));
+            };
+            const auto geometry = [&] {
+                const auto point = panel->mapTo(area->viewport(), QPoint());
+                return QStringLiteral("Card %1×%2 at %3,%4 in viewport %5×%6")
+                    .arg(panel->width()).arg(panel->height()).arg(point.x()).arg(point.y())
+                    .arg(area->viewport()->width()).arg(area->viewport()->height());
+            };
+            QTRY_VERIFY2(cardFits(), qPrintable(geometry()));
+        }
+        area->verticalScrollBar()->setValue(0);
         capture("servers-my-fullscreen.png");
         tabs->setCurrentIndex(0);
         QCoreApplication::processEvents();

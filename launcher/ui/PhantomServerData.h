@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-13.
+// Modified by Phantom Launcher on 2026-12-18.
 #pragma once
 
 #include <optional>
@@ -29,6 +29,7 @@ struct Entry {
     QStringList versions;
     QStringList categories;
     QUrl website;
+    QUrl remoteIcon;
     QString icon;
     QString reportedVersion;
     int online = -1;
@@ -47,6 +48,17 @@ struct State {
 };
 
 enum class Order { Default, Online, Popularity };
+struct PublicPage {
+    QList<Entry> entries;
+    int total = 0;
+    int pages = 0;
+};
+inline constexpr int publicPageSize = 24;
+QUrl publicCatalogUrl(const QString& query = {}, const QString& version = {}, const QString& category = {},
+                      Order order = Order::Default, int page = 1);
+std::optional<PublicPage> readPublicPage(const QByteArray& payload, int page);
+QString catalogCachePath(const QString& directory, const QUrl& url);
+bool cacheCatalog(const QString& directory, const QUrl& url, const QByteArray& payload);
 inline constexpr int maxEntries = 250;
 inline constexpr int maxCatalogBytes = 2 * 1024 * 1024;
 inline constexpr int maxHistory = 30;
