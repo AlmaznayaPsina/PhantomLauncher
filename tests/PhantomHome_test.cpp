@@ -1335,8 +1335,12 @@ class PhantomHomeTest : public QObject {
                 QCoreApplication::processEvents();
                 QTRY_COMPARE(home.size(), size);
                 for (auto* line : skins->findChildren<QLabel*>()) {
-                    if (line->isVisible() && !line->wordWrap() && !line->text().isEmpty())
-                        QVERIFY2(line->contentsRect().width() >= line->fontMetrics().horizontalAdvance(line->text()), qPrintable(line->text()));
+                    if (line->isVisible() && !line->wordWrap() && !line->text().isEmpty()) {
+                        const int available = line->contentsRect().width();
+                        const int required = line->fontMetrics().horizontalAdvance(line->text());
+                        QVERIFY2(available >= required, qPrintable(QStringLiteral("%1 (%2): %3 px available, %4 px required")
+                            .arg(line->objectName(), QString::fromLatin1(line->text().toUtf8().toHex())).arg(available).arg(required)));
+                    }
                 }
                 QList<QRect> controls;
                 for (auto* button : skins->findChildren<QPushButton*>()) {
