@@ -14,6 +14,22 @@ Qt 6.11 запускает собственное раскрытие меню и
 
 Наведение и нажатие кнопок интерполируются за 140/110 мс. Строка меню мягко подсвечивается при наведении и нажатии. Все новые эффекты используют общий режим. В состоянии покоя нет фонового цикла отрисовки или таймера анимации.
 
+### Проверка Build 30 Fix
+
+На Linux с Qt 6.8.2 прошли все 27 наборов CTest. В промежуточных кадрах сравнивались положение и яркость одной и той же области. Для меню Vanilla и списка приоритета Discover подтверждены нулевой альфа-канал во всех четырёх углах и непрозрачный центр. Проверены геометрия первого кадра списка, обработка переключений и отключение эффектов.
+
+Предварительный запуск Windows остановлен по правилу конкурентного выполнения после исправления подложки списка. Следующий остановился на предупреждении MSVC C4459 из-за имени параметра, совпавшего с общей константой радиуса. Параметр переименован. [Журнал MSVC](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50520542091)
+
+### Windows x64 Portable Build 30 Fix
+
+Финальный запуск на коммите `4da7ae8` завершился успешно. Windows Server 2022, MSVC x64 Debug, Qt 6.11.2. Прошли все 27 наборов CTest и отдельный запуск с нативным плагином Qt `windows`. В нативном тесте проверены запущенный таймер перехода и кадры на 0, 80 и 235 мс. Значение красного канала одной точки светлой полосы составило 86, 182 и 255. Для меню Vanilla и списка приоритета Discover проверены нативные регионы HWND, прозрачность четырёх углов и непрозрачный центр PNG. При открытии и закрытии списка проверены промежуточные значения непрозрачности окна и остановка эффекта при выключении анимаций.
+
+Файлы `page-*.png`, `vanilla-menu.png` и `discover-priority.png` в нативном архиве пригодны для просмотра. Два файла `discover-priority-opening.png` и `discover-priority-closing.png` получились чёрными при захвате послойного HWND через `QScreen::grabWindow`. Qt документирует это ограничение Windows. Эти два файла исключены из визуальной оценки. Последовательности Qt offscreen содержат по 12 кадров при 1280×720 и 1920×1080. Плавность на физическом Windows 11 с GTX 750 Ti и частота кадров на мониторе не измерялись. [Документация Qt](https://doc.qt.io/qt-6/qscreen.html#grabWindow)
+
+В скачанном Portable ZIP проверены CRC всех 42 записей, формат PE x86-64 у `PhantomLauncher.exe`, наличие `portable.txt` и `platforms/qwindows.dll`. SHA-256 — `f83260b4432f1b68a6a0dadec1462831063e9bbf39a09d07fec870ce3098d373`.
+
+[Windows x64 Portable ZIP](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50521539029/artifacts/17323681980) · [Нативные кадры Windows](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50521539029/artifacts/17324205128) · [Последовательности переходов Qt offscreen](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50521539029/artifacts/17322764372) · [Снимки Discover](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50521539029/artifacts/17323143088) · [Снимки серверов](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50521539029/artifacts/17323467256) · [Журнал CI](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50521539029) · [Исходники сборки](https://github.com/AlmaznayaPsina/PhantomLauncher/tree/4da7ae8738164eda8b660e10ec6ef5889af2d4f0)
+
 ## Build 30 — Phantom Motion
 
 Ветка `phantom-build30-motion` основана на Build 29 (`076682d`). В верхней и нижней навигации сохранены прежние действия. Вкладки «Загрузки», «Оформление» и «Настройки» открывают соответственно папку загрузок и прежние диалоги настроек.
