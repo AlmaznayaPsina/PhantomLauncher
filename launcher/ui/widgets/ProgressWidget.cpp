@@ -3,7 +3,7 @@
 
 #include "ProgressWidget.h"
 #include <QLabel>
-#include "ui/PhantomMotion.h"
+#include "ui/PhantomMotionCore.h"
 #include <QVBoxLayout>
 
 #include "tasks/Task.h"

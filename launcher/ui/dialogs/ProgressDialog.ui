@@ -144,7 +144,7 @@
   <customwidget>
    <class>PhantomMotion::ProgressBar</class>
    <extends>QProgressBar</extends>
-   <header>ui/PhantomMotion.h</header>
+   <header>ui/PhantomMotionCore.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

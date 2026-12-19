@@ -642,6 +642,8 @@ set(PRISMUPDATER_SOURCES
     net/HeaderProxy.h
     net/RawHeaderProxy.h
 
+    ui/PhantomMotionCore.h
+    ui/PhantomMotionCore.cpp
     ui/dialogs/ProgressDialog.cpp
     ui/dialogs/ProgressDialog.h
     ui/widgets/SubTaskProgressBar.h
@@ -827,6 +829,8 @@ SET(LAUNCHER_SOURCES
     ui/PhantomVisuals.cpp
     ui/PhantomMotion.h
     ui/PhantomMotion.cpp
+    ui/PhantomMotionCore.h
+    ui/PhantomMotionCore.cpp
     ui/PhantomSkins.cpp
     ui/PhantomSkins.h
     ui/PhantomSkinStore.cpp

@@ -2,14 +2,14 @@
 // Modified by Phantom Launcher on 2026-12-19.
 #pragma once
 
+#include "PhantomMotionCore.h"
+
 #include <QImage>
 #include <QLabel>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStyleOption>
 #include <QToolButton>
-#include <QVariantAnimation>
 #include <functional>
 #include <type_traits>
 #include <utility>
@@ -19,37 +19,13 @@ class SettingsObject;
 
 namespace PhantomMotion {
 
-enum Mode { Off, Fast, Standard };
 inline constexpr int press = 80;
 inline constexpr int hover = 100;
 inline constexpr int popup = 120;
 inline constexpr int page = 150;
-inline constexpr int progress = 175;
-inline constexpr int reveal = 180;
 inline constexpr int notification = 200;
 
-Mode mode();
 Mode storedMode(SettingsObject* settings);
-void setMode(Mode mode);
-int duration(int milliseconds);
-
-class Tween final : public QVariantAnimation {
-    Q_OBJECT
-
-   public:
-    explicit Tween(QWidget* target);
-    void run(const QVariant& from, const QVariant& to, int milliseconds, bool repeat = false);
-    void settle();
-
-   signals:
-    void modeChanged();
-
-   protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
-   private:
-    QWidget* m_target;
-};
 
 class ButtonMotion final {
    public:
@@ -110,23 +86,6 @@ class Stack final : public QStackedWidget {
     Tween* m_transition;
 };
 
-class ProgressBar final : public QProgressBar {
-    Q_OBJECT
-
-   public:
-    explicit ProgressBar(QWidget* parent = nullptr);
-    void setAmount(qint64 current, qint64 total);
-
-   protected:
-    void paintEvent(QPaintEvent* event) override;
-    void showEvent(QShowEvent* event) override;
-
-   private:
-    void startBusy();
-    Tween* m_motion;
-    int m_displayed = -1;
-};
-
 class Notice final : public QLabel {
    public:
     explicit Notice(QWidget* parent = nullptr);
@@ -136,7 +95,6 @@ class Notice final : public QLabel {
     Tween* m_motion;
 };
 
-void fadeWindow(QWidget* window, int milliseconds);
 class Disclosure final : public QWidget {
     Q_OBJECT
 
