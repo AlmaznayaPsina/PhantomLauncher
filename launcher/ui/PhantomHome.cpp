@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // Modified by Phantom Launcher on 2026-12-13.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
@@ -189,6 +190,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_pages->addWidget(m_discoverPage);
     m_serversPage = new PhantomServersPage(m_dataRoot);
     m_pages->addWidget(m_serversPage);
+    m_discoverPage->enableServers(m_serversPage);
     m_packCatalog = new PhantomPackCatalog;
     m_pages->addWidget(m_packCatalog);
     connect(m_packCatalog, &PhantomPackCatalog::backRequested, this, [this](bool flame) {

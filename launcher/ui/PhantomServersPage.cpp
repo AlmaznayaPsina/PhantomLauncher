@@ -8,6 +8,7 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QDialog>
+#include <QDesktopServices>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -23,6 +24,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QResizeEvent>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -62,6 +64,27 @@ QPushButton* button(const QString& text, bool primary = false)
     auto* widget = new QPushButton(text);
     widget->setObjectName(primary ? "phantomPrimary" : "phantomSecondary");
     return widget;
+}
+
+bool safeLink(const QUrl& url)
+{
+    return url.isValid() && url.scheme() == "https" && !url.host().isEmpty() && url.userInfo().isEmpty();
+}
+
+QString linkedText(const QString& text)
+{
+    static const QRegularExpression link(QStringLiteral(R"(https://[^\s<>"']+)"));
+    QString html;
+    qsizetype start = 0;
+    for (const auto& match : link.globalMatch(text)) {
+        html += text.mid(start, match.capturedStart() - start).toHtmlEscaped();
+        const auto label = match.captured().toHtmlEscaped();
+        const QUrl url(match.captured(), QUrl::StrictMode);
+        html += safeLink(url) ? QStringLiteral("<a href=\"%1\">%2</a>").arg(url.toString(QUrl::FullyEncoded).toHtmlEscaped(), label) : label;
+        start = match.capturedEnd();
+    }
+    html += text.mid(start).toHtmlEscaped();
+    return html.replace('\n', "<br>");
 }
 
 class CardLine : public QLabel {
@@ -215,6 +238,7 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent,
         m_order->setCurrentIndex(0);
         m_notice.clear();
         m_searchDelay->stop();
+        delete std::exchange(m_publicJob, nullptr);
         if (isVisible() && publicCatalog())
             requestPublicPage(1);
         else
@@ -246,6 +270,7 @@ bool PhantomServersPage::commit(State state)
         return false;
     }
     m_state = std::move(state);
+    emit favoritesChanged();
     rebuild();
     return true;
 }
@@ -269,6 +294,7 @@ void PhantomServersPage::hideEvent(QHideEvent* event)
 {
     QWidget::hideEvent(event);
     m_searchDelay->stop();
+    delete std::exchange(m_publicJob, nullptr);
     if (publicCatalog())
         m_loaded = false;
     for (auto* ping : std::as_const(m_activePings))
@@ -331,6 +357,7 @@ QString PhantomServersPage::selectedVersion() const
 
 void PhantomServersPage::refreshCatalog()
 {
+    delete std::exchange(m_publicJob, nullptr);
     m_loaded = true;
     if (publicCatalog()) {
         requestPublicPage(1);
@@ -408,48 +435,63 @@ void PhantomServersPage::requestPublicPage(int page)
     }
     const auto url = publicCatalogUrl(m_search->text(), selectedVersion(), m_category->currentData().toString(),
                                       Order(m_order->currentData().toInt()), page);
-    bool showingCache = false;
+    delete m_publicJob;
+    m_publicJob = new QObject(this);
+    m_catalogMessage = tr("Загрузка каталога MinecraftServe.rs…");
+    rebuild();
+    fetchPublic(url, page, m_publicJob, [this, page](PublicPage result, QString error) {
+        std::exchange(m_publicJob, nullptr)->deleteLater();
+        if (!error.isEmpty()) {
+            if (result.stale) {
+                m_catalogMessage = error;
+                showPublicPage(std::move(result), page, false);
+            } else {
+                catalogError(error);
+            }
+            return;
+        }
+        m_catalogMessage.clear();
+        showPublicPage(std::move(result), page, false);
+    });
+}
+
+void PhantomServersPage::fetchPublic(const QUrl& url, int page, QObject* job, PageCallback done)
+{
+    std::optional<PublicPage> saved;
     QFile cached(catalogCachePath(m_catalogCache, url));
     if (cached.open(QIODevice::ReadOnly)) {
-        if (auto saved = readPublicPage(cached.read(maxCatalogBytes + 1), page)) {
-            const auto time = QFileInfo(cached).lastModified().secsTo(QDateTime::currentDateTime());
-            if (time >= 0 && time < cacheFreshSeconds) {
-                m_catalogMessage.clear();
-                showPublicPage(std::move(*saved), page, false);
-                return;
-            }
-            m_catalogMessage = tr("Показана сохранённая страница MinecraftServe.rs.");
-            showPublicPage(std::move(*saved), page, false);
-            showingCache = true;
+        saved = readPublicPage(cached.read(maxCatalogBytes + 1), page);
+        const auto age = QFileInfo(cached).lastModified().secsTo(QDateTime::currentDateTime());
+        if (saved && age >= 0 && age < cacheFreshSeconds) {
+            done(std::move(*saved), {});
+            return;
         }
     }
+    const auto fail = [saved, done](QString message) {
+        auto result = saved.value_or(PublicPage{});
+        result.stale = saved.has_value();
+        if (result.stale)
+            message += tr(" Показана сохранённая страница.");
+        done(std::move(result), message);
+    };
     if (QDateTime::currentSecsSinceEpoch() < m_retryAt) {
-        catalogError(url, page, tr("MinecraftServe.rs ограничил запросы. Повторите позже."));
+        fail(tr("MinecraftServe.rs ограничил запросы. Повторите позже."));
         return;
     }
-
-    m_catalogMessage = showingCache
-        ? tr("Обновление MinecraftServe.rs… Показана сохранённая страница.")
-        : tr("Загрузка каталога MinecraftServe.rs…");
-    m_payload.clear();
     QNetworkRequest request(url);
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("User-Agent", "PhantomLauncher");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     request.setTransferTimeout(timeoutMs);
     auto* reply = m_network->get(request);
-    m_reply = reply;
-    reply->setReadBufferSize(64 * 1024);
-    const auto read = [this, reply] {
-        m_payload.append(reply->read(maxCatalogBytes + 1 - m_payload.size()));
-        if (m_payload.size() > maxCatalogBytes && !reply->isFinished())
+    reply->setParent(job);
+    reply->setReadBufferSize(maxCatalogBytes + 1);
+    connect(reply, &QNetworkReply::readyRead, reply, [reply] {
+        if (reply->bytesAvailable() > maxCatalogBytes && reply->isRunning())
             reply->abort();
-    };
-    connect(reply, &QNetworkReply::readyRead, this, read);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, read, url, page] {
-        m_reply = nullptr;
-        read();
-        const auto payload = std::exchange(m_payload, {});
+    });
+    connect(reply, &QNetworkReply::finished, job, [this, reply, url, page, done, fail] {
+        const auto payload = reply->read(maxCatalogBytes + 1);
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto retryAfter = reply->rawHeader("Retry-After");
         const bool ok = reply->error() == QNetworkReply::NoError;
@@ -462,37 +504,27 @@ void PhantomServersPage::requestPublicPage(int page)
                 delay = date.isValid() ? QDateTime::currentDateTimeUtc().secsTo(date) : cacheFreshSeconds;
             }
             m_retryAt = QDateTime::currentSecsSinceEpoch() + qBound(qint64(1), delay, qint64(86400));
-            catalogError(url, page, tr("MinecraftServe.rs ограничил запросы. Повторите позже."));
+            fail(tr("MinecraftServe.rs ограничил запросы. Повторите позже."));
         } else if (ok && status == 200) {
             if (auto result = readPublicPage(payload, page)) {
                 cacheCatalog(m_catalogCache, url, payload);
-                m_catalogMessage.clear();
-                showPublicPage(std::move(*result), page, false);
+                done(std::move(*result), {});
             } else {
-                catalogError(url, page, tr("MinecraftServe.rs вернул некорректный ответ."));
+                fail(tr("MinecraftServe.rs вернул некорректный ответ."));
             }
         } else {
-            catalogError(url, page, tr("Каталог MinecraftServe.rs недоступен."));
+            fail(tr("Каталог MinecraftServe.rs недоступен."));
         }
     });
     QTimer::singleShot(timeoutMs, reply, [reply] {
         if (reply->isRunning())
             reply->abort();
     });
-    rebuild();
 }
 
-void PhantomServersPage::catalogError(const QUrl& url, int page, const QString& message)
+void PhantomServersPage::catalogError(const QString& message)
 {
     m_catalogMessage = message;
-    QFile exact(catalogCachePath(m_catalogCache, url));
-    if (exact.open(QIODevice::ReadOnly)) {
-        if (auto saved = readPublicPage(exact.read(maxCatalogBytes + 1), page)) {
-            m_catalogMessage += tr(" Показана сохранённая страница.");
-            showPublicPage(std::move(*saved), page, false);
-            return;
-        }
-    }
     QFile first(catalogCachePath(m_catalogCache, publicCatalogUrl()));
     if (first.open(QIODevice::ReadOnly)) {
         if (auto saved = readPublicPage(first.read(maxCatalogBytes + 1), 1)) {
@@ -631,7 +663,7 @@ void PhantomServersPage::rebuild()
     m_source->setVisible(tab == Catalog);
     m_action->setVisible(tab == Catalog || tab == Custom);
     m_action->setText(tab == Catalog ? tr("Обновить") : tr("Добавить сервер"));
-    m_action->setEnabled(tab != Catalog || !m_reply);
+    m_action->setEnabled(tab != Catalog || (!m_reply && !m_publicJob));
     auto entries = entriesForTab();
     replaceVersions(entries);
     refreshSortOptions(entries);
@@ -641,8 +673,8 @@ void PhantomServersPage::rebuild()
                          m_category->currentData().toString(), Order(m_order->currentData().toInt()));
     m_pager->setVisible(remote && !m_offlineFilter && m_pages > 1);
     m_pageNumber->setText(tr("Страница %1 из %2").arg(m_page).arg(m_pages));
-    m_previous->setEnabled(!m_reply && m_page > 1);
-    m_next->setEnabled(!m_reply && m_page < m_pages);
+    m_previous->setEnabled(!m_reply && !m_publicJob && m_page > 1);
+    m_next->setEnabled(!m_reply && !m_publicJob && m_page < m_pages);
 
     const QStringList emptyMessages{ tr("Серверы не найдены."), tr("Добавьте сервер по адресу Minecraft Java Edition."),
                                     tr("Здесь появятся серверы, отмеченные звёздочкой."), tr("Здесь появятся серверы, к которым вы запускали подключение.") };
@@ -722,11 +754,11 @@ void PhantomServersPage::loadIcon(const QUrl& url, QLabel* label)
 
 void PhantomServersPage::fetchIcons()
 {
-    while (isVisible() && m_activeIcons < maxIconRequests && !m_iconQueue.isEmpty()) {
+    while (m_activeIcons < maxIconRequests && !m_iconQueue.isEmpty()) {
         const auto url = m_iconQueue.dequeue();
         const auto& labels = m_iconLabels[url];
         if (std::none_of(labels.cbegin(), labels.cend(), [](const auto& label) {
-                return label && label->parentWidget() && !label->parentWidget()->isHidden();
+                return label && label->isVisible();
             })) {
             m_iconLabels.remove(url);
             continue;
@@ -783,19 +815,23 @@ QString PhantomServersPage::categoryText(const Entry& entry) const
     return names.isEmpty() ? tr("Категория неизвестна") : names.join(", ");
 }
 
-QWidget* PhantomServersPage::card(const Entry& entry)
+QWidget* PhantomServersPage::card(const Entry& original, const QString& reason)
 {
+    auto entry = original;
+    const auto custom = findAddress(m_state.custom, entry.address);
+    entry.favorite = findAddress(m_state.favorites, entry.address) != m_state.favorites.cend()
+        || (custom != m_state.custom.cend() && custom->favorite);
     auto* panel = new QFrame;
     panel->setObjectName("phantomPanel");
     panel->setProperty("serverCard", true);
-    panel->setFixedHeight(166);
+    panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(12, 10, 12, 10);
+    layout->setContentsMargins(10, 6, 10, 6);
     layout->setSpacing(5);
 
     auto* content = new QHBoxLayout;
     auto* cover = PhantomVisuals::label({}, "discoverImage");
-    cover->setFixedSize(64, 64);
+    cover->setFixedSize(48, 48);
     cover->setAlignment(Qt::AlignCenter);
     cover->setPixmap(icon(entry));
     content->addWidget(cover, 0, Qt::AlignTop);
@@ -804,15 +840,24 @@ QWidget* PhantomServersPage::card(const Entry& entry)
     lines->setSpacing(2);
     lines->addWidget(new CardLine(entry.name, "discoverPanelTitle"));
     lines->addWidget(new CardLine(entry.address, "phantomMuted"));
-    if (!entry.description.isEmpty())
-        lines->addWidget(new CardLine(entry.description, "phantomMuted"));
-    const auto versions = entry.versions.isEmpty() ? entry.reportedVersion : entry.versions.join(", ");
+    lines->addWidget(new CardLine(entry.description.isEmpty() ? tr("Описание отсутствует") : entry.description, "phantomMuted"));
+    const auto versions = entry.versions.isEmpty() && !entry.reportedVersion.isEmpty()
+        ? tr("Ответ сервера: %1").arg(entry.reportedVersion) : entry.versions.join(", ");
     lines->addWidget(new CardLine(tr("%1 · %2").arg(categoryText(entry), versions.isEmpty() ? tr("Версии неизвестны") : versions),
                                "phantomMuted"));
+    if (!reason.isEmpty()) {
+        auto* explanation = PhantomVisuals::label(reason, "phantomMuted");
+        explanation->setTextFormat(Qt::PlainText);
+        explanation->setWordWrap(true);
+        lines->addWidget(explanation);
+    }
     content->addLayout(lines, 1);
     layout->addLayout(content);
-    if (entry.icon.isEmpty())
+    if (entry.icon.isEmpty()) {
         loadIcon(entry.remoteIcon, cover);
+        if (!reason.isEmpty() && !m_iconQueue.isEmpty())
+            QTimer::singleShot(0, this, &PhantomServersPage::fetchIcons);
+    }
 
     auto* actions = new QHBoxLayout;
     const auto status = m_activePings.contains(keyFor(entry.address)) ? tr("Проверка…")
@@ -822,7 +867,12 @@ QWidget* PhantomServersPage::card(const Entry& entry)
     online->setWordWrap(false);
     online->setToolTip(tr("Доступность · текущий онлайн / вместимость"));
     actions->addWidget(online, 1);
-    auto* favorite = button(entry.favorite ? tr("★") : tr("☆"));
+    const auto favoriteText = [compact = reason.isEmpty()](bool selected) {
+        if (compact)
+            return selected ? tr("★") : tr("☆");
+        return selected ? tr("В избранном") : tr("В избранное");
+    };
+    auto* favorite = button(favoriteText(entry.favorite));
     favorite->setAccessibleName(entry.favorite ? tr("Убрать из избранного") : tr("В избранное"));
     favorite->setToolTip(favorite->accessibleName());
     auto* details = button(tr("Подробнее"));
@@ -831,18 +881,26 @@ QWidget* PhantomServersPage::card(const Entry& entry)
     actions->addWidget(details);
     actions->addWidget(play);
     layout->addLayout(actions);
-    connect(favorite, &QPushButton::clicked, this, [this, entry] { toggleFavorite(entry); });
-    connect(details, &QPushButton::clicked, this, [this, entry] { openDetails(entry); });
+    connect(favorite, &QPushButton::clicked, panel, [this, entry] { toggleFavorite(entry); });
+    connect(this, &PhantomServersPage::favoritesChanged, panel, [this, entry, favorite, favoriteText]() mutable {
+        const auto custom = findAddress(m_state.custom, entry.address);
+        entry.favorite = findAddress(m_state.favorites, entry.address) != m_state.favorites.cend()
+            || (custom != m_state.custom.cend() && custom->favorite);
+        favorite->setText(favoriteText(entry.favorite));
+        favorite->setAccessibleName(entry.favorite ? tr("Убрать из избранного") : tr("В избранное"));
+        favorite->setToolTip(favorite->accessibleName());
+    });
+    connect(details, &QPushButton::clicked, this, [this, entry, reason] { openDetails(entry, reason); });
     connect(play, &QPushButton::clicked, this, [this, entry] { emit playRequested(entry); });
     return panel;
 }
 
-void PhantomServersPage::openDetails(const Entry& entry)
+void PhantomServersPage::openDetails(const Entry& entry, const QString& reason)
 {
     QDialog dialog(this);
     dialog.setObjectName("discoverZoom");
     dialog.setWindowTitle(tr("Сведения о сервере"));
-    dialog.resize(640, 430);
+    dialog.resize(610, 330);
     auto* layout = new QVBoxLayout(&dialog);
     auto* heading = PhantomVisuals::label(entry.name, "discoverPanelTitle");
     heading->setTextFormat(Qt::PlainText);
@@ -863,18 +921,34 @@ void PhantomServersPage::openDetails(const Entry& entry)
     });
 
     auto* text = new QTextBrowser;
-    QStringList details{ categoryText(entry) };
-    if (!entry.versions.isEmpty())
-        details.append(tr("Поддерживаемые версии: %1").arg(entry.versions.join(", ")));
-    if (!entry.reportedVersion.isEmpty())
-        details.append(tr("Версия из ответа сервера: %1").arg(entry.reportedVersion));
-    if (entry.requiresMods.value_or(false))
-        details.append(tr("Для этого сервера могут понадобиться клиентские моды. Проверьте требования у владельца."));
-    for (const auto& value : { entry.description, entry.details, entry.website.toDisplayString() }) {
+    text->setObjectName("discoverAuthorText");
+    QStringList sections;
+    const auto section = [&](const QString& name, const QString& value) {
         if (!value.isEmpty())
-            details.append(value);
+            sections.append(QStringLiteral("<p><b>%1</b><br>%2</p>").arg(name.toHtmlEscaped(), linkedText(value)));
+    };
+    section(tr("Почему рекомендован"), reason);
+    section(tr("Описание"), entry.description);
+    QStringList facts{ categoryText(entry), entry.online < 0 ? tr("Онлайн неизвестен") : tr("Онлайн · %1").arg(entry.online) };
+    if (!entry.reportedVersion.isEmpty())
+        facts.append(tr("Ответ сервера · %1").arg(entry.reportedVersion));
+    facts.append(entry.versions.isEmpty() ? tr("Совместимые версии клиента неизвестны")
+                                         : tr("Совместимые версии · %1").arg(entry.versions.join(", ")));
+    if (entry.requiresMods.has_value())
+        facts.append(*entry.requiresMods ? tr("Источник указывает на клиентские моды") : tr("Клиентские моды не требуются"));
+    section(tr("Параметры"), facts.join('\n'));
+    section(tr("Сообщение сервера"), entry.details);
+    if (safeLink(entry.website)) {
+        const auto url = entry.website.toString(QUrl::FullyEncoded).toHtmlEscaped();
+        sections.append(tr("<a href=\"%1\">Страница сервера · %2</a>").arg(url, entry.website.host().toHtmlEscaped()));
     }
-    text->setPlainText(details.join("\n\n"));
+    text->document()->setDefaultStyleSheet("p { margin: 0 0 5px; } a { color: #BF95F5; }");
+    text->setHtml(sections.join(QString()));
+    text->setOpenLinks(false);
+    connect(text, &QTextBrowser::anchorClicked, &dialog, [](const QUrl& url) {
+        if (safeLink(url))
+            QDesktopServices::openUrl(url);
+    });
     text->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     layout->addWidget(text, 1);
 
@@ -891,7 +965,7 @@ void PhantomServersPage::openDetails(const Entry& entry)
         dialog.accept();
         emit saveToGameRequested(entry);
     });
-    if (m_tabs->currentIndex() == Custom) {
+    if (isVisible() && m_tabs->currentIndex() == Custom) {
         auto* change = button(tr("Изменить"));
         auto* erase = button(tr("Удалить"));
         controls->addWidget(change);
@@ -975,7 +1049,6 @@ void PhantomServersPage::edit(const QString& existing)
             entry.name = entry.address;
         const auto id = category->currentData().toString();
         entry.categories = id.isEmpty() ? QStringList() : QStringList{ id };
-        entry.requiresMods = id == "modded" ? std::optional<bool>(true) : std::nullopt;
         entry.versions.clear();
         for (auto version : versions->text().split(',', Qt::SkipEmptyParts)) {
             version = version.trimmed();
@@ -1009,9 +1082,10 @@ void PhantomServersPage::toggleFavorite(const Entry& entry)
     auto state = m_state;
     const auto custom = findAddress(state.custom, entry.address);
     const bool isCustom = custom != state.custom.cend();
+    const bool wasFavorite = (isCustom && custom->favorite) || findAddress(state.favorites, entry.address) != state.favorites.cend();
     if (isCustom)
-        state.custom[custom - state.custom.cbegin()].favorite = !entry.favorite;
-    if (entry.favorite) {
+        state.custom[custom - state.custom.cbegin()].favorite = !wasFavorite;
+    if (wasFavorite) {
         state.favorites.removeIf([&](const auto& item) { return keyFor(item.address) == key; });
     } else if (!isCustom) {
         if (state.favorites.size() >= maxEntries) {

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include <QComboBox>
@@ -699,7 +700,8 @@ class DiscoverTest : public QObject {
         DiscoverPage page({}, nullptr, catalog);
         page.restoreFilters({ { "preferences", QJsonArray{ "rpg", "quests", "custom-map", "mods-300" } },
                               { "version", "1.20.1" }, { "loader", static_cast<int>(ModPlatform::Forge) } });
-        const auto saved = page.savedFilters();
+        auto saved = page.savedFilters();
+        saved.insert("packMode", "advanced");
         action(page, "advanced")->click();
         action(page, "externalPreferences")->click();
         auto* dialog = page.findChild<QDialog*>("phantomWelcome");

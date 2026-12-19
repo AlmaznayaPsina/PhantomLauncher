@@ -1,6 +1,8 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include "DiscoverCatalog.h"
+#include "ui/PreferenceScore.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -503,10 +505,10 @@ struct PreferenceGroup {
 };
 
 const QList<PreferenceGroup> groups{
-    { 20, genres, true },
-    { 15, experiences },
+    { primaryWeight, genres, true },
+    { secondaryWeight, experiences },
     { 15, { "end-goal", "full-story", "quest-chapters", "skills", "open-progression" } },
-    { 8, { "easy", "medium", "challenging" }, true },
+    { detailWeight, { "easy", "medium", "challenging" }, true },
     { 8, { "bosses", "new-combat", "realistic-survival", "automation", "building" } },
     { 5, { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" } },
     { 4, { "medieval", "fantasy", "post-apocalyptic", "modern" } },
@@ -565,8 +567,7 @@ void score(Recommendation& candidate, const Filters& filters)
         else
             candidate.relatedThemes.append(id);
     }
-    int total = 0;
-    int points = 0;
+    PreferenceScore preferenceScore;
     int active = 0;
     const bool hardcore = filters.preferences.contains("hardcore") && filters.preferences.contains("survival");
     for (const auto& group : groups) {
@@ -590,13 +591,12 @@ void score(Recommendation& candidate, const Filters& filters)
         if (!count)
             continue;
         const int value = group.alternatives && !(hardcore && group.ids == genres) ? best : sum / count;
-        total += group.weight;
-        points += group.weight * value;
+        preferenceScore.add(group.weight, value);
         ++rank.coverage;
         rank.support += value == 100 ? 3 : value > 0 ? 1 : -2;
     }
     // Fit only uses known groups. Keep evidence strength and coverage separate.
-    rank.weighted = total ? points * 100 / total : 0;
+    rank.weighted = preferenceScore.normalized();
     rank.coverage = active ? rank.coverage * 100 / active : 0;
     const auto& pc = filters.hardware;
     int fit = 0;
@@ -609,7 +609,7 @@ void score(Recommendation& candidate, const Filters& filters)
                          (hardcore ? candidate.authorEvidence.contains("hardcore") : hasAny(matched, genres));
     const auto confirmed = candidate.confirmedPreferences.size();
     const bool supported = confirmed >= 2 || (confirmed && (active == 1 || !candidate.relatedThemes.isEmpty()));
-    if (!genreOK || matched.isEmpty() || points <= 0 || rank.support <= 0)
+    if (!genreOK || matched.isEmpty() || !preferenceScore.positive() || rank.support <= 0)
         rank.tier = RelevanceTier::Unrelated;
     else if (supported && candidate.contradicted.isEmpty() && fit >= 0)
         rank.tier = RelevanceTier::Recommended;

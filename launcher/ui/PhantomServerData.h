@@ -28,6 +28,7 @@ struct Entry {
     QString details;
     QStringList versions;
     QStringList categories;
+    QStringList sourceTags;
     QUrl website;
     QUrl remoteIcon;
     QString icon;
@@ -52,6 +53,7 @@ struct PublicPage {
     QList<Entry> entries;
     int total = 0;
     int pages = 0;
+    bool stale = false;
 };
 inline constexpr int publicPageSize = 24;
 QUrl publicCatalogUrl(const QString& query = {}, const QString& version = {}, const QString& category = {},

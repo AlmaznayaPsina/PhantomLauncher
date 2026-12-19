@@ -92,8 +92,6 @@ std::optional<Entry> readEntry(const QJsonObject& object)
         entry.available = object["available"].toBool();
     if (object["requiresMods"].isBool())
         entry.requiresMods = object["requiresMods"].toBool();
-    if (entry.categories.contains("modded"))
-        entry.requiresMods = true;
     entry.favorite = object["favorite"].toBool();
     return entry;
 }
@@ -284,6 +282,7 @@ std::optional<PublicPage> readPublicPage(const QByteArray& payload, int page)
         auto entry = readEntry(fields);
         if (!entry)
             continue;
+        entry->sourceTags = strings(row["tags"], 20);
         const auto reported = textField(row, "version", 140);
         static const QRegularExpression minecraftVersion(QStringLiteral(R"(\b(?:1|[2-9]\d)\.\d{1,2}(?:\.\d{1,2})?\b)"));
         if (minecraftVersion.match(reported).hasMatch())
@@ -358,8 +357,6 @@ Entry withStatus(Entry entry, const QJsonObject& response)
     entry.maximum = metric(players["max"]);
     entry.available = true;
     entry.reportedVersion = textField(response["version"].toObject(), "name", 140);
-    if (entry.versions.isEmpty() && releaseVersion(entry.reportedVersion))
-        entry.versions = { entry.reportedVersion };
     if (response.contains("modinfo") || response.contains("forgeData"))
         entry.requiresMods = true;
     const auto icon = iconField(response["favicon"].toString());

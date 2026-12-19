@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
@@ -2190,7 +2191,7 @@ void MainWindow::usePhantomServer(const PhantomServers::Entry& entry, bool play)
     if (play && (entry.requiresMods.value_or(false) || entry.versions.isEmpty())) {
         const auto message = entry.requiresMods.value_or(false)
             ? tr("Проверьте требуемые моды и загрузчик у владельца сервера. Адрес можно сохранить в выбранной установке и подключиться из Minecraft.")
-            : tr("Версия сервера неизвестна. Проверьте статус или уточните версию у владельца. Адрес можно сохранить в выбранной установке.");
+            : tr("Совместимые версии клиента неизвестны. Уточните версию у владельца. Адрес можно сохранить в выбранной установке.");
         if (!PhantomVisuals::confirm(this, tr("Совместимость установки"), message, tr("Выбрать установку")))
             return;
         play = false;

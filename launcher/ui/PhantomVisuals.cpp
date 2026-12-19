@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #include "PhantomVisuals.h"
@@ -444,7 +445,7 @@ QString tone(const char* dark, bool light)
 QString styleSheet(bool light)
 {
     auto sheet = QStringLiteral(R"(
-        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomServers, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll, QDialog#discoverZoom {
+        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomServers, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll, QScrollArea#serverDiscoverScroll, QDialog#discoverZoom {
             background: @canvas@; color: @text@; font-family: "Segoe UI"; font-size: 15px;
         }
         QDialog#phantomWelcome QLabel { color: @text@; }

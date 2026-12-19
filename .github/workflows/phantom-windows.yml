@@ -3,7 +3,7 @@ name: Phantom Windows x64
 
 on:
   push:
-    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix]
+    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix, phantom-build28-discover-servers]
     paths-ignore: [PROGRESS.md]
   pull_request:
   merge_group:
@@ -91,7 +91,7 @@ jobs:
           QT_SCALE_FACTOR: '1'
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_NAME -eq 'phantom-build27-fix') {
+          if ($env:GITHUB_REF_NAME -in 'phantom-build27-fix','phantom-build28-discover-servers') {
             $env:PHANTOM_SERVERS_SNAPSHOT = "$PWD/visual-data/servers-public.json"
             curl.exe --fail --silent --show-error --retry 2 --retry-delay 2 --max-time 25 -H 'Accept: application/json' "https://minecraftserve.rs/api/servers?edition=java&per=24&page=1" -o $env:PHANTOM_SERVERS_SNAPSHOT
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -110,7 +110,7 @@ jobs:
       - name: Upload Servers screenshots
         uses: actions/upload-artifact@v7
         with:
-          name: Phantom-Build27-Servers-screenshots
+          name: Phantom-Servers-screenshots
           path: server-captures/**/*.png
           if-no-files-found: error
 
@@ -133,7 +133,7 @@ jobs:
           $paths = Get-ChildItem -LiteralPath $destination -File -Recurse |
             ForEach-Object { [IO.Path]::GetRelativePath($destination, $_.FullName).Replace('\', '/') }
           $paths + 'manifest.txt' | Set-Content -Encoding utf8 (Join-Path $destination 'manifest.txt')
-          $archive = if ($env:GITHUB_REF_NAME -eq 'phantom-build27-fix') { 'PhantomLauncher-Build27-Fix-Windows-x64.zip' } else { 'PhantomLauncher-Build27-Windows-x64.zip' }
+          $archive = if ($env:GITHUB_REF_NAME -eq 'phantom-build28-discover-servers') { 'PhantomLauncher-Build28-Windows-x64.zip' } elseif ($env:GITHUB_REF_NAME -eq 'phantom-build27-fix') { 'PhantomLauncher-Build27-Fix-Windows-x64.zip' } else { 'PhantomLauncher-Build27-Windows-x64.zip' }
           Compress-Archive -Path "$destination/*" -DestinationPath $archive
           $checksum = (Get-FileHash $archive -Algorithm SHA256).Hash
           "SHA-256: $checksum" | Add-Content $env:GITHUB_STEP_SUMMARY

@@ -1,6 +1,9 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include "DiscoverPage.h"
+#include "ServerDiscoverPage.h"
+#include <QTabBar>
 
 #include <QButtonGroup>
 #include <QCache>
@@ -704,7 +707,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     for (auto* mode : { m_normal, m_quick, m_advanced }) {
         mode->setCheckable(true);
         modeGroup->addButton(mode);
-        connect(mode, &QPushButton::clicked, this, &DiscoverPage::updateMode);
+        connect(mode, &QPushButton::clicked, this, [this] {
+            updateMode();
+            emit filtersChanged(savedFilters());
+        });
         modes->addWidget(mode);
     }
     m_quick->setChecked(true);
@@ -851,7 +857,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     setBusy(false);
     m_resultsPanel->hide();
 
-    for (auto* combo : { m_version, m_loader })
+    for (auto* combo : { m_version, m_loader, m_textVersion, m_textLoader, m_order })
         connect(combo, &QComboBox::currentIndexChanged, this, [this] { emit filtersChanged(savedFilters()); });
     connect(m_edit, &QPushButton::clicked, this, [this] {
         m_showResults = false;
@@ -1006,13 +1012,16 @@ void DiscoverPage::updateFilterSummary()
 
 void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
 {
-    const auto textVersion = m_textVersion->currentData();
+    const QSignalBlocker textBlock(m_textVersion);
+    const auto textVersion = m_textVersion->currentData().toString();
     m_textVersion->clear();
     m_textVersion->addItem(tr("Все версии"), QString());
     for (const auto& [version, type] : versions) {
         if (type == "release")
             m_textVersion->addItem(version, version);
     }
+    if (!textVersion.isEmpty() && m_textVersion->findData(textVersion) < 0)
+        m_textVersion->addItem(textVersion, textVersion);
     m_textVersion->setCurrentIndex(qMax(0, m_textVersion->findData(textVersion)));
     const auto selected = m_version->currentData().toString();
     const QSignalBlocker blocker(m_version);
@@ -1027,8 +1036,55 @@ void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
     m_version->setCurrentIndex(qMax(0, m_version->findData(selected)));
 }
 
+void DiscoverPage::enableServers(PhantomServersPage* catalog)
+{
+    auto* root = qobject_cast<QVBoxLayout*>(layout());
+    m_categories = new QTabBar;
+    m_categories->setObjectName("phantomServerTabs");
+    m_categories->setAccessibleName(tr("Категория Discover"));
+    m_categories->setExpanding(false);
+    m_categories->setDrawBase(false);
+    auto* categories = new QStackedWidget;
+    auto addCategory = [&](const QString& id, const QString& title, QWidget* page) {
+        const int index = m_categories->addTab(title);
+        m_categories->setTabData(index, id);
+        categories->addWidget(page);
+    };
+    root->removeWidget(m_pages);
+    addCategory(QStringLiteral("packs"), tr("Сборки"), m_pages);
+    m_serverDiscover = new ServerDiscoverPage(catalog);
+    addCategory(QStringLiteral("servers"), tr("Серверы"), m_serverDiscover);
+    auto* categoryRow = new QHBoxLayout;
+    categoryRow->setContentsMargins(24, 0, 24, 0);
+    categoryRow->addWidget(m_categories);
+    root->addLayout(categoryRow);
+    root->addWidget(categories, 1);
+    connect(m_categories, &QTabBar::currentChanged, categories, &QStackedWidget::setCurrentIndex);
+    connect(m_categories, &QTabBar::currentChanged, this, [this] { emit filtersChanged(savedFilters()); });
+    connect(m_serverDiscover, &ServerDiscoverPage::changed, this, [this] { emit filtersChanged(savedFilters()); });
+}
+
 void DiscoverPage::restoreFilters(const QJsonObject& saved)
 {
+    const QSignalBlocker restoring(this);
+    if (m_serverDiscover) {
+        m_serverDiscover->restore(saved.value("servers").toObject());
+        const auto id = saved.value("category").toString("packs");
+        int selected = 0;
+        for (int i = 0; i < m_categories->count(); ++i)
+            if (m_categories->tabData(i).toString() == id) selected = i;
+        m_categories->setCurrentIndex(selected);
+    }
+    const auto mode = saved.value("packMode").toString("quick");
+    (mode == "normal" ? m_normal : mode == "advanced" ? m_advanced : m_quick)->setChecked(true);
+    updateMode();
+    const auto normal = saved.value("packSearch").toObject();
+    const auto textVersion = normal.value("version").toString();
+    if (!textVersion.isEmpty() && m_textVersion->findData(textVersion) < 0)
+        m_textVersion->addItem(textVersion, textVersion);
+    m_textVersion->setCurrentIndex(qMax(0, m_textVersion->findData(textVersion)));
+    m_textLoader->setCurrentIndex(qMax(0, m_textLoader->findData(normal.value("loader").toInt())));
+    m_order->setCurrentIndex(qBound(0, normal.value("sort").toInt(), m_order->count() - 1));
     const QSignalBlocker versionBlock(m_version);
     const QSignalBlocker loaderBlock(m_loader);
     m_history->clear();
@@ -1067,10 +1123,18 @@ QJsonObject DiscoverPage::savedFilters() const
     QJsonArray history;
     for (int i = 0; i < m_history->count(); ++i)
         history.append(m_history->itemText(i));
-    return { { "preferences", tags }, { "history", history },
+    QJsonObject data{ { "preferences", tags }, { "history", history },
              { "version", m_version->currentData().toString() },
              { "loader", m_loader->currentData().toInt() },
              { "view", m_gridMode->isChecked() ? QStringLiteral("grid") : QStringLiteral("list") } };
+    data.insert("packMode", m_normal->isChecked() ? "normal" : m_advanced->isChecked() ? "advanced" : "quick");
+    data.insert("packSearch", QJsonObject{ {"version", m_textVersion->currentData().toString()},
+                                          {"loader", m_textLoader->currentData().toInt()}, {"sort", m_order->currentIndex()} });
+    if (m_serverDiscover) {
+        data.insert("servers", m_serverDiscover->settings());
+        data.insert("category", m_categories->tabData(m_categories->currentIndex()).toString());
+    }
+    return data;
 }
 
 Discover::Filters DiscoverPage::currentFilters() const

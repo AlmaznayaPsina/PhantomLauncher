@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-18.
 # Modified by Phantom Launcher on 2026-12-13.
 # Modified by Phantom Launcher on 2026-12-12.
 # Modified by Phantom Launcher on 2026-12-11.
@@ -818,6 +819,9 @@ SET(LAUNCHER_SOURCES
     ui/PhantomServerData.h
     ui/PhantomServerData.cpp
     ui/PhantomServersPage.h
+    ui/ServerRecommendations.cpp
+    ui/ServerDiscoverPage.h
+    ui/ServerDiscoverPage.cpp
     ui/PhantomServersPage.cpp
     ui/PhantomVisuals.h
     ui/PhantomVisuals.cpp

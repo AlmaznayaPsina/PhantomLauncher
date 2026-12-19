@@ -38,6 +38,10 @@
 #include "minecraft/PackProfile.h"
 #include "settings/INISettingsObject.h"
 #include "ui/PhantomHome.h"
+#include "ui/DiscoverPage.h"
+#include "ui/ServerDiscoverPage.h"
+#include "ui/ServerRecommendations.h"
+#include <QTextBrowser>
 #include "ui/PhantomServersPage.h"
 #include "ui/pages/instance/McClient.h"
 
@@ -102,7 +106,7 @@ QByteArray providerResponse(int page, bool empty = false)
 
 class CatalogReply final : public QNetworkReply {
    public:
-    CatalogReply(const QNetworkRequest& request, int code, const QByteArray& response, QObject* parent)
+    CatalogReply(const QNetworkRequest& request, int code, const QByteArray& response, QObject* parent, int delay)
         : QNetworkReply(parent), m_response(response)
     {
         setRequest(request);
@@ -111,7 +115,7 @@ class CatalogReply final : public QNetworkReply {
         if (code == 429)
             setRawHeader("Retry-After", "90");
         open(QIODevice::ReadOnly);
-        QTimer::singleShot(0, this, [this, code] {
+        QTimer::singleShot(delay, this, [this, code] {
             if (isFinished())
                 return;
             if (code != 200)
@@ -157,6 +161,7 @@ class CatalogNetwork final : public QNetworkAccessManager {
     QList<QUrl> requests;
     int status = 200;
     bool malformed = false;
+    int delay = 0;
 
    protected:
     QNetworkReply* createRequest(Operation, const QNetworkRequest& request, QIODevice*) override
@@ -166,7 +171,7 @@ class CatalogNetwork final : public QNetworkAccessManager {
         const auto page = query.queryItemValue("page").toInt();
         const bool empty = query.queryItemValue("q") == "nonexistent";
         const auto response = malformed ? QByteArrayLiteral("{\"error\":\"invalid\"}") : providerResponse(page, empty);
-        return new CatalogReply(request, status, response, this);
+        return new CatalogReply(request, status, response, this, delay);
     }
 };
 }  // namespace
@@ -202,7 +207,7 @@ class PhantomServersTest : public QObject {
         QVERIFY(filter(*entries, {}, "1.21.10", {}, Order::Default).isEmpty());
         QCOMPARE(filter(*entries, {}, {}, {}, Order::Popularity).first().name, QStringLiteral("South"));
         QCOMPARE(filter(*entries, {}, {}, {}, Order::Online).last().name, QStringLiteral("West"));
-        QVERIFY(entries->last().requiresMods.value_or(false));
+        QVERIFY(!entries->last().requiresMods.has_value());
         QVERIFY(!entries->first().available.has_value());
         QCOMPARE(entries->at(1).online, 0);
         QVERIFY(!readCatalog(R"({"schema":2,"servers":[]})"));
@@ -215,7 +220,8 @@ class PhantomServersTest : public QObject {
         QVERIFY(ping.available.value_or(false));
         QCOMPARE(ping.online, -1);
         QCOMPARE(ping.maximum, 25);
-        QVERIFY(matchesVersion(ping, "1.21.4"));
+        QVERIFY(!matchesVersion(ping, "1.21.4"));
+        QCOMPARE(ping.reportedVersion, QStringLiteral("1.21.4"));
         QVERIFY(canDirectConnect("1.8.9"));
         QVERIFY(canDirectConnect("1.21.4"));
         QVERIFY(canDirectConnect("26.1"));
@@ -477,6 +483,115 @@ class PhantomServersTest : public QObject {
         QCOMPARE(network.requests.size(), count);
     }
 
+    void recommendations()
+    {
+        Entry north, south, unknown;
+        north.address = "north.example";
+        north.categories = { "rpg" };
+        north.reportedVersion = "Paper 1.21.4";
+        south.address = "south.example";
+        south.online = 50;
+        south.sourceTags = { "towny" };
+        unknown.address = "unknown.example";
+        unknown.popularity = 100000;
+        Preferences p;
+        p.modes = { "rpg", "skyblock" };
+        p.onlineBand = 2;
+        auto duplicate = north;
+        duplicate.address = "NORTH.example:25565";
+        const QList<Entry> entries{ south, unknown, north, duplicate };
+        QCOMPARE(recommendationPages(p).size(), 2);
+        QCOMPARE(QUrlQuery(recommendationPages(p).first()).queryItemValue("tag"), "roleplay");
+        auto matches = recommend(entries, p);
+        QCOMPARE(matches.size(), 2);
+        QCOMPARE(matches.first().entry.address, north.address);
+        p.theme = "towny";
+        matches = recommend(entries, p);
+        QCOMPARE(matches.first().entry.address, south.address);
+        QVERIFY(matches.first().reason.contains("towny"));
+        p.sizeWeight = 8;
+        QCOMPARE(recommend(entries, p).first().entry.address, north.address);
+        p.version = "1.21.4";
+        QCOMPARE(recommend(entries, p).size(), 1);
+        p.version = "1.21";
+        QVERIFY(recommend(entries, p).isEmpty());
+        p.modes = categoryIds();
+        QCOMPARE(recommendationPages(p).size(), 1);
+    }
+
+    void discoverRequests()
+    {
+        QTemporaryDir root;
+        CatalogNetwork network;
+        PhantomServersPage catalog(root.path(), nullptr, &network);
+        ServerDiscoverPage discover(&catalog);
+        discover.restore({ {"modes", QJsonArray{"rpg", "survival"}}, {"advanced", true}, {"theme", 2} });
+        discover.resize(1000, 620);
+        discover.show();
+        auto* submit = findButton(&discover, QStringLiteral("Подобрать серверы"));
+        QVERIFY(submit);
+        submit->click();
+        submit->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(network.requests.size(), 0);
+        network.delay = 5000;
+        submit->click();
+        QTRY_COMPARE(network.requests.size(), 1);
+        submit->click();
+        QCOMPARE(submit->text(), QStringLiteral("Подобрать серверы"));
+        network.requests.clear();
+        network.delay = 0;
+        submit->click();
+        QTRY_VERIFY(findButton(&discover, QStringLiteral("Подробнее")));
+        QCOMPARE(network.requests.size(), 2);
+        auto panels = discover.findChildren<QFrame*>("phantomPanel");
+        panels.removeIf([](QFrame* panel) { return !panel->property("serverCard").toBool(); });
+        QCOMPARE(panels.size(), 1);
+        auto* favorite = findButton(&discover, QStringLiteral("В избранное"));
+        QVERIFY(favorite);
+        favorite->click();
+        QVERIFY(loadState(root.filePath("phantom-servers.json"))->favorites.size() == 1);
+        submit->click();
+        QTRY_COMPARE(submit->text(), QStringLiteral("Подобрать серверы"));
+        QCOMPARE(network.requests.size(), 2);
+        QVERIFY(findButton(&discover, QStringLiteral("В избранном")));
+        findButton(&discover, QStringLiteral("Изменить критерии"))->click();
+        discover.restore({ {"modes", QJsonArray{"skyblock"}} });
+        submit->click();
+        QTRY_COMPARE(submit->text(), QStringLiteral("Подобрать серверы"));
+        QVERIFY(!findButton(&discover, QStringLiteral("Подробнее")));
+        findButton(&discover, QStringLiteral("Изменить критерии"))->click();
+        discover.restore({ {"modes", QJsonArray{"anarchy"}} });
+        network.status = 429;
+        submit->click();
+        QTRY_COMPARE(submit->text(), QStringLiteral("Подобрать серверы"));
+        QVERIFY(!findButton(&discover, QStringLiteral("Подробнее")));
+        QCOMPARE(network.requests.size(), 4);
+        submit->click();
+        QTRY_COMPARE(submit->text(), QStringLiteral("Подобрать серверы"));
+        QCOMPARE(network.requests.size(), 4);
+    }
+
+    void liveScenarios()
+    {
+        const auto dir = qEnvironmentVariable("PHANTOM_SERVER_SCENARIOS");
+        if (dir.isEmpty())
+            QSKIP("Optional MinecraftServe.rs snapshots");
+        for (const auto& tag : QStringList{ "survival", "roleplay", "skyblock" }) {
+            const auto page = readPublicPage(readFile(QDir(dir).filePath(tag + ".json")), 1);
+            QVERIFY(page);
+            Preferences p;
+            p.modes = { tag == "roleplay" ? QStringLiteral("rpg") : tag };
+            p.onlineBand = tag == "survival" ? 1 : tag == "roleplay" ? 3 : 4;
+            const auto result = recommend(page->entries, p);
+            QVERIFY(!result.isEmpty());
+            const auto first = result.first();
+            QVERIFY(first.entry.categories.contains(p.modes.first()));
+            QVERIFY(!first.reason.isEmpty());
+            qInfo().noquote() << tag << first.entry.name << first.reason;
+        }
+    }
+
     void statusPacket()
     {
         QTcpServer server;
@@ -600,6 +715,56 @@ class PhantomServersTest : public QObject {
         tabs->setCurrentIndex(0);
         QCoreApplication::processEvents();
         capture("servers-catalog-fullscreen.png");
+        home.showNormal();
+        home.resize(window);
+        home.showDiscover();
+        auto* discover = home.discover();
+        const QJsonObject packSettings{ {"preferences", QJsonArray{"magic"}}, {"history", QJsonArray{"Better MC"}} };
+        discover->restoreFilters(packSettings);
+        QTabBar* categories = nullptr;
+        for (auto* bar : discover->findChildren<QTabBar*>())
+            if (bar->tabText(0) == QStringLiteral("Сборки")) categories = bar;
+        QVERIFY(categories);
+        categories->setCurrentIndex(1);
+        auto* servers = discover->findChild<ServerDiscoverPage*>();
+        QVERIFY(servers && servers->isVisible());
+        const QJsonObject criteria{ {"advanced", true}, {"band", 1} };
+        servers->restore(criteria);
+        const auto saved = discover->savedFilters();
+        categories->setCurrentIndex(0);
+        QCOMPARE(discover->savedFilters()["preferences"], packSettings["preferences"]);
+        QCOMPARE(discover->savedFilters()["history"], packSettings["history"]);
+        discover->restoreFilters(saved);
+        QCOMPARE(categories->currentIndex(), 1);
+        QCOMPARE(discover->savedFilters(), saved);
+        auto* scroll = servers->findChild<QScrollArea*>();
+        auto* submit = findButton(servers, QStringLiteral("Подобрать серверы"));
+        QVERIFY(scroll && submit);
+        QCoreApplication::processEvents();
+        capture("discover-servers-advanced.png");
+        const auto position = submit->mapTo(&home, QPoint());
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+        QCoreApplication::processEvents();
+        QCOMPARE(submit->mapTo(&home, QPoint()), position);
+        QVERIFY(home.rect().contains(QRect(position, submit->size())));
+        QVERIFY(!scroll->horizontalScrollBar()->isVisible());
+        servers->restore({});
+        scroll->verticalScrollBar()->setValue(0);
+        QCoreApplication::processEvents();
+        capture("discover-servers-quick.png");
+        const auto payload = snapshotFile.isEmpty() ? providerResponse(1) : readFile(snapshotFile);
+        QVERIFY(cacheCatalog(root.filePath("phantom-server-catalog"), publicCatalogUrl(), payload));
+        submit->click();
+        QTRY_VERIFY(findButton(servers, QStringLiteral("Подробнее")));
+        capture("discover-servers-results.png");
+        useDialog(servers, [&](QDialog* details) {
+            if (!folder.isEmpty())
+                QVERIFY(details->grab().save(QDir(folder).filePath("discover-server-details.png")));
+            QVERIFY(details->findChild<QTextBrowser*>());
+            details->accept();
+        });
+        findButton(servers, QStringLiteral("Подробнее"))->click();
+
     }
 };
 

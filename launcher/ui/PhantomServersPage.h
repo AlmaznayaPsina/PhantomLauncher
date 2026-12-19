@@ -2,6 +2,7 @@
 // Modified by Phantom Launcher on 2026-12-18.
 #pragma once
 
+#include <functional>
 #include <QCache>
 #include <QHash>
 #include <QPixmap>
@@ -30,7 +31,12 @@ class PhantomServersPage : public QWidget {
     void restore(const QJsonArray& legacy);
     void recordLaunch(const PhantomServers::Entry& entry);
 
+    using PageCallback = std::function<void(PhantomServers::PublicPage, QString)>;
+    void fetchPublic(const QUrl& url, int page, QObject* job, PageCallback done);
+    QWidget* card(const PhantomServers::Entry& entry, const QString& reason = {});
+
    signals:
+    void favoritesChanged();
     void playRequested(const PhantomServers::Entry& entry);
     void saveToGameRequested(const PhantomServers::Entry& entry);
 
@@ -45,7 +51,7 @@ class PhantomServersPage : public QWidget {
     void refreshCatalog();
     void requestPublicPage(int page);
     void showPublicPage(PhantomServers::PublicPage result, int page, bool offlineFilter);
-    void catalogError(const QUrl& url, int page, const QString& message);
+    void catalogError(const QString& message);
     bool publicCatalog() const;
     QString selectedVersion() const;
     void catalogFinished(const QByteArray& payload);
@@ -53,8 +59,7 @@ class PhantomServersPage : public QWidget {
     void replaceVersions(const QList<PhantomServers::Entry>& entries);
     void refreshSortOptions(const QList<PhantomServers::Entry>& entries);
     QList<PhantomServers::Entry> entriesForTab() const;
-    QWidget* card(const PhantomServers::Entry& entry);
-    void openDetails(const PhantomServers::Entry& entry);
+    void openDetails(const PhantomServers::Entry& entry, const QString& reason = {});
     void edit(const QString& existing = {});
     void remove(const PhantomServers::Entry& entry);
     void toggleFavorite(const PhantomServers::Entry& entry);
@@ -81,6 +86,7 @@ class PhantomServersPage : public QWidget {
     QByteArray m_payload;
     QNetworkAccessManager* m_network;
     QNetworkReply* m_reply = nullptr;
+    QObject* m_publicJob = nullptr;
     QTimer* m_searchDelay;
     qint64 m_retryAt = 0;
     int m_page = 1;

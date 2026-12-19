@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
@@ -886,7 +887,13 @@ class PhantomHomeTest : public QObject {
         home.show();
         QCoreApplication::processEvents();
 
-        const auto* banner = home.discover()->findChild<QLabel*>("phantomTitle");
+        const QLabel* banner = nullptr;
+        for (auto* title : home.discover()->findChildren<QLabel*>("phantomTitle")) {
+            if (title->isVisible()) {
+                banner = title;
+                break;
+            }
+        }
         QVERIFY(banner && banner->isVisible());
         QCOMPARE(home.size(), size);
         QVERIFY(home.rect().contains(QRect(banner->mapTo(&home, QPoint()), banner->size())));

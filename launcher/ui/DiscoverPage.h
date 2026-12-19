@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-18.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #pragma once
@@ -20,6 +21,9 @@ class QProgressBar;
 class QPushButton;
 class QScrollArea;
 class QStackedWidget;
+class QTabBar;
+class ServerDiscoverPage;
+class PhantomServersPage;
 class DiscoverImageLoader;
 class DiscoverResultCard;
 
@@ -34,6 +38,7 @@ class DiscoverPage final : public QWidget {
     explicit DiscoverPage(const QString& dataRoot, QWidget* parent = nullptr, Discover::Catalog* catalog = nullptr);
 
     void loadPackCover(const QUrl& url, QWidget* target, std::function<void(const QPixmap&)> callback);
+    void enableServers(PhantomServersPage* catalog);
     void setVersions(const QList<QPair<QString, QString>>& versions);
     void setFullScreenBanner(bool fullScreen);
     void restoreFilters(const QJsonObject& saved);
@@ -64,6 +69,8 @@ class DiscoverPage final : public QWidget {
     void closeDetails();
     void loadVisibleCovers();
 
+    QTabBar* m_categories = nullptr;
+    ServerDiscoverPage* m_serverDiscover = nullptr;
     QString m_dataRoot;
     Discover::Catalog* m_catalog;
     Discover::Filters m_query;
