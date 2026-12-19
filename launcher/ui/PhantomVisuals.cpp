@@ -366,6 +366,18 @@ class Popup final : public QObject {
    protected:
     bool eventFilter(QObject*, QEvent* event) override
     {
+        if (!m_menu && event->type() == QEvent::Paint) {
+            // The frameless private combo container may skip QFrame's
+            // styled background. Give the popup exactly one surface.
+            QPainter painter(m_window);
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+            painter.fillRect(m_window->rect(), Qt::transparent);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(tone(surface)));
+            painter.drawRoundedRect(QRectF(m_window->rect()), m_radius, m_radius);
+            return true;
+        }
         if (event->type() == QEvent::Show) {
             if (!m_prepared)
                 prepare();
@@ -431,9 +443,7 @@ ComboBox::ComboBox(QWidget* parent) : QComboBox(parent)
     container->setObjectName("phantomComboPopup");
     static_cast<QFrame*>(container)->setFrameShape(QFrame::NoFrame);
     container->setStyleSheet(QStringLiteral(
-        "QFrame#phantomComboPopup { background: %1; border: 0; border-radius: 9px; } "
-        "QListView#phantomComboList { background: transparent; padding: 3px; border: none; outline: 0; }")
-        .arg(tone(surface)));
+        "QListView#phantomComboList { background: transparent; padding: 3px; border: none; outline: 0; }"));
     list->viewport()->setAutoFillBackground(false);
     m_popup = new Popup(container, 9, false);
 }

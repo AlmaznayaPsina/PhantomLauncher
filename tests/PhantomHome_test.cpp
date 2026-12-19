@@ -885,6 +885,14 @@ class PhantomHomeTest : public QObject {
         QVERIFY(!firstViewport.isEmpty());
         QVERIFY(priority->view()->visualRect(priority->view()->currentIndex()).isValid());
         const auto comboPixels = container->grab();
+        for (const auto& pixels : { menuPixels, comboPixels }) {
+            const auto image = pixels.toImage();
+            QVERIFY(image.hasAlphaChannel());
+            const auto bounds = image.rect();
+            for (const auto& corner : { bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight() })
+                QCOMPARE(image.pixelColor(corner).alpha(), 0);
+            QCOMPARE(image.pixelColor(bounds.center()).alpha(), 255);
+        }
         QCoreApplication::processEvents();
         QCOMPARE(container->geometry(), firstGeometry);
         QCOMPARE(priority->view()->viewport()->geometry(), firstViewport);
