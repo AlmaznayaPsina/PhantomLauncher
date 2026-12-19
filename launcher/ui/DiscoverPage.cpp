@@ -64,12 +64,11 @@ QPushButton* button(const QString& caption, const QString& role = "phantomSecond
 
 QComboBox* field(QVBoxLayout* layout, const QString& caption)
 {
-    auto* control = new QComboBox;
+    auto* control = new PhantomVisuals::ComboBox;
     control->setObjectName("phantomField");
     control->setMinimumWidth(220);
     control->setMaximumWidth(360);
     control->setAccessibleName(caption);
-    PhantomVisuals::prepareComboBox(control);
     auto* captionWidget = label(caption);
     captionWidget->setBuddy(control);
     layout->addWidget(captionWidget);
@@ -587,11 +586,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     textLayout->addLayout(searchRow);
     auto* options = new QHBoxLayout;
     auto option = [&](const QString& name) {
-        auto* combo = new QComboBox;
+        auto* combo = new PhantomVisuals::ComboBox;
         combo->setObjectName("phantomField");
         combo->setAccessibleName(name);
         combo->setToolTip(name);
-        PhantomVisuals::prepareComboBox(combo);
         options->addWidget(combo, 1);
         return combo;
     };
@@ -605,13 +603,12 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_historyRow = new QWidget;
     auto* recent = new QHBoxLayout(m_historyRow);
     recent->setContentsMargins(0, 0, 0, 0);
-    m_history = new QComboBox;
+    m_history = new PhantomVisuals::ComboBox;
     m_history->setObjectName("phantomField");
     m_history->setPlaceholderText(tr("Недавние запросы"));
     m_history->setAccessibleName(m_history->placeholderText());
     m_history->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_history->setMinimumContentsLength(16);
-    PhantomVisuals::prepareComboBox(m_history);
     recent->addWidget(m_history, 1);
     auto* clear = button(tr("Очистить историю"));
     clear->setProperty("discoverAction", "clearHistory");

@@ -6,6 +6,7 @@
 
 #include <QImage>
 #include <QLabel>
+#include <QPointer>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStyleOption>
@@ -19,10 +20,11 @@ class SettingsObject;
 
 namespace PhantomMotion {
 
-inline constexpr int press = 80;
-inline constexpr int hover = 100;
-inline constexpr int popup = 120;
-inline constexpr int page = 150;
+inline constexpr int press = 110;
+inline constexpr int hover = 140;
+inline constexpr int popup = 180;
+inline constexpr int page = 235;
+inline constexpr int selection = 170;
 inline constexpr int notification = 200;
 
 Mode storedMode(SettingsObject* settings);
@@ -80,10 +82,13 @@ class Stack final : public QStackedWidget {
 
    protected:
     void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
    private:
+    void finishTransition();
     QWidget* m_veil;
     Tween* m_transition;
+    QPointer<QWidget> m_incoming;
 };
 
 class Notice final : public QLabel {

@@ -20,7 +20,7 @@ class Tween final : public QVariantAnimation {
 
    public:
     explicit Tween(QWidget* target);
-    void run(const QVariant& from, const QVariant& to, int milliseconds, bool repeat = false);
+    void run(const QVariant& from, const QVariant& to, int milliseconds, bool repeat = false, QEasingCurve::Type easing = QEasingCurve::OutCubic);
     void settle();
 
    signals:

@@ -55,6 +55,11 @@
 #include "ui/PhantomMotion.h"
 #include "ui/PhantomServersPage.h"
 #include <QElapsedTimer>
+#include <QScreen>
+#include <QWindow>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include <QTabBar>
 #include "ui/PhantomSkinPreview.h"
 #include "ui/PhantomSkins.h"
@@ -191,6 +196,24 @@ QPushButton* findAction(QWidget* widget, const QString& id)
             return candidate;
     }
     return nullptr;
+}
+
+bool roundedPopupRegion(QWidget* popup)
+{
+    auto* handle = popup->windowHandle();
+    if (!handle || !handle->mask().contains(popup->rect().center()) || handle->mask().contains(QPoint(0, 0))
+        || handle->mask().contains(popup->rect().bottomRight()))
+        return false;
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == QStringLiteral("windows")) {
+        const HRGN region = CreateRectRgn(0, 0, 0, 0);
+        const auto release = qScopeGuard([region] { DeleteObject(region); });
+        const auto center = popup->rect().center() * popup->devicePixelRatioF();
+        return GetWindowRgn(reinterpret_cast<HWND>(popup->winId()), region) == COMPLEXREGION
+               && !PtInRegion(region, 0, 0) && PtInRegion(region, center.x(), center.y());
+    }
+#endif
+    return true;
 }
 
 class PagedCatalog final : public Discover::Catalog {
@@ -596,7 +619,7 @@ class PhantomHomeTest : public QObject {
         QVERIFY(veil->isVisible());
         auto* tween = pages->findChild<PhantomMotion::Tween*>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(tween);
-        QCOMPARE(tween->duration(), 90);
+        QCOMPARE(tween->duration(), PhantomMotion::duration(PhantomMotion::page));
         PhantomMotion::setMode(PhantomMotion::Off);
         QVERIFY(!veil->isVisible());
         home.showLibrary();
@@ -775,23 +798,141 @@ class PhantomHomeTest : public QObject {
         QCOMPARE(PhantomVisuals::Banner::bannerPath(folder, "technology", true, true), fullScreen.fileName());
     }
 
+    void transitionFrames()
+    {
+        const auto previous = PhantomMotion::mode();
+        const auto restore = qScopeGuard([previous] { PhantomMotion::setMode(previous); });
+        PhantomMotion::setMode(PhantomMotion::Standard);
+        PhantomMotion::Stack stack;
+        stack.resize(430, 250);
+        stack.addWidget(new QWidget);
+        auto* page = new QWidget;
+        page->setStyleSheet("background: #101014;");
+        auto* stripe = new QWidget(page);
+        stripe->setStyleSheet("background: #ffffff;");
+        stripe->setGeometry(40, 30, 200, 30);
+        stack.addWidget(page);
+        stack.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&stack));
+        stack.showPage(page);
+        auto* tween = stack.findChild<PhantomMotion::Tween*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(tween && tween->state() == QAbstractAnimation::Running);
+        QCOMPARE(tween->duration(), PhantomMotion::page);
+        const auto initial = stack.grab().toImage();
+        QTRY_VERIFY(tween->currentTime() > 0);
+        tween->setCurrentTime(80);
+        const auto intermediate = stack.grab().toImage();
+        tween->setCurrentTime(PhantomMotion::page);
+        const auto finalFrame = stack.grab().toImage();
+        const auto sample = [](const QImage& image, int y) {
+            return image.pixelColor(QPoint(70, y) * image.devicePixelRatio()).red();
+        };
+        QVERIFY(sample(initial, 34) < sample(finalFrame, 34));
+        QVERIFY(sample(intermediate, 50) > sample(initial, 50));
+        QVERIFY(sample(intermediate, 50) < sample(finalFrame, 50));
+        QVERIFY(sample(initial, 64) > sample(finalFrame, 64));
+        QCOMPARE(tween->state(), QAbstractAnimation::Stopped);
+
+        const auto path = qEnvironmentVariable("PHANTOM_NATIVE_CAPTURES");
+        if (!path.isEmpty()) {
+            QVERIFY(QDir().mkpath(path));
+            QVERIFY(initial.save(QDir(path).filePath("page-0.png")));
+            QVERIFY(intermediate.save(QDir(path).filePath("page-80.png")));
+            QVERIFY(finalFrame.save(QDir(path).filePath("page-235.png")));
+        }
+    }
+
     void popupShape()
     {
-        QMenu popup;
-        popup.addAction("Test");
-        PhantomVisuals::prepareMenu(&popup);
-        popup.show();
+        const auto previous = PhantomMotion::mode();
+        const auto restore = qScopeGuard([previous] { PhantomMotion::setMode(previous); });
+        PhantomMotion::setMode(PhantomMotion::Off);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        PhantomHome home(new QWidget, root.path(), nullptr, new PagedCatalog);
+        home.setStyleSheet(PhantomVisuals::styleSheet(false));
+        home.resize(950, 690);
+        home.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&home));
+        auto* vanilla = home.findChild<QToolButton*>("phantomTab_vanilla");
+        QVERIFY(vanilla && vanilla->menu());
+        auto* menu = vanilla->menu();
+        menu->popup(vanilla->mapToGlobal(QPoint(0, vanilla->height())));
+        QTRY_VERIFY(roundedPopupRegion(menu));
+        QVERIFY(menu->windowFlags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(menu->testAttribute(Qt::WA_TranslucentBackground));
+        QVERIFY(menu->styleSheet().contains(QStringLiteral("border: 0")));
+        const auto menuPixels = menu->grab();
+        menu->hide();
+
+        for (auto* category : home.discover()->findChildren<QPushButton*>()) {
+            if (category->property("discoverCategory").toString() == "servers")
+                category->click();
+        }
+        QComboBox* priority = nullptr;
+        for (auto* combo : home.discover()->findChildren<QComboBox*>()) {
+            if (combo->accessibleName() == QStringLiteral("Что для тебя важнее всего?"))
+                priority = combo;
+        }
+        QVERIFY(priority && priority->isVisible());
+        priority->showPopup();
+        auto* container = priority->view()->window();
+        QVERIFY(roundedPopupRegion(container));
+        QCOMPARE(priority->view()->frameShape(), QFrame::NoFrame);
+        QCOMPARE(priority->view()->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        const auto firstGeometry = container->geometry();
+        const auto firstViewport = priority->view()->viewport()->geometry();
+        QVERIFY(!firstViewport.isEmpty());
+        QVERIFY(priority->view()->visualRect(priority->view()->currentIndex()).isValid());
+        const auto comboPixels = container->grab();
         QCoreApplication::processEvents();
-        QVERIFY(popup.mask().isEmpty());
-        QVERIFY(popup.styleSheet().contains(QStringLiteral("border-radius: 12px")));
-        QComboBox combo;
-        combo.addItems({ QStringLiteral("Все"), QStringLiteral("Избранное") });
-        PhantomVisuals::prepareComboBox(&combo, true);
-        auto* view = qobject_cast<QAbstractItemView*>(combo.view());
-        QVERIFY(view);
-        auto* comboPopup = view->window();
-        QVERIFY(comboPopup->mask().isEmpty());
-        QVERIFY(comboPopup->styleSheet().contains(QStringLiteral("border-radius: 9px")));
+        QCOMPARE(container->geometry(), firstGeometry);
+        QCOMPARE(priority->view()->viewport()->geometry(), firstViewport);
+        QCOMPARE(priority->view()->currentIndex().row(), priority->currentIndex());
+        priority->hidePopup();
+
+        const auto path = qEnvironmentVariable("PHANTOM_NATIVE_CAPTURES");
+        if (!path.isEmpty()) {
+            QVERIFY(QDir().mkpath(path));
+            QVERIFY(menuPixels.save(QDir(path).filePath("vanilla-menu.png")));
+            QVERIFY(comboPixels.save(QDir(path).filePath("discover-priority.png")));
+        }
+
+        if (QGuiApplication::platformName() != QStringLiteral("windows"))
+            return;
+        QVERIFY(!QApplication::isEffectEnabled(Qt::UI_AnimateMenu));
+        QVERIFY(!QApplication::isEffectEnabled(Qt::UI_AnimateCombo));
+        PhantomMotion::setMode(PhantomMotion::Standard);
+        home.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&home));
+        priority->showPopup();
+        auto* opening = container->findChild<PhantomMotion::Tween*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(opening && opening->state() == QAbstractAnimation::Running);
+        QCOMPARE(opening->duration(), PhantomMotion::popup);
+        QVERIFY(container->windowOpacity() < 0.4);
+        opening->setCurrentTime(65);
+        QVERIFY(container->windowOpacity() > 0.5 && container->windowOpacity() < 0.95);
+        QVERIFY(roundedPopupRegion(container));
+        if (!path.isEmpty())
+            QVERIFY(priority->screen()->grabWindow(container->winId()).save(QDir(path).filePath("discover-priority-opening.png")));
+        opening->setCurrentTime(PhantomMotion::popup);
+        QCOMPARE(container->windowOpacity(), 1.0);
+        priority->hidePopup();
+        QVERIFY(!container->isVisible());
+        const auto windows = QApplication::topLevelWidgets();
+        const auto closing = std::find_if(windows.cbegin(), windows.cend(), [](const QWidget* widget) {
+            return widget->objectName() == "phantomClosingPopup" && widget->isVisible();
+        });
+        QVERIFY(closing != windows.cend());
+        QVERIFY((*closing)->windowFlags().testFlag(Qt::WindowTransparentForInput));
+        auto* dimming = (*closing)->findChild<PhantomMotion::Tween*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(dimming && dimming->state() == QAbstractAnimation::Running);
+        dimming->setCurrentTime(90);
+        QVERIFY((*closing)->windowOpacity() > 0.5 && (*closing)->windowOpacity() < 0.95);
+        if (!path.isEmpty())
+            QVERIFY(priority->screen()->grabWindow((*closing)->winId()).save(QDir(path).filePath("discover-priority-closing.png")));
+        PhantomMotion::setMode(PhantomMotion::Off);
+        QVERIFY(!(*closing)->isVisible());
     }
 
     void preparationOutcomes()
@@ -1499,7 +1640,7 @@ class PhantomHomeTest : public QObject {
                 QCoreApplication::processEvents();
                 auto* popup = filter->view()->window();
                 QVERIFY(popup->isVisible());
-                QVERIFY(popup->mask().isEmpty());
+                QVERIFY(roundedPopupRegion(popup));
                 const auto* view = filter->view();
                 const auto current = view->currentIndex().isValid() ? view->currentIndex() : view->model()->index(filter->currentIndex(), 0);
                 const auto row = view->visualRect(current);

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QColor>
+#include <QComboBox>
 #include <QIcon>
 #include <QImage>
 #include <QLayout>
@@ -13,7 +14,6 @@
 #include <QWidget>
 
 class QMenu;
-class QComboBox;
 class QPainter;
 
 namespace PhantomMotion { class Tween; }
@@ -36,8 +36,16 @@ enum class Icon { Library, Skin, Download, Appearance, Settings, Profile, Menu, 
 
 QIcon icon(Icon shape);
 void prepareMenu(QMenu* menu);
-void roundPopup(QWidget* popup, int cornerRadius);
-void prepareComboBox(QComboBox* combo, bool drawPopupFrame = false);
+class Popup;
+
+class ComboBox final : public QComboBox {
+   public:
+    explicit ComboBox(QWidget* parent = nullptr);
+    void showPopup() override;
+
+   private:
+    Popup* m_popup;
+};
 bool russian();
 QString cancelButtonText(const QString& text);
 bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel, bool showCancel = true);

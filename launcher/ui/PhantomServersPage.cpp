@@ -163,14 +163,13 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent,
     m_search->setMaxLength(120);
     filters->addWidget(m_search, 1);
 
-    m_version = new QComboBox;
-    m_category = new QComboBox;
-    m_order = new QComboBox;
+    m_version = new PhantomVisuals::ComboBox;
+    m_category = new PhantomVisuals::ComboBox;
+    m_order = new PhantomVisuals::ComboBox;
     for (auto* control : { m_version, m_category, m_order }) {
         control->setObjectName("phantomField");
         control->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         control->setMinimumContentsLength(12);
-        PhantomVisuals::prepareComboBox(control, true);
         filters->addWidget(control);
     }
     m_version->setAccessibleName(tr("Версия Minecraft"));
@@ -1109,13 +1108,12 @@ void PhantomServersPage::edit(const QString& existing)
     address->setObjectName("phantomField");
     address->setMaxLength(270);
     address->setPlaceholderText(tr("Имя хоста, IPv4 или [IPv6]:порт"));
-    auto* category = new QComboBox;
+    auto* category = new PhantomVisuals::ComboBox;
     category->setObjectName("phantomField");
     category->addItem(tr("Без категории"), QString());
     for (int i = 1; i < m_category->count(); ++i)
         category->addItem(m_category->itemText(i), m_category->itemData(i));
     category->setCurrentIndex(qMax(0, category->findData(initial.categories.value(0))));
-    PhantomVisuals::prepareComboBox(category, true);
     auto* versions = new QLineEdit(initial.versions.join(", "));
     versions->setMaxLength(1024);
     versions->setObjectName("phantomField");

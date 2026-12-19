@@ -10,6 +10,9 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QGuiApplication>
+#include <QPointer>
+#include <QWindow>
 #include <QFrame>
 #include <QDir>
 #include <QHash>
@@ -198,32 +201,251 @@ QIcon icon(Icon shape)
     return QIcon(new PhantomIconEngine(shape));
 }
 
-void roundPopup(QWidget* popup, int cornerRadius)
+namespace {
+
+QRegion popupRegion(const QSize& size, int radius)
 {
-    Q_UNUSED(cornerRadius);
-    popup->setAttribute(Qt::WA_TranslucentBackground, true);
+    QPainterPath shape;
+    shape.addRoundedRect(QRectF(QPointF(), QSizeF(size)), radius, radius);
+    return QRegion(shape.toFillPolygon().toPolygon());
 }
 
-void prepareComboBox(QComboBox* combo, bool drawPopupFrame)
+bool supportsPopupOpacity()
 {
-    auto* list = new QListView(combo);
+    const auto platform = QGuiApplication::platformName();
+    return platform == QStringLiteral("windows") || platform == QStringLiteral("cocoa");
+}
+
+class MenuFeedback final : public QWidget {
+   public:
+    explicit MenuFeedback(QMenu* menu) : QWidget(menu), m_menu(menu), m_motion(new PhantomMotion::Tween(this))
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        hide();
+        connect(menu, &QMenu::hovered, this, [this](QAction* action) {
+            if (!action || !action->isEnabled() || !PhantomMotion::duration(PhantomMotion::hover))
+                return;
+            setGeometry(m_menu->actionGeometry(action).adjusted(2, 1, -2, -1));
+            raise();
+            show();
+            m_motion->run(0.0, 0.20, PhantomMotion::hover, false, QEasingCurve::OutQuad);
+        });
+        connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            m_amount = value.toReal();
+            update();
+        });
+        connect(m_motion, &PhantomMotion::Tween::modeChanged, this, [this] {
+            if (PhantomMotion::mode() == PhantomMotion::Off)
+                hide();
+        });
+        menu->installEventFilter(this);
+    }
+
+   protected:
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::Hide || event->type() == QEvent::Leave) {
+            hide();
+        } else if (isVisible() && event->type() == QEvent::MouseButtonPress) {
+            m_motion->run(m_amount, 0.55, PhantomMotion::press, false, QEasingCurve::OutQuad);
+        } else if (isVisible() && event->type() == QEvent::MouseButtonRelease) {
+            m_motion->run(m_amount, 0.20, PhantomMotion::press, false, QEasingCurve::OutQuad);
+        }
+        return false;
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QColor color(tone(accent));
+        color.setAlphaF(m_amount);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(color);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    }
+
+   private:
+    QMenu* m_menu;
+    PhantomMotion::Tween* m_motion;
+    qreal m_amount = 0;
+};
+
+class ClosingPopup final : public QWidget {
+   public:
+    ClosingPopup(QWidget* owner, const QRect& bounds, const QPixmap& pixels, const QRegion& region, qreal opacity)
+        : QWidget(owner, Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint
+                          | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus),
+          m_pixels(pixels),
+          m_motion(new PhantomMotion::Tween(this))
+    {
+        setObjectName("phantomClosingPopup");
+        setAttribute(Qt::WA_TranslucentBackground);
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        setGeometry(bounds);
+        setMask(region);
+        setWindowOpacity(opacity);
+        connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            setWindowOpacity(value.toReal());
+        });
+        connect(m_motion, &QVariantAnimation::finished, this, &ClosingPopup::dismiss);
+        show();
+        m_motion->run(opacity, 0.0, PhantomMotion::popup, false, QEasingCurve::InQuad);
+    }
+
+    void dismiss()
+    {
+        m_motion->stop();
+        hide();
+        deleteLater();
+    }
+
+   protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter(this).drawPixmap(QPoint(), m_pixels);
+    }
+
+   private:
+    QPixmap m_pixels;
+    PhantomMotion::Tween* m_motion;
+};
+
+QPointer<ClosingPopup> closingPopup;
+
+}  // namespace
+
+class Popup final : public QObject {
+   public:
+    Popup(QWidget* window, int radius, bool menu)
+        : QObject(window), m_window(window), m_motion(new PhantomMotion::Tween(window)), m_radius(radius), m_menu(menu)
+    {
+        // Qt's own scroll/fade path maps another temporary window and can
+        // change the same HWND opacity. Phantom owns the popup transition.
+        QApplication::setEffectEnabled(Qt::UI_AnimateCombo, false);
+        QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
+        QApplication::setEffectEnabled(Qt::UI_FadeMenu, false);
+        window->setWindowFlags(window->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+        window->setAttribute(Qt::WA_TranslucentBackground);
+        window->setAutoFillBackground(false);
+        connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            if (supportsPopupOpacity())
+                m_window->setWindowOpacity(value.toReal());
+        });
+        window->installEventFilter(this);
+    }
+
+    void prepare()
+    {
+        if (closingPopup) {
+            closingPopup->dismiss();
+            closingPopup.clear();
+        }
+        m_prepared = true;
+        m_window->ensurePolished();
+        // Keep the native surface invisible while Qt maps it and finishes
+        // its layout. This also applies in Off mode, without a fade or delay.
+        if (supportsPopupOpacity())
+            m_window->setWindowOpacity(0);
+    }
+
+    void present()
+    {
+        if (!m_window->isVisible() || m_presented)
+            return;
+        if (auto* content = m_window->layout())
+            content->activate();
+        applyMask();
+        if (supportsPopupOpacity())
+            m_window->repaint();
+        m_presented = true;
+        m_bounds = QRect(m_window->mapToGlobal(QPoint()), m_window->size());
+        m_motion->run(0.26, 1.0, PhantomMotion::popup, false, QEasingCurve::OutQuad);
+    }
+
+   protected:
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::Show) {
+            if (!m_prepared)
+                prepare();
+            applyMask();
+            if (m_menu)
+                QMetaObject::invokeMethod(this, &Popup::present, Qt::QueuedConnection);
+        } else if (event->type() == QEvent::Hide) {
+            const bool wasPresented = std::exchange(m_presented, false);
+            m_prepared = false;
+            const auto opacity = m_window->windowOpacity();
+            m_motion->stop();
+            auto* owner = m_window->parentWidget();
+            if (wasPresented && supportsPopupOpacity() && opacity > 0 && PhantomMotion::duration(PhantomMotion::popup)
+                && owner && owner->window()->isVisible() && QApplication::applicationState() == Qt::ApplicationActive) {
+                if (closingPopup)
+                    closingPopup->dismiss();
+                const auto pixels = m_window->grab();
+                if (!pixels.isNull())
+                    closingPopup = new ClosingPopup(owner->window(), m_bounds, pixels, popupRegion(m_bounds.size(), m_radius), opacity);
+            }
+        } else if (event->type() == QEvent::Resize && m_presented) {
+            QMetaObject::invokeMethod(this, [this] {
+                if (m_presented) {
+                    applyMask();
+                    m_bounds = QRect(m_window->mapToGlobal(QPoint()), m_window->size());
+                }
+            }, Qt::QueuedConnection);
+        }
+        return false;
+    }
+
+   private:
+    void applyMask()
+    {
+        // QComboBoxPrivateContainer resets its QWidget mask on resize. Keep
+        // the rounded region on the QWindow, including the native HWND.
+        if (auto* handle = m_window->windowHandle())
+            handle->setMask(popupRegion(m_window->size(), m_radius));
+    }
+
+    QWidget* m_window;
+    PhantomMotion::Tween* m_motion;
+    QRect m_bounds;
+    int m_radius;
+    bool m_menu;
+    bool m_prepared = false;
+    bool m_presented = false;
+};
+
+ComboBox::ComboBox(QWidget* parent) : QComboBox(parent)
+{
+    auto* list = new QListView(this);
     list->setObjectName("phantomComboList");
     list->setFrameShape(QFrame::NoFrame);
     list->setMouseTracking(true);
     list->setUniformItemSizes(true);
-    combo->setView(list);
-    combo->setItemDelegate(new ComboItemDelegate(combo, list));
-    auto* popup = list->window();
-    PhantomMotion::fadeWindow(popup, PhantomMotion::popup);
-    popup->setObjectName(drawPopupFrame ? "phantomLibraryComboPopup" : "phantomComboPopup");
-    popup->setWindowFlag(Qt::NoDropShadowWindowHint, true);
-    if (drawPopupFrame) {
-        popup->setAttribute(Qt::WA_TranslucentBackground, false);
-        popup->setStyleSheet(QStringLiteral("QFrame#phantomLibraryComboPopup { background: %1; border: 1px solid #30303A; border-radius: 9px; }")
-                                 .arg(tone(surface)));
-        list->setStyleSheet(QStringLiteral("QListView#phantomComboList { background: transparent; padding: 3px; border: none; }"));
-        list->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    }
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    setView(list);
+    setItemDelegate(new ComboItemDelegate(this, list));
+
+    auto* container = list->window();
+    container->setObjectName("phantomComboPopup");
+    static_cast<QFrame*>(container)->setFrameShape(QFrame::NoFrame);
+    container->setStyleSheet(QStringLiteral(
+        "QFrame#phantomComboPopup { background: %1; border: 0; border-radius: 9px; } "
+        "QListView#phantomComboList { background: transparent; padding: 3px; border: none; outline: 0; }")
+        .arg(tone(surface)));
+    list->viewport()->setAutoFillBackground(false);
+    m_popup = new Popup(container, 9, false);
+}
+
+void ComboBox::showPopup()
+{
+    if (!count())
+        return;
+    view()->ensurePolished();
+    m_popup->prepare();
+    QComboBox::showPopup();
+    m_popup->present();
 }
 
 bool russian()
@@ -275,12 +497,10 @@ void prepareMenu(QMenu* menu)
     if (!menu || menu->property("phantomMenu").toBool())
         return;
     menu->setProperty("phantomMenu", true);
-    menu->setAttribute(Qt::WA_TranslucentBackground);
-    menu->setWindowFlag(Qt::NoDropShadowWindowHint);
-    roundPopup(menu, 12);
-    PhantomMotion::fadeWindow(menu, PhantomMotion::popup);
+    auto* popup = new Popup(menu, 12, true);
+    new MenuFeedback(menu);
     menu->setStyleSheet(QStringLiteral(R"(
-        QMenu { background: %1; color: %2; border: 1px solid #30303A; border-radius: 12px; padding: 6px; font-size: 14px; }
+        QMenu { background: %1; color: %2; border: 0; border-radius: 12px; padding: 6px; font-size: 14px; }
         QMenu::item { background: transparent; padding: 9px 26px 9px 36px; border-radius: 7px; }
         QMenu::item:selected:enabled { color: #F1E8FF; background: #30243F; }
         QMenu::item:disabled { color: #777787; }
@@ -289,7 +509,10 @@ void prepareMenu(QMenu* menu)
     )").arg(tone(surface), tone(textColor)).replace("#30303A", tone("#30303A")).replace("#30243F", tone("#30243F"))
         .replace("#F1E8FF", tone("#F1E8FF")).replace("#777787", tone("#777787")));
     prepareMenuActions(menu);
-    QObject::connect(menu, &QMenu::aboutToShow, menu, [menu] { prepareMenuActions(menu); });
+    QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, popup] {
+        prepareMenuActions(menu);
+        popup->prepare();
+    });
 }
 
 Chip::Chip(const QString& caption, QWidget* parent) : QPushButton(caption, parent), m_motion(new PhantomMotion::Tween(this))
@@ -352,8 +575,8 @@ void Chip::paintEvent(QPaintEvent*)
         m_motion->stop();
         m_fill = fill;
     } else if (change) {
-        const int time = (change & 4) ? PhantomMotion::page : (change & 2) ? PhantomMotion::press : PhantomMotion::hover;
-        m_motion->run(m_fill, fill, time);
+        const int time = (change & 4) ? PhantomMotion::selection : (change & 2) ? PhantomMotion::press : PhantomMotion::hover;
+        m_motion->run(m_fill, fill, time, false, QEasingCurve::OutQuad);
     } else if (m_motion->state() != QAbstractAnimation::Running) {
         m_fill = fill;
     }
@@ -484,12 +707,12 @@ QString styleSheet(bool light)
         QLabel#discoverPanelTitle { font-size: 17px; }
         QLabel#discoverGroupTitle { font-size: 15px; }
         QToolButton#phantomHeaderAction, QToolButton[phantomTab="true"], QToolButton[phantomNav="true"],
-        QPushButton#phantomMode, QPushButton#phantomSecondary, QComboBox#phantomField, QComboBox#phantomModKind,
+        QPushButton#phantomMode, QPushButton#phantomSecondary, QComboBox#phantomField, QComboBox#phantomVersionKind, QComboBox#phantomModKind,
         QComboBox#phantomModSource, QLineEdit#phantomField {
             border: 1px solid transparent; border-radius: 9px; color: @text@; padding: 8px 13px;
         }
         QToolButton#phantomHeaderAction, QPushButton#phantomMode, QPushButton#phantomSecondary,
-        QComboBox#phantomField, QComboBox#phantomModKind, QComboBox#phantomModSource, QLineEdit#phantomField { background: #252531; }
+        QComboBox#phantomField, QComboBox#phantomVersionKind, QComboBox#phantomModKind, QComboBox#phantomModSource, QLineEdit#phantomField { background: #252531; }
         QToolButton#phantomHeaderAction:hover, QToolButton[phantomTab="true"]:hover, QToolButton[phantomNav="true"]:hover,
         QPushButton#phantomSecondary:hover, QPushButton#phantomMode:hover { background: #2C2C38; }
         QToolButton[phantomTab="true"]:checked, QToolButton[phantomNav="true"]:checked, QPushButton#phantomMode:checked {
@@ -509,13 +732,13 @@ QString styleSheet(bool light)
         QPushButton#phantomPrimary:disabled, QPushButton#phantomSecondary:disabled { background: #24242C; color: #8A8A9B; }
         QPushButton#phantomPrimary:focus, QPushButton#phantomSecondary:focus, QPushButton#phantomMode:focus,
         QToolButton#phantomHeaderAction:focus, QToolButton[phantomTab="true"]:focus, QToolButton[phantomNav="true"]:focus,
-        QComboBox#phantomField:focus, QComboBox#phantomModKind:focus, QComboBox#phantomModSource:focus { border-color: @focus@; }
-        QComboBox#phantomField, QComboBox#phantomModKind, QComboBox#phantomModSource { padding-right: 32px; combobox-popup: 0; }
-        QComboBox#phantomField::drop-down, QComboBox#phantomModKind::drop-down, QComboBox#phantomModSource::drop-down {
+        QComboBox#phantomField:focus, QComboBox#phantomVersionKind:focus, QComboBox#phantomModKind:focus, QComboBox#phantomModSource:focus { border-color: @focus@; }
+        QComboBox#phantomField, QComboBox#phantomVersionKind, QComboBox#phantomModKind, QComboBox#phantomModSource { padding-right: 32px; combobox-popup: 0; }
+        QComboBox#phantomField::drop-down, QComboBox#phantomVersionKind::drop-down, QComboBox#phantomModKind::drop-down, QComboBox#phantomModSource::drop-down {
             subcontrol-origin: padding; subcontrol-position: center right; width: 28px;
             border: none; background: transparent;
         }
-        QComboBox#phantomField::down-arrow, QComboBox#phantomModKind::down-arrow, QComboBox#phantomModSource::down-arrow {
+        QComboBox#phantomField::down-arrow, QComboBox#phantomVersionKind::down-arrow, QComboBox#phantomModKind::down-arrow, QComboBox#phantomModSource::down-arrow {
             image: url(:/icons/multimc/scalable/phantom-chevron-down.svg); width: 12px; height: 8px; }
         QWidget#phantomLibrary, QWidget#phantomLibraryDetails { background: @canvas@; color: @text@; }
         QListWidget#phantomPackResults, QListWidget#phantomLibraryList { background: @surface@; color: @text@; border: 0; outline: none; }
@@ -529,8 +752,7 @@ QString styleSheet(bool light)
         QTabWidget#phantomLibraryTabs QTabBar::tab:selected, QTabWidget#discoverTabs QTabBar::tab:selected, QTabBar#phantomServerTabs::tab:selected { background: #30243F; color: #F1E8FF; }
         QTabBar#phantomServerTabs::tab:selected { border-color: @accent@; }
         QTabWidget#phantomLibraryTabs QTabBar::tab:focus, QTabWidget#discoverTabs QTabBar::tab:focus, QTabBar#phantomServerTabs::tab:focus { border-color: @focus@; }
-        QFrame#phantomComboPopup, QFrame#phantomLibraryComboPopup { background: @surface@; border: 1px solid #30303A; border-radius: 9px; }
-        QListView#phantomComboList { background: @surface@; color: @text@; selection-background-color: #30243F;
+        QListView#phantomComboList { background: transparent; color: @text@; selection-background-color: #30243F;
                                     selection-color: #F1E8FF; border: none; padding: 5px; outline: 0; }
         QListView#phantomComboList::item { min-height: 26px; padding: 4px 8px; border-radius: 6px; }
         QListView#phantomComboList::item:hover:!selected { color: @text@; background: #2C2C38; }

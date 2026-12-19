@@ -279,18 +279,17 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     m_search->setAccessibleName(m_search->placeholderText());
     listColumn->addWidget(m_search);
     auto* choices = new QHBoxLayout;
-    m_filter = new QComboBox;
+    m_filter = new PhantomVisuals::ComboBox;
     m_filter->setObjectName("phantomField");
     m_filter->addItems({ caption("Все", "All"), caption("Избранное", "Favorites"), caption("Модифицированные", "Modded"),
                          QStringLiteral("Vanilla") });
     m_filter->setAccessibleName(caption("Фильтр", "Filter"));
-    m_sort = new QComboBox;
+    m_sort = new PhantomVisuals::ComboBox;
     m_sort->setObjectName("phantomField");
     m_sort->addItems({ caption("Последний запуск", "Last played"), caption("Вручную", "Manual") });
     m_sort->setAccessibleName(caption("Сортировка", "Sort"));
     m_sort->setCurrentIndex(settings->get("PhantomLibraryManualSort").toBool() ? 1 : 0);
     for (auto* combo : { m_filter, m_sort }) {
-        PhantomVisuals::prepareComboBox(combo, true);
         choices->addWidget(combo, 1);
     }
     listColumn->addLayout(choices);

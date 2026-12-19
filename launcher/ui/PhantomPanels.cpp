@@ -150,10 +150,9 @@ QWidget* PhantomLibrary::resourcePanel(MinecraftInstance* instance)
     layout->setContentsMargins(0, 0, 0, 0);
     auto* top = new QHBoxLayout;
     layout->addLayout(top);
-    auto* type = new QComboBox;
+    auto* type = new PhantomVisuals::ComboBox;
     type->setObjectName("phantomField");
     type->addItems({ local("Моды", "Mods"), local("Шейдеры", "Shaders"), local("Ресурспаки", "Resource packs") });
-    PhantomVisuals::prepareComboBox(type, true);
     top->addWidget(type);
     auto* search = new QLineEdit;
     search->setObjectName("phantomField");

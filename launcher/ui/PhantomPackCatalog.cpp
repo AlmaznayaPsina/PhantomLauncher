@@ -34,12 +34,11 @@ QString caption(const char* ru, const char* en)
 
 QComboBox* field(const QString& name)
 {
-    auto* box = new QComboBox;
+    auto* box = new PhantomVisuals::ComboBox;
     box->setObjectName("phantomField");
     box->setAccessibleName(name);
     box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     box->setMinimumContentsLength(8);
-    PhantomVisuals::prepareComboBox(box);
     return box;
 }
 

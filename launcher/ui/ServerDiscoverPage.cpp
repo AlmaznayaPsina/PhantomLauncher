@@ -64,13 +64,12 @@ ServerDiscoverPage::ServerDiscoverPage(PhantomServersPage* catalog) : m_catalog(
     m_fields->addLayout(details, 1);
     form->addLayout(m_fields);
     auto combo = [this](QVBoxLayout* column, const QString& title, const QStringList& items) {
-        auto* box = new QComboBox;
+        auto* box = new PhantomVisuals::ComboBox;
         box->setObjectName("phantomField");
         box->setMinimumWidth(220);
         box->setMaximumWidth(360);
         box->setAccessibleName(title);
         box->addItems(items);
-        PhantomVisuals::prepareComboBox(box, true);
         auto* caption = PhantomVisuals::label(title, "discoverGroupTitle");
         caption->setBuddy(box);
         column->addWidget(caption);

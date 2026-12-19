@@ -3,7 +3,7 @@ name: Phantom Windows x64
 
 on:
   push:
-    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix, phantom-build28-discover-servers, phantom-build29-discover-polish, phantom-build30-motion]
+    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix, phantom-build28-discover-servers, phantom-build29-discover-polish, phantom-build30-motion, phantom-build30-fix]
     paths-ignore: [PROGRESS.md]
   pull_request:
   merge_group:
@@ -91,7 +91,7 @@ jobs:
           QT_SCALE_FACTOR: '1'
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_NAME -in 'phantom-build27-fix','phantom-build28-discover-servers','phantom-build29-discover-polish','phantom-build30-motion') {
+          if ($env:GITHUB_REF_NAME -in 'phantom-build27-fix','phantom-build28-discover-servers','phantom-build29-discover-polish','phantom-build30-motion','phantom-build30-fix') {
             $env:PHANTOM_SERVERS_SNAPSHOT = "$PWD/visual-data/servers-public.json"
             curl.exe --fail --silent --show-error --retry 2 --retry-delay 2 --max-time 25 -H 'Accept: application/json' "https://minecraftserve.rs/api/servers?edition=java&per=24&page=1" -o $env:PHANTOM_SERVERS_SNAPSHOT
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -115,7 +115,7 @@ jobs:
           if-no-files-found: error
 
       - name: Capture Phantom Motion frame sequences
-        if: github.ref_name == 'phantom-build30-motion'
+        if: github.ref_name == 'phantom-build30-motion' || github.ref_name == 'phantom-build30-fix'
         env:
           PHANTOM_MOTION_CAPTURES: ${{ github.workspace }}/motion-captures
           QT_QPA_FONTDIR: C:/Windows/Fonts
@@ -128,11 +128,29 @@ jobs:
           }
 
       - name: Upload Phantom Motion frames
-        if: github.ref_name == 'phantom-build30-motion'
+        if: github.ref_name == 'phantom-build30-motion' || github.ref_name == 'phantom-build30-fix'
         uses: actions/upload-artifact@v7
         with:
           name: Phantom-Motion-frames
           path: motion-captures/**/*.png
+          if-no-files-found: error
+
+      - name: Check Phantom Motion with the native Windows platform plugin
+        if: github.ref_name == 'phantom-build30-fix'
+        env:
+          PHANTOM_NATIVE_CAPTURES: ${{ github.workspace }}/native-motion-captures
+          QT_SCALE_FACTOR: '1'
+        shell: pwsh
+        run: |
+          & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomHome_test transitionFrames popupShape -platform windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Upload native Windows motion and popup captures
+        if: github.ref_name == 'phantom-build30-fix'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Phantom-Build30-Fix-Windows-native-captures
+          path: native-motion-captures/*.png
           if-no-files-found: error
 
       - name: Package portable ZIP
@@ -155,6 +173,7 @@ jobs:
             ForEach-Object { [IO.Path]::GetRelativePath($destination, $_.FullName).Replace('\', '/') }
           $paths + 'manifest.txt' | Set-Content -Encoding utf8 (Join-Path $destination 'manifest.txt')
           $archive = switch ($env:GITHUB_REF_NAME) {
+            'phantom-build30-fix' { 'PhantomLauncher-Build30-Fix-Windows-x64.zip' }
             'phantom-build30-motion' { 'PhantomLauncher-Build30-Windows-x64.zip' }
             'phantom-build29-discover-polish' { 'PhantomLauncher-Build29-Windows-x64.zip' }
             'phantom-build28-discover-servers' { 'PhantomLauncher-Build28-Windows-x64.zip' }

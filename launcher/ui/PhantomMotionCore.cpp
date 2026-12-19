@@ -82,7 +82,7 @@ Tween::Tween(QWidget* target) : QVariantAnimation(target), m_target(target)
     target->installEventFilter(this);
 }
 
-void Tween::run(const QVariant& from, const QVariant& to, int milliseconds, bool repeat)
+void Tween::run(const QVariant& from, const QVariant& to, int milliseconds, bool repeat, QEasingCurve::Type easing)
 {
     stop();
     const int time = PhantomMotion::duration(milliseconds);
@@ -100,7 +100,7 @@ void Tween::run(const QVariant& from, const QVariant& to, int milliseconds, bool
     {
         const QSignalBlocker blocker(this);
         setLoopCount(repeat ? -1 : 1);
-        setEasingCurve(repeat ? QEasingCurve::Linear : QEasingCurve::OutCubic);
+        setEasingCurve(repeat ? QEasingCurve::Linear : easing);
         setDuration(time);
         setStartValue(from);
         setEndValue(to);

@@ -2,7 +2,9 @@
 // Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomMotion.h"
 
+#include <QApplication>
 #include <QColor>
+#include <QEvent>
 #include <QGraphicsOpacityEffect>
 #include <QLayout>
 #include <QPainter>
@@ -24,14 +26,17 @@ class Veil final : public QWidget {
         hide();
     }
 
-    qreal opacity = 0;
+    QPixmap frame;
+    qreal progress = 0;
 
    protected:
     void paintEvent(QPaintEvent*) override
     {
-        QColor color(PhantomVisuals::tone(PhantomVisuals::canvas));
-        color.setAlphaF(opacity);
-        QPainter(this).fillRect(rect(), color);
+        QPainter painter(this);
+        painter.fillRect(rect(), QColor(PhantomVisuals::tone(PhantomVisuals::canvas)));
+        const int offset = qRound(8 * (1 - progress));
+        painter.setOpacity(0.30 + 0.70 * progress);
+        painter.drawPixmap(QPoint(0, offset), frame);
     }
 };
 }  // namespace
@@ -82,7 +87,7 @@ bool ButtonMotion::paint(QStyle::State flags, const QString& text, const std::fu
     const auto changed = flags ^ m_flags;
     const auto previous = std::exchange(m_flags, flags);
     const auto size = m_button->size();
-    if (m_size != size || m_text != text || (changed & ~mask) || !duration(hover) || !m_button->isVisible()) {
+    if (m_size != size || m_text != text || changed.testFlag(QStyle::State_Enabled) || !duration(hover) || !m_button->isVisible()) {
         m_size = size;
         m_text = text;
         m_motion->settle();
@@ -101,9 +106,9 @@ bool ButtonMotion::paint(QStyle::State flags, const QString& text, const std::fu
         };
         m_from = m_from.isNull() ? capture(previous) : frame();
         m_to = capture(flags);
-        const int time = changed.testFlag(QStyle::State_On) ? page
+        const int time = changed.testFlag(QStyle::State_On) ? selection
                        : changed.testFlag(QStyle::State_Sunken) ? press : hover;
-        m_motion->run(0.0, 1.0, time);
+        m_motion->run(0.0, 1.0, time, false, QEasingCurve::OutQuad);
     }
     if (m_from.isNull())
         return false;
@@ -114,10 +119,10 @@ bool ButtonMotion::paint(QStyle::State flags, const QString& text, const std::fu
 Stack::Stack(QWidget* parent) : QStackedWidget(parent), m_veil(new Veil(this)), m_transition(new Tween(this))
 {
     connect(m_transition, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
-        static_cast<Veil*>(m_veil)->opacity = value.toReal();
+        static_cast<Veil*>(m_veil)->progress = value.toReal();
         m_veil->update();
     });
-    connect(m_transition, &QVariantAnimation::finished, m_veil, &QWidget::hide);
+    connect(m_transition, &QVariantAnimation::finished, this, &Stack::finishTransition);
 }
 
 void Stack::showPage(QWidget* widget, bool contentChanged)
@@ -137,16 +142,50 @@ void Stack::showPage(QWidget* widget, bool contentChanged)
         content->activate();
     if (!isVisible() || !duration(page))
         return;
-    m_veil->setGeometry(contentsRect());
-    m_veil->raise();
-    m_veil->show();
-    m_transition->run(0.32, 0.0, page);
+
+    // The live page already has its final geometry. Paint one temporary frame
+    // over it, so each animation tick avoids repainting the entire widget tree.
+    auto* overlay = static_cast<Veil*>(m_veil);
+    overlay->frame = widget->grab();
+    overlay->setGeometry(widget->geometry());
+    if (overlay->frame.isNull())
+        return;
+    m_incoming = widget;
+    qApp->installEventFilter(this);
+    overlay->raise();
+    overlay->show();
+    m_transition->run(0.0, 1.0, page, false, QEasingCurve::OutQuad);
+}
+
+void Stack::finishTransition()
+{
+    qApp->removeEventFilter(this);
+    m_incoming.clear();
+    m_veil->hide();
+    static_cast<Veil*>(m_veil)->frame = {};
 }
 
 void Stack::resizeEvent(QResizeEvent* event)
 {
-    m_transition->settle();
     QStackedWidget::resizeEvent(event);
+    if (m_incoming && m_veil->geometry() != m_incoming->geometry())
+        m_transition->settle();
+}
+
+bool Stack::eventFilter(QObject* watched, QEvent* event)
+{
+    switch (event->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::Wheel:
+        case QEvent::KeyPress:
+        case QEvent::TouchBegin:
+            if (const auto* widget = qobject_cast<QWidget*>(watched);
+                m_incoming && widget && (widget == m_incoming || m_incoming->isAncestorOf(widget)))
+                m_transition->settle();
+            break;
+        default: break;
+    }
+    return false;
 }
 
 Notice::Notice(QWidget* parent) : QLabel(parent), m_motion(new Tween(this))

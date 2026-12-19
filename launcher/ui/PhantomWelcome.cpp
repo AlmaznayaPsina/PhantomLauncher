@@ -208,14 +208,13 @@ bool showPhantomWelcome(Application& app)
     auto* languageRow = new QHBoxLayout;
     auto* languageLabel = PhantomVisuals::label({});
     languageRow->addWidget(languageLabel, 1);
-    auto* language = new QComboBox;
+    auto* language = new PhantomVisuals::ComboBox;
     language->setObjectName("phantomField");
     language->setMinimumWidth(146);
     language->addItem("Русский", "ru");
     language->addItem("English", "en_US");
     language->setCurrentIndex(QLocale::system().language() == QLocale::Russian ? 0 : 1);
     languageLabel->setBuddy(language);
-    PhantomVisuals::prepareComboBox(language);
     languageRow->addWidget(language);
     layout->addLayout(languageRow);
 

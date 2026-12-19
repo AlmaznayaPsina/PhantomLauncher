@@ -79,12 +79,11 @@ PhantomSkins::PhantomSkins(const QString& dataRoot, QWidget* parent)
     m_title = label({}, "phantomHeading");
     m_title->setWordWrap(false);
     header->addWidget(m_title, 1);
-    m_model = new QComboBox;
+    m_model = new PhantomVisuals::ComboBox;
     m_model->setObjectName("phantomField");
     m_model->setAccessibleName(tr("Модель рук"));
     m_model->addItems({ "Steve", "Alex" });
     m_model->setToolTip(tr("Steve — классические руки, Alex — тонкие"));
-    prepareComboBox(m_model);
     header->addWidget(m_model);
     m_reset = button(tr("Сбросить вид"));
     header->addWidget(m_reset);
