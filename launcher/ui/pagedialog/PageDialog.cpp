@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 /* Copyright 2013-2021 MultiMC Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,9 +25,11 @@
 #include "settings/SettingsObject.h"
 
 #include "ui/widgets/PageContainer.h"
+#include "ui/PhantomMotion.h"
 
 PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidget* parent) : QDialog(parent)
 {
+    PhantomMotion::fadeWindow(this, PhantomMotion::reveal);
     setWindowTitle(pageProvider->dialogTitle());
     m_container = new PageContainer(pageProvider, std::move(defaultId), this);
 

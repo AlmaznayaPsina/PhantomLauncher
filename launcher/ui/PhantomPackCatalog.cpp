@@ -1,5 +1,8 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
+#include "PhantomMotion.h"
+#include <QStackedLayout>
 #include "PhantomPackCatalog.h"
 
 #include <QComboBox>
@@ -42,7 +45,7 @@ QComboBox* field(const QString& name)
 
 QPushButton* button(const QString& text, bool primary = false)
 {
-    auto* control = new QPushButton(text);
+    auto* control = new PhantomMotion::Button(text);
     control->setObjectName(primary ? "phantomPrimary" : "phantomSecondary");
     return control;
 }
@@ -139,7 +142,11 @@ PhantomPackCatalog::PhantomPackCatalog(QWidget* parent) : QWidget(parent)
     m_results->setIconSize(QSize(56, 56));
     m_results->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_results->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    list->addWidget(m_results, 1);
+    auto* listPanel = new QWidget;
+    m_resultViews = new QStackedLayout(listPanel);
+    m_resultViews->addWidget(m_results);
+    m_resultViews->addWidget(PhantomMotion::skeleton(3, 68));
+    list->addWidget(listPanel, 1);
     m_more = button(caption("Ещё сборки", "More modpacks"));
     list->addWidget(m_more);
     columns->addLayout(list, 2);
@@ -280,6 +287,7 @@ void PhantomPackCatalog::resetResults()
     delete m_searchScope;
     m_searchScope = new QObject(this);
     m_projects.clear();
+    m_resultViews->setCurrentIndex(0);
     m_results->clear();
     selectProject(-1);
     m_more->hide();
@@ -319,8 +327,11 @@ void PhantomPackCatalog::search(int offset)
         args.categoryIds = QStringList{ m_category->currentData().toString() };
     m_more->hide();
     m_status->setText(m_source->currentText() + caption(" · Поиск…", " · Searching…"));
+    if (!offset)
+        m_resultViews->setCurrentIndex(1);
     auto [request, results] = Net::RPC::make<QList<IndexedPack>>(api().searchProjects(args));
     run(m_searchScope, request, [this, request, results, offset](bool ok) {
+        m_resultViews->setCurrentIndex(0);
         if (!ok) {
             m_status->setText(failure(*request));
             m_more->setVisible(offset > 0);

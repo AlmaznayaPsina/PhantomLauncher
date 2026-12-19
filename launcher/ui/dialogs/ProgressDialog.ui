@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Modified by Phantom Launcher on 2026-12-19. -->
 <ui version="4.0">
  <class>ProgressDialog</class>
  <widget class="QDialog" name="ProgressDialog">
@@ -66,7 +67,7 @@
     </layout>
    </item>
    <item>
-    <widget class="QProgressBar" name="globalProgressBar">
+    <widget class="PhantomMotion::ProgressBar" name="globalProgressBar">
      <property name="enabled">
       <bool>true</bool>
      </property>
@@ -139,6 +140,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>PhantomMotion::ProgressBar</class>
+   <extends>QProgressBar</extends>
+   <header>ui/PhantomMotion.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

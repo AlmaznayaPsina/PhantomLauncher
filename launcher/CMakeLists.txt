@@ -825,6 +825,8 @@ SET(LAUNCHER_SOURCES
     ui/PhantomServersPage.cpp
     ui/PhantomVisuals.h
     ui/PhantomVisuals.cpp
+    ui/PhantomMotion.h
+    ui/PhantomMotion.cpp
     ui/PhantomSkins.cpp
     ui/PhantomSkins.h
     ui/PhantomSkinStore.cpp

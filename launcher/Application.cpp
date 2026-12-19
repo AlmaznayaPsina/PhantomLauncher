@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-FileCopyrightText: 2022 Sefa Eyeoglu <contact@scrumplex.net>
 // Modified by Phantom Launcher on 2026-12-11.
@@ -71,6 +72,7 @@
 #include "ui/pages/global/ProxyPage.h"
 
 #include "ui/PhantomWelcome.h"
+#include "ui/PhantomMotion.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
 
@@ -635,6 +637,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("ApplicationTheme", QStringLiteral("dark"));
         m_settings->registerSetting("BackgroundCat", QString("kitteh"));
         m_settings->registerSetting("PhantomAnimations", true);
+        m_settings->registerSetting("PhantomMotion", -1);
+        PhantomMotion::setMode(PhantomMotion::storedMode(m_settings.get()));
         m_settings->registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
         m_settings->registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
         m_settings->registerSetting("PhantomLibraryManualSort", false);

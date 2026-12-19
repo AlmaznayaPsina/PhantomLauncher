@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #include "PhantomVisuals.h"
+#include "PhantomMotion.h"
+#include <QCache>
 
 #include <QFutureWatcher>
 #include <QtConcurrentRun>
@@ -212,6 +214,7 @@ void prepareComboBox(QComboBox* combo, bool drawPopupFrame)
     combo->setView(list);
     combo->setItemDelegate(new ComboItemDelegate(combo, list));
     auto* popup = list->window();
+    PhantomMotion::fadeWindow(popup, PhantomMotion::popup);
     popup->setObjectName(drawPopupFrame ? "phantomLibraryComboPopup" : "phantomComboPopup");
     popup->setWindowFlag(Qt::NoDropShadowWindowHint, true);
     if (drawPopupFrame) {
@@ -239,6 +242,7 @@ QString cancelButtonText(const QString& text)
 bool confirm(QWidget* parent, const QString& heading, const QString& message, const QString& acceptLabel, bool showCancel)
 {
     QDialog panel(parent);
+    PhantomMotion::fadeWindow(&panel, PhantomMotion::reveal);
     panel.setObjectName("phantomWelcome");
     panel.setWindowTitle(heading);
     panel.setStyleSheet(styleSheet());
@@ -274,6 +278,7 @@ void prepareMenu(QMenu* menu)
     menu->setAttribute(Qt::WA_TranslucentBackground);
     menu->setWindowFlag(Qt::NoDropShadowWindowHint);
     roundPopup(menu, 12);
+    PhantomMotion::fadeWindow(menu, PhantomMotion::popup);
     menu->setStyleSheet(QStringLiteral(R"(
         QMenu { background: %1; color: %2; border: 1px solid #30303A; border-radius: 12px; padding: 6px; font-size: 14px; }
         QMenu::item { background: transparent; padding: 9px 26px 9px 36px; border-radius: 7px; }
@@ -287,12 +292,21 @@ void prepareMenu(QMenu* menu)
     QObject::connect(menu, &QMenu::aboutToShow, menu, [menu] { prepareMenuActions(menu); });
 }
 
-Chip::Chip(const QString& caption, QWidget* parent) : QPushButton(caption, parent)
+Chip::Chip(const QString& caption, QWidget* parent) : QPushButton(caption, parent), m_motion(new PhantomMotion::Tween(this))
 {
     setObjectName("discoverChip");
     setCheckable(true);
     setFocusPolicy(Qt::StrongFocus);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        m_fill = value.value<QColor>();
+        update();
+    });
+}
+
+Chip::~Chip()
+{
+    delete m_motion;
 }
 
 QSize Chip::sizeHint() const
@@ -332,7 +346,18 @@ void Chip::paintEvent(QPaintEvent*)
         fill = QColor(tone("#2D2D3B"));
     }
     const QRectF bounds = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
-    painter.setBrush(fill);
+    const int appearance = (underMouse() ? 1 : 0) | (isDown() ? 2 : 0) | (isChecked() ? 4 : 0) | (isEnabled() ? 8 : 0);
+    const int change = std::exchange(m_appearance, appearance) ^ appearance;
+    if (!m_fill.isValid() || (change & 8)) {
+        m_motion->stop();
+        m_fill = fill;
+    } else if (change) {
+        const int time = (change & 4) ? PhantomMotion::page : (change & 2) ? PhantomMotion::press : PhantomMotion::hover;
+        m_motion->run(m_fill, fill, time);
+    } else if (m_motion->state() != QAbstractAnimation::Running) {
+        m_fill = fill;
+    }
+    painter.setBrush(m_fill);
     painter.setPen(hasFocus() && isEnabled() ? QPen(QColor(tone(focusColor)), 1) : QPen(Qt::NoPen));
     painter.drawRoundedRect(bounds, radius, radius);
     painter.setPen(fore);
@@ -455,6 +480,7 @@ QString styleSheet(bool light)
         QLabel#phantomBrand, QLabel#phantomHeading { font-size: 16px; }
         QLabel#phantomTitle, QLabel#phantomCategoryTitle, QLabel#discoverProjectTitle { font-size: 30px; font-weight: bold; color: @text@; }
         QLabel#phantomMuted, QLabel#phantomDiscoverStatus, QLabel#serverDiscoverStatus { color: @muted@; font-size: 14px; }
+        QLabel#discoverHeroTitle { font-size: 24px; font-weight: bold; }
         QLabel#discoverPanelTitle { font-size: 17px; }
         QLabel#discoverGroupTitle { font-size: 15px; }
         QToolButton#phantomHeaderAction, QToolButton[phantomTab="true"], QToolButton[phantomNav="true"],
@@ -469,12 +495,13 @@ QString styleSheet(bool light)
         QToolButton[phantomTab="true"]:checked, QToolButton[phantomNav="true"]:checked, QPushButton#phantomMode:checked {
             background: #30213F; color: #E5CCFF;
         }
-        QPushButton#phantomMode[discoverCategory] { font-size: 15px; font-weight: bold; padding: 9px 18px; }
+        QPushButton#phantomMode[discoverCategory] { font-size: 15px; font-weight: bold; padding: 7px 15px; }
         QPushButton#phantomMode[discoverCategory]:checked { border-color: @accent@; }
         QToolButton#phantomHeaderAction::menu-indicator, QToolButton[phantomTab="true"]::menu-indicator { image: none; width: 0; }
         QToolButton#phantomHeaderAction:pressed, QToolButton[phantomTab="true"]:pressed, QToolButton[phantomNav="true"]:pressed {
             background: #37284B;
         }
+        QPushButton#phantomSecondary:pressed, QPushButton#phantomMode:pressed { background: #37284B; }
         QPushButton#phantomPrimary { background: @primary@; color: white; border: 1px solid transparent; border-radius: 9px;
                                     padding: 10px 16px; font-weight: bold; }
         QPushButton#phantomPrimary:hover { background: #8C48DA; }
@@ -586,6 +613,9 @@ QString Banner::bannerPath(const QString& folder, const QString& name, bool comp
 
 void Banner::setSource(const QString& folder, const QString& name, bool compact, bool fullScreen)
 {
+    const auto source = QDir(folder).filePath(name);
+    const bool sourceChanged = source != m_source;
+    m_source = source;
     const auto path = bannerPath(folder, name, compact, fullScreen);
     m_focus = { 0.5, 0.5 };
     QString frame = name;
@@ -602,25 +632,38 @@ void Banner::setSource(const QString& folder, const QString& name, bool compact,
                     std::clamp(point.value("y").toDouble(0.5), 0.0, 1.0) };
     }
     if (m_path != path) {
+        if (sourceChanged)
+            m_image = {};
         m_path = path;
-        m_image = {};
-        if (!path.isEmpty()) {
-            auto* watcher = new QFutureWatcher<QImage>(this);
-            connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, path] {
-                if (m_path == path) {
-                    m_image = watcher->result();
-                    update();
-                }
-                watcher->deleteLater();
-            });
-            watcher->setFuture(QtConcurrent::run([path] {
-                QImageReader reader(path);
-                reader.setAutoTransform(true);
-                const auto size = reader.size();
-                if (size.isValid() && (size.width() > 1920 || size.height() > 1080))
-                    reader.setScaledSize(size.scaled(1920, 1080, Qt::KeepAspectRatio));
-                return reader.read();
-            }));
+        if (path.isEmpty()) {
+            m_image = {};
+        } else {
+            // Cache decoded images across pages and window modes, bounded in KiB.
+            static QCache<QString, QImage> images(24 * 1024);
+            if (const auto* cached = images.object(path)) {
+                m_image = *cached;
+            } else {
+                const auto request = ++m_request;
+                auto* watcher = new QFutureWatcher<QImage>(this);
+                connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, path, request] {
+                    const auto image = watcher->result();
+                    if (!image.isNull())
+                        images.insert(path, new QImage(image), qMax(qsizetype(1), image.sizeInBytes() / 1024));
+                    if (m_path == path && m_request == request && !image.isNull()) {
+                        m_image = image;
+                        update();
+                    }
+                    watcher->deleteLater();
+                });
+                watcher->setFuture(QtConcurrent::run([path] {
+                    QImageReader reader(path);
+                    reader.setAutoTransform(true);
+                    const auto size = reader.size();
+                    if (size.isValid() && (size.width() > 1920 || size.height() > 1080))
+                        reader.setScaledSize(size.scaled(1920, 1080, Qt::KeepAspectRatio));
+                    return reader.read();
+                }));
+            }
         }
     }
     update();

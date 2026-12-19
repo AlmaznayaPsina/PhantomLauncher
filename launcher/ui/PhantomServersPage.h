@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-18.
 #pragma once
@@ -22,6 +23,8 @@ class QPushButton;
 class QScrollArea;
 class QTabBar;
 class QTimer;
+
+namespace PhantomMotion { class Notice; }
 
 class PhantomServersPage : public QWidget {
     Q_OBJECT
@@ -56,6 +59,9 @@ class PhantomServersPage : public QWidget {
     QString selectedVersion() const;
     void catalogFinished(const QByteArray& payload);
     void rebuild();
+    void layoutCards();
+    void showLoading();
+    void applyCatalog(std::optional<QList<PhantomServers::Entry>> entries);
     void replaceVersions(const QList<PhantomServers::Entry>& entries);
     void refreshSortOptions(const QList<PhantomServers::Entry>& entries);
     QList<PhantomServers::Entry> entriesForTab() const;
@@ -94,7 +100,9 @@ class PhantomServersPage : public QWidget {
     int m_total = 0;
     bool m_offlineFilter = false;
     QString m_catalogMessage;
-    QString m_notice;
+    PhantomMotion::Notice* m_notice;
+    QWidget* m_skeleton;
+    QObject* m_localJob = nullptr;
     bool m_loaded = false;
     bool m_stateReadable = true;
     int m_columns = 1;
@@ -113,4 +121,7 @@ class PhantomServersPage : public QWidget {
     QLabel* m_pageNumber;
     QScrollArea* m_scroll;
     QGridLayout* m_cards;
+    QList<QWidget*> m_cardWidgets;
+    QPushButton* m_showMore = nullptr;
+    qint64 m_publicLoadedAt = 0;
 };

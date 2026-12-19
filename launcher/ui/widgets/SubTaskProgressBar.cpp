@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  PrismLaucher - Minecraft Launcher
@@ -35,14 +36,9 @@ SubTaskProgressBar::~SubTaskProgressBar()
     delete ui;
 }
 
-void SubTaskProgressBar::setRange(int min, int max)
+void SubTaskProgressBar::setAmount(qint64 current, qint64 total)
 {
-    ui->progressBar->setRange(min, max);
-}
-
-void SubTaskProgressBar::setValue(int value)
-{
-    ui->progressBar->setValue(value);
+    ui->progressBar->setAmount(current, total);
 }
 
 void SubTaskProgressBar::setStatus(QString status)

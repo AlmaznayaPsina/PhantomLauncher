@@ -52,6 +52,10 @@
 #include <QScreen>
 #include <QFontDatabase>
 #include "ui/PhantomHome.h"
+#include "ui/PhantomMotion.h"
+#include "ui/PhantomServersPage.h"
+#include <QElapsedTimer>
+#include <QTabBar>
 #include "ui/PhantomSkinPreview.h"
 #include "ui/PhantomSkins.h"
 #include "ui/PhantomLibrary.h"
@@ -194,6 +198,8 @@ class PagedCatalog final : public Discover::Catalog {
     void search(const Discover::Filters& filters, int offset) override
     {
         offsets.append(offset);
+        if (deferNext)
+            return;
         if (failNext) {
             failNext = false;
             emit failed("Modrinth unavailable");
@@ -240,6 +246,7 @@ class PagedCatalog final : public Discover::Catalog {
 
     QList<int> offsets;
     bool failNext = false;
+    bool deferNext = false;
 };
 
 }  // namespace
@@ -363,16 +370,259 @@ class PhantomHomeTest : public QObject {
         QTRY_VERIFY(pixels() > 0 && pixels() < full / 30);
         bar.setValue(-1);
         QTRY_VERIFY(pixels() > full / 5);
-        bar.setLaunching(true);
         const auto first = panel.grab().toImage();
         for (int i = 0; i < 12; ++i) {
-            bar.setValue(i % 2 ? 0 : 1000);
             QTest::qWait(25);
             QVERIFY(pixels() > 0);
         }
         QVERIFY(panel.grab().toImage() != first);
         bar.hide();
         QCOMPARE(pixels(), 0);
+    }
+
+    void motionPreferences()
+    {
+        const auto previous = PhantomMotion::mode();
+        const auto restore = qScopeGuard([previous] { PhantomMotion::setMode(previous); });
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("launcher.cfg");
+        {
+            INISettingsObject settings(path);
+            settings.registerSetting("PhantomAnimations", true);
+            settings.registerSetting("PhantomMotion", -1);
+            QCOMPARE(PhantomMotion::storedMode(&settings), PhantomMotion::Standard);
+            settings.set("PhantomAnimations", false);
+            QCOMPARE(PhantomMotion::storedMode(&settings), PhantomMotion::Off);
+            settings.set("PhantomMotion", static_cast<int>(PhantomMotion::Fast));
+        }
+        INISettingsObject settings(path);
+        settings.registerSetting("PhantomAnimations", true);
+        settings.registerSetting("PhantomMotion", -1);
+        QCOMPARE(PhantomMotion::storedMode(&settings), PhantomMotion::Fast);
+        PhantomMotion::setMode(PhantomMotion::storedMode(&settings));
+        QCOMPARE(PhantomMotion::duration(150), 90);
+
+        QWidget observed;
+        observed.show();
+        auto* motion = new PhantomMotion::Tween(&observed);
+        QSignalSpy values(motion, &QVariantAnimation::valueChanged);
+        motion->run(0.0, 1.0, 150);
+        QCOMPARE(motion->duration(), 90);
+        QCOMPARE(motion->state(), QAbstractAnimation::Running);
+        PhantomMotion::setMode(PhantomMotion::Off);
+        QCOMPARE(motion->state(), QAbstractAnimation::Stopped);
+        QCOMPARE(values.last().first().toReal(), 1.0);
+    }
+
+    void motionNavigation_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("1280x720") << QSize(1280, 720);
+        QTest::newRow("1920x1080") << QSize(1920, 1080);
+    }
+
+    void motionNavigation()
+    {
+        QFETCH(QSize, size);
+        const auto previous = PhantomMotion::mode();
+        const auto restore = qScopeGuard([previous] { PhantomMotion::setMode(previous); });
+        PhantomMotion::setMode(PhantomMotion::Standard);
+        const auto captureDir = qEnvironmentVariable("PHANTOM_MOTION_CAPTURES");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        auto* catalog = new PagedCatalog;
+        auto* library = new QWidget;
+        QElapsedTimer startup;
+        startup.start();
+        PhantomHome home(library, root.path(), nullptr, catalog);
+        home.setStyleSheet(PhantomVisuals::styleSheet(false));
+        home.resize(size);
+        home.show();
+        QCoreApplication::processEvents();
+        if (!captureDir.isEmpty())
+            qInfo() << "motion shell and first Discover event pass (us)" << startup.nsecsElapsed() / 1000;
+
+        auto* pages = home.findChild<QStackedWidget*>("phantomPages");
+        QVERIFY(pages);
+        auto* veil = pages->findChild<QWidget*>("phantomPageVeil", Qt::FindDirectChildrenOnly);
+        QVERIFY(veil && !veil->isVisible());
+        const auto nav = home.findChildren<QFrame*>("phantomTop");
+        const auto footer = home.findChild<QFrame*>("phantomBottom");
+        QVERIFY(nav.size() == 2 && footer);
+        const auto headerBounds = nav.last()->geometry();
+        const auto footerBounds = footer->geometry();
+        auto* serverTabs = home.servers()->findChild<QTabBar*>("phantomServerTabs");
+        QVERIFY(serverTabs);
+        serverTabs->setCurrentIndex(1);  // Local category keeps this timing independent of a public API.
+
+        const auto switchCategory = [&home](const char* name) {
+            auto* control = home.findChild<QToolButton*>(QStringLiteral("phantomTab_") + QString::fromLatin1(name));
+            if (control && control->menu() && !control->menu()->actions().isEmpty())
+                control->menu()->actions().first()->trigger();
+        };
+        const QList<std::pair<QString, std::function<void()>>> routes{
+            { "vanilla", [&] { switchCategory("vanilla"); } },
+            { "mods", [&] { switchCategory("mods"); } },
+            { "servers", [&] { home.showServers(); } },
+            { "maps", [&] { switchCategory("maps"); } },
+            { "library", [&] { home.showLibrary(); } },
+            { "skins", [&] { home.showSkins(); } },
+            { "discover", [&] { home.showDiscover(); } },
+        };
+        const auto rss = [] {
+            QFile status(QStringLiteral("/proc/self/status"));
+            if (status.open(QIODevice::ReadOnly)) {
+                while (!status.atEnd()) {
+                    const auto line = status.readLine();
+                    if (line.startsWith("VmRSS:"))
+                        return QString::fromLatin1(line.sliced(6).simplified());
+                }
+            }
+            return QString();
+        };
+        const auto beforeRoutes = captureDir.isEmpty() ? QString() : rss();
+        for (const auto& [name, open] : routes) {
+            QElapsedTimer clock;
+            clock.start();
+            open();
+            auto* page = pages->currentWidget();
+            QVERIFY(page && page->isVisible());
+            const auto firstGeometry = page->geometry();
+            QCoreApplication::processEvents();
+            const auto first = clock.nsecsElapsed();
+            QCOMPARE(page->geometry(), firstGeometry);
+            // Return to a different route before reopening, including Discover itself.
+            if (page == home.discover())
+                home.showLibrary();
+            else
+                home.showDiscover();
+            clock.restart();
+            open();
+            QCoreApplication::processEvents();
+            const auto repeat = clock.nsecsElapsed();
+            QCOMPARE(pages->currentWidget(), page);
+            QCOMPARE(footer->geometry(), footerBounds);
+            QCOMPARE(nav.last()->geometry(), headerBounds);
+            if (!captureDir.isEmpty())
+                qInfo().noquote() << "motion route" << name << size << "first/repeat (us)" << first / 1000 << repeat / 1000;
+        }
+
+        if (!captureDir.isEmpty()) {
+            const auto afterRoutes = rss();
+            if (!beforeRoutes.isEmpty() && !afterRoutes.isEmpty())
+                qInfo().noquote() << "motion process RSS before/after route sweep" << beforeRoutes << afterRoutes;
+            QElapsedTimer postedClock;
+            postedClock.start();
+            qint64 dispatched = -1;
+            QMetaObject::invokeMethod(&home, [&] { dispatched = postedClock.nsecsElapsed(); }, Qt::QueuedConnection);
+            for (const auto& route : routes)
+                route.second();
+            QCoreApplication::processEvents();
+            QVERIFY(dispatched >= 0);
+            qInfo() << "motion switch burst then dispatch (us)" << dispatched / 1000;
+        }
+
+        for (const auto& [text, signal] : QList<std::pair<QString, void (PhantomHome::*)()>>{
+                 { "Загрузки", &PhantomHome::downloadsRequested },
+                 { "Оформление", &PhantomHome::appearanceRequested },
+                 { "Настройки", &PhantomHome::settingsRequested } }) {
+            QSignalSpy activated(&home, signal);
+            const auto controls = home.findChildren<QToolButton*>();
+            const auto found = std::find_if(controls.cbegin(), controls.cend(), [&text](const auto* control) {
+                return control->text() == text && control->property("phantomNav").toBool();
+            });
+            QVERIFY(found != controls.cend());
+            QTest::mouseClick(*found, Qt::LeftButton);
+            QCOMPARE(activated.count(), 1);
+        }
+
+        auto* categories = home.findChild<QStackedWidget*>("discoverCategories");
+        QVERIFY(categories);
+        auto* categoryVeil = categories->findChild<QWidget*>("phantomPageVeil", Qt::FindDirectChildrenOnly);
+        QVERIFY(categoryVeil);
+        QPushButton* serverCategory = nullptr;
+        QPushButton* packCategory = nullptr;
+        for (auto* candidate : home.discover()->findChildren<QPushButton*>()) {
+            const auto category = candidate->property("discoverCategory").toString();
+            if (category == "servers")
+                serverCategory = candidate;
+            if (category == "packs")
+                packCategory = candidate;
+        }
+        QVERIFY(serverCategory && packCategory);
+        QTest::mouseClick(serverCategory, Qt::LeftButton);
+        QCOMPARE(categories->currentIndex(), 1);
+        QVERIFY(categoryVeil->isVisible());
+        QTest::mouseClick(packCategory, Qt::LeftButton);
+        QCOMPARE(categories->currentIndex(), 0);
+
+        auto* disclosureButton = findAction(home.discover(), "morePreferences");
+        auto* disclosure = home.discover()->findChild<PhantomMotion::Disclosure*>();
+        QVERIFY(disclosureButton && disclosure && disclosure->isHidden());
+        disclosureButton->click();
+        QVERIFY(!disclosure->isHidden());
+        QTRY_COMPARE(disclosure->maximumHeight(), QWIDGETSIZE_MAX);
+        QVERIFY(disclosure->height() > 0);
+        disclosureButton->click();
+        QTRY_VERIFY(disclosure->isHidden());
+
+        catalog->deferNext = true;
+        auto* search = findAction(home.discover(), "search");
+        QVERIFY(search);
+        search->click();
+        auto* placeholder = home.discover()->findChild<QWidget*>("phantomCatalogPlaceholder");
+        QVERIFY(placeholder && placeholder->isVisible());
+        home.showLibrary();
+        QVERIFY(!placeholder->isVisible());
+        for (const auto* motion : home.discover()->findChildren<PhantomMotion::Tween*>())
+            QCOMPARE(motion->state(), QAbstractAnimation::Stopped);
+        emit catalog->pageReady({ PagedCatalog::sample(1, Discover::RelevanceTier::Recommended, {}) }, false, false);
+        home.showDiscover();
+        QVERIFY(!placeholder->isVisible());
+        QVERIFY(findAction(home.discover(), "details"));
+
+        home.resize(size - QSize(70, 30));
+        QTRY_VERIFY(!veil->isVisible());
+        home.showLibrary();
+        home.showFullScreen();
+        QTRY_VERIFY(home.isFullScreen());
+        home.showNormal();
+        QTRY_VERIFY(!home.isFullScreen());
+        home.resize(size);
+
+        PhantomMotion::setMode(PhantomMotion::Fast);
+        home.showSkins();
+        QVERIFY(veil->isVisible());
+        auto* tween = pages->findChild<PhantomMotion::Tween*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(tween);
+        QCOMPARE(tween->duration(), 90);
+        PhantomMotion::setMode(PhantomMotion::Off);
+        QVERIFY(!veil->isVisible());
+        home.showLibrary();
+        QVERIFY(!veil->isVisible());
+
+        if (!captureDir.isEmpty()) {
+            const auto folder = QDir(captureDir).filePath(QStringLiteral("%1x%2").arg(size.width()).arg(size.height()));
+            QVERIFY(QDir().mkpath(folder));
+            PhantomMotion::setMode(PhantomMotion::Standard);
+            QList<QPixmap> frames{ home.grab() };
+            home.showDiscover();
+            QElapsedTimer transitionClock;
+            transitionClock.start();
+            QList<qint64> times{ 0 };
+            for (int i = 0; i < 10; ++i) {
+                QTest::qWait(16);
+                times.append(transitionClock.elapsed());
+                frames.append(home.grab());
+            }
+            QTRY_VERIFY(!veil->isVisible());
+            frames.append(home.grab());
+            times.append(transitionClock.elapsed());
+            for (int i = 0; i < frames.size(); ++i)
+                QVERIFY(frames.at(i).save(QDir(folder).filePath(QStringLiteral("frame-%1.png").arg(i, 2, 10, QLatin1Char('0')))));
+            qInfo() << "motion frame timestamps (ms)" << times;
+        }
     }
 
     void localizedFileSizeUnits()
@@ -882,13 +1132,15 @@ class PhantomHomeTest : public QObject {
         mode->setObjectName("phantomFullScreen");
         mode->setCheckable(true);
         home.setUtilitiesMenu(tools);
-        home.setAnimationsEnabled(false);
+        const auto previousMotion = PhantomMotion::mode();
+        const auto restoreMotion = qScopeGuard([previousMotion] { PhantomMotion::setMode(previousMotion); });
+        PhantomMotion::setMode(PhantomMotion::Off);
         home.resize(size);
         home.show();
         QCoreApplication::processEvents();
 
         const QLabel* banner = nullptr;
-        for (auto* title : home.discover()->findChildren<QLabel*>("phantomTitle")) {
+        for (auto* title : home.discover()->findChildren<QLabel*>("discoverHeroTitle")) {
             if (title->isVisible()) {
                 banner = title;
                 break;
@@ -1270,7 +1522,6 @@ class PhantomHomeTest : public QObject {
                 InstanceList emptyInstances(&librarySettings, {});
                 auto* emptyLibrary = new PhantomLibrary(&emptyInstances, &librarySettings);
                 PhantomHome emptyHome(emptyLibrary, {}, nullptr);
-                emptyHome.setAnimationsEnabled(false);
                 emptyHome.resize(size);
                 emptyHome.show();
                 emptyHome.showLibrary();

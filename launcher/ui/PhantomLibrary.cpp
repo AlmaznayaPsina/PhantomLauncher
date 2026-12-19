@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #include "PhantomLibrary.h"
@@ -50,6 +51,7 @@
 #include "InstanceTask.h"
 #include "LaunchController.h"
 #include "PhantomVisuals.h"
+#include "PhantomMotion.h"
 #include "StringUtils.h"
 #include "icons/IconList.h"
 #include "launch/LaunchTask.h"
@@ -59,71 +61,55 @@
 
 // A single painter owns the track and fill. No native busy animation or
 // QProgressBar style sheet is allowed to paint into the same backing store.
-PhantomProgressBar::PhantomProgressBar()
+PhantomProgressBar::PhantomProgressBar() : m_motion(new PhantomMotion::Tween(this))
 {
     setObjectName("phantomProgress");
     setFixedHeight(8);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        if (m_value < 0) {
+            m_left = PhantomMotion::duration(PhantomMotion::progress)
+                         ? 0.35 * (1 - std::cos(2 * std::numbers::pi * value.toReal()))
+                         : 0.35;
+            m_right = m_left + 0.30;
+        } else {
+            m_left = 0;
+            m_right = value.toReal();
+        }
+        update();
+    });
+    connect(m_motion, &PhantomMotion::Tween::modeChanged, this, &PhantomProgressBar::sync);
 }
 
 void PhantomProgressBar::setValue(int value)
 {
-    m_value = std::clamp(value, -1, 1000);
-    if (isVisible() && !m_timer.isActive())
-        advance();
-}
-
-void PhantomProgressBar::setLaunching(bool launching)
-{
-    if (m_launching == launching)
+    value = std::clamp(value, -1, 1000);
+    if (m_value == value)
         return;
-    m_launching = launching;
-    if (isVisible())
-        advance();
+    if (m_value < 0)
+        m_right = 0;
+    m_value = value;
+    sync();
 }
 
 void PhantomProgressBar::showEvent(QShowEvent*)
 {
-    m_clock.start();
-    m_previous = 0;
-    m_left = m_right = 0;
-    advance();
+    sync();
 }
 
 void PhantomProgressBar::hideEvent(QHideEvent*)
 {
-    m_timer.stop();
+    m_motion->stop();
+    m_left = 0;
+    m_right = qMax(0, m_value) / 1000.0;
 }
 
-void PhantomProgressBar::timerEvent(QTimerEvent* event)
+void PhantomProgressBar::sync()
 {
-    if (event->timerId() == m_timer.timerId())
-        advance();
+    if (m_value < 0)
+        m_motion->run(0.0, 1.0, 2400, true);
     else
-        QWidget::timerEvent(event);
-}
-
-void PhantomProgressBar::advance()
-{
-    const auto now = m_clock.elapsed();
-    const bool busy = m_launching || m_value < 0;
-    // Keep both ends inside the track, including at the cycle boundary.
-    const qreal left = busy ? 0.35 * (1 - std::cos(2 * std::numbers::pi * (now % 2750) / 2750.0)) : 0;
-    const qreal right = busy ? left + 0.30 : m_value / 1000.0;
-    // Interpolate both edges when the stage or the total changes. A stalled
-    // event loop must not move the bar a full track in one frame.
-    const qreal weight = 1 - std::exp(-std::min<qint64>(now - m_previous, 32) / 72.0);
-    m_previous = now;
-    m_left += (left - m_left) * weight;
-    m_right += (right - m_right) * weight;
-    if (!busy && std::abs(left - m_left) + std::abs(right - m_right) < 0.0005) {
-        m_left = left;
-        m_right = right;
-        m_timer.stop();
-    } else if (!m_timer.isActive()) {
-        m_timer.start(16, Qt::PreciseTimer, this);
-    }
-    update();
+        m_motion->run(m_right, m_value / 1000.0, PhantomMotion::progress);
 }
 
 void PhantomProgressBar::paintEvent(QPaintEvent*)
@@ -206,7 +192,7 @@ QString writeIds(const QStringList& ids)
 
 QPushButton* button(const QString& title, bool primary = false)
 {
-    auto* widget = new QPushButton(title);
+    auto* widget = new PhantomMotion::Button(title);
     widget->setObjectName(primary ? "phantomPrimary" : "phantomSecondary");
     return widget;
 }
@@ -405,6 +391,9 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
     m_progressPercent->setObjectName("phantomProgressPercent");
     m_progressPercent->setMinimumWidth(44);
     m_progressPercent->setWordWrap(false);
+    auto percentPolicy = m_progressPercent->sizePolicy();
+    percentPolicy.setRetainSizeWhenHidden(true);
+    m_progressPercent->setSizePolicy(percentPolicy);
     m_progressPercent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     progressLine->addWidget(m_progressPercent);
     details->addLayout(progressLine);
@@ -504,11 +493,13 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
         refresh();
     });
     const auto changed = [this] {
+        m_libraryDirty = true;
         if (isVisible() && !m_refreshQueued) {
             m_refreshQueued = true;
             QTimer::singleShot(0, this, [this] {
                 m_refreshQueued = false;
-                refresh();
+                if (isVisible() && m_libraryDirty)
+                    refresh();
             });
         }
     };
@@ -526,12 +517,12 @@ PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings
         connect(APPLICATION->accounts(), &AccountList::listChanged, this, &PhantomLibrary::refreshLaunch);
         connect(APPLICATION->accounts(), &AccountList::defaultAccountChanged, this, &PhantomLibrary::refreshLaunch);
     }
-    auto* timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, [this] {
+    m_taskRefresh = new QTimer(this);
+    m_taskRefresh->setInterval(1000);
+    connect(m_taskRefresh, &QTimer::timeout, this, [this] {
         if (isVisible() && (!m_inFlightId.isEmpty() || m_installTask))
             refreshLaunch();
     });
-    timer->start(1000);
 }
 
 void PhantomLibrary::addInstanceActions(const QList<QAction*>& actions)
@@ -545,14 +536,25 @@ void PhantomLibrary::showEvent(QShowEvent* event)
     QWidget::showEvent(event);
     if (m_instances->count() == 0 && !m_bannerRoot.isEmpty())
         m_emptyBanner->setSource(m_bannerRoot, "library_empty", false, false);
-    refresh();
-    scanSizes();
+    if (m_libraryDirty) {
+        refresh();
+        scanSizes();
+    } else {
+        refreshLaunch();
+    }
+}
+
+void PhantomLibrary::hideEvent(QHideEvent* event)
+{
+    QWidget::hideEvent(event);
+    m_taskRefresh->stop();
 }
 
 void PhantomLibrary::setSelectedInstance(const QString& id)
 {
     if (m_selectedId != id) {
         m_selectedId = id;
+        m_libraryDirty = true;
         if (isVisible())
             refresh();
     }
@@ -565,6 +567,7 @@ MinecraftInstance* PhantomLibrary::selected() const
 
 void PhantomLibrary::refresh()
 {
+    m_libraryDirty = false;
     const QSignalBlocker blocker(m_list);
     m_list->clear();
     QList<MinecraftInstance*> entries;
@@ -648,6 +651,12 @@ void PhantomLibrary::refresh()
 
 void PhantomLibrary::refreshLaunch()
 {
+    const bool watch = isVisible() && (!m_inFlightId.isEmpty() || m_installTask);
+    if (watch && !m_taskRefresh->isActive())
+        m_taskRefresh->start();
+    else if (!watch)
+        m_taskRefresh->stop();
+
     auto* instance = selected();
     auto* active = instance;
     auto* task = active ? active->getLaunchTask() : nullptr;
@@ -655,10 +664,9 @@ void PhantomLibrary::refreshLaunch()
     const bool tracking = m_inFlightId.isEmpty() || m_inFlightId == m_selectedId;
     auto* controller = active ? active->launchController() : nullptr;
     const bool launching = controller && controller->getState() == Task::State::Running && !running && !m_installTask;
-    m_progress->setLaunching(launching);
     const bool showProgress = m_installTask || launching || (m_progressTask && tracking && !running);
     m_progress->setVisible(showProgress);
-    m_progressPercent->setVisible(showProgress && !launching && !m_progressPercent->text().isEmpty());
+    m_progressPercent->setVisible(showProgress && !m_progressPercent->text().isEmpty());
     m_cancel->setVisible(controller != nullptr || m_installTask);
     m_cancel->setEnabled(m_installTask ? m_installTask->canAbort() : controller && controller->canAbort());
     m_cancel->setText(m_installTask ? m_installAction : running ? caption("Остановить", "Stop") : caption("Отменить", "Cancel"));
@@ -816,13 +824,13 @@ void PhantomLibrary::setProgressTask(Task* task)
     m_progress->setValue(-1);
     m_progressPercent->clear();
     const auto setAmount = [this](qint64 completed, qint64 total) {
-        if (total <= 0) {
+        if (total <= 0 || completed >= total) {
             m_progress->setValue(-1);
             m_progressPercent->clear();
             return;
         }
         const auto ratio = std::clamp(static_cast<double>(completed) / static_cast<double>(total), 0.0, 1.0);
-        m_progress->setValue(qRound(1000 * ratio));
+        m_progress->setValue(static_cast<int>(1000 * ratio));
         m_progressPercent->setText(QStringLiteral("%1%").arg(static_cast<int>(100 * ratio)));
     };
     if (task) {

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-18.
 // Modified by Phantom Launcher on 2026-12-13.
 // Modified by Phantom Launcher on 2026-12-12.
@@ -5,6 +6,7 @@
 // Modified by Phantom Launcher on 2026-12-11.
 #include "PhantomLibrary.h"
 #include "PhantomHome.h"
+#include "PhantomMotion.h"
 #include "PhantomSkins.h"
 #include "PhantomServersPage.h"
 #include "PhantomPackCatalog.h"
@@ -18,11 +20,9 @@
 #include <QFrame>
 #include <QComboBox>
 #include <QDir>
-#include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
-#include <QPropertyAnimation>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStackedWidget>
@@ -114,13 +114,13 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     wordmark->setFont(wordmarkFont);
     header->addWidget(wordmark);
     header->addStretch();
-    m_windowMode = new QToolButton;
+    m_windowMode = new PhantomMotion::ToolButton;
     m_windowMode->setObjectName("phantomHeaderAction");
     m_windowMode->setIcon(PhantomVisuals::icon(PhantomVisuals::Icon::Fullscreen));
     m_windowMode->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_windowMode->hide();
     header->addWidget(m_windowMode);
-    m_account = new QToolButton;
+    m_account = new PhantomMotion::ToolButton;
     m_account->setObjectName("phantomHeaderAction");
     m_account->setText(tr("Гость"));
     m_account->setIcon(PhantomVisuals::icon(PhantomVisuals::Icon::Profile));
@@ -128,7 +128,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_account->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     connect(m_account, &QToolButton::clicked, this, &PhantomHome::showProfile);
     header->addWidget(m_account);
-    m_utilities = new QToolButton;
+    m_utilities = new PhantomMotion::ToolButton;
     m_utilities->setObjectName("phantomHeaderAction");
     m_utilities->setIcon(PhantomVisuals::icon(PhantomVisuals::Icon::Menu));
     m_utilities->setAccessibleName(tr("Инструменты лаунчера"));
@@ -143,7 +143,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     nav->setContentsMargins(24, 12, 24, 12);
     nav->setSpacing(12);
     auto* tabs = new QButtonGroup(this);
-    m_discoverTab = new QToolButton;
+    m_discoverTab = new PhantomMotion::ToolButton;
     m_discoverTab->setText(tr("Discover"));
     m_discoverTab->setProperty("phantomTab", true);
     m_discoverTab->setCheckable(true);
@@ -152,7 +152,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     connect(m_discoverTab, &QToolButton::clicked, this, &PhantomHome::showDiscover);
     for (int section = Vanilla; section <= Maps; ++section) {
         const auto sectionId = static_cast<Section>(section);
-        auto* button = new QToolButton;
+        auto* button = new PhantomMotion::ToolButton;
         button->setText(sectionTitles[section]);
         button->setObjectName("phantomTab_" + sectionIds[section]);
         button->setProperty("phantomTab", true);
@@ -185,7 +185,8 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     nav->addStretch();
     outer->addWidget(navigation);
 
-    m_pages = new QStackedWidget;
+    m_pages = new PhantomMotion::Stack;
+    m_pages->setObjectName("phantomPages");
     m_discoverPage = new DiscoverPage(m_dataRoot, nullptr, catalog);
     m_pages->addWidget(m_discoverPage);
     m_serversPage = new PhantomServersPage(m_dataRoot);
@@ -210,14 +211,6 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_title = label({}, "phantomCategoryTitle");
     m_title->setStyleSheet("color: #E0E0E8;");
     hero->addWidget(m_title);
-    m_opacity = new QGraphicsOpacityEffect(m_banner);
-    m_opacity->setOpacity(1);
-    m_banner->setGraphicsEffect(m_opacity);
-    m_transition = new QPropertyAnimation(m_opacity, "opacity", this);
-    m_transition->setDuration(155);
-    m_transition->setStartValue(0.65);
-    m_transition->setEndValue(1.0);
-    m_transition->setEasingCurve(QEasingCurve::OutCubic);
     body->addWidget(m_banner, 1);
 
     auto* details = new QFrame;
@@ -246,11 +239,11 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_profileAccount = label({});
     profileContents->addWidget(label(tr("Аккаунт Minecraft"), "phantomHeading"));
     profileContents->addWidget(m_profileAccount);
-    m_profileAccounts = new QToolButton;
+    m_profileAccounts = new PhantomMotion::ToolButton;
     m_profileAccounts->setText(tr("Управление аккаунтами"));
     m_profileAccounts->setPopupMode(QToolButton::InstantPopup);
     profileContents->addWidget(m_profileAccounts, 0, Qt::AlignLeft);
-    auto* preferences = new QPushButton(tr("Предпочтения Discover"));
+    auto* preferences = new PhantomMotion::Button(tr("Предпочтения Discover"));
     preferences->setObjectName("phantomSecondary");
     profileContents->addWidget(preferences, 0, Qt::AlignLeft);
     connect(preferences, &QPushButton::clicked, this, &PhantomHome::showDiscover);
@@ -275,10 +268,10 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     versionRow->addWidget(m_version, 1);
     vanillaLayout->addLayout(versionRow);
     auto* launchRow = new QHBoxLayout;
-    m_play = new QPushButton(tr("Играть"));
+    m_play = new PhantomMotion::Button(tr("Играть"));
     m_play->setObjectName("phantomPrimary");
     m_play->setProperty("vanillaPlay", true);
-    m_retry = new QPushButton(tr("Повторить"));
+    m_retry = new PhantomMotion::Button(tr("Повторить"));
     m_versionStatus = label({});
     launchRow->addWidget(m_versionStatus, 1);
     launchRow->addWidget(m_retry);
@@ -304,7 +297,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_modSource->addItems({ QStringLiteral("Modrinth"), QStringLiteral("CurseForge") });
     m_modSource->setVisible(false);
     PhantomVisuals::prepareComboBox(m_modSource, false);
-    auto* openCatalog = new QPushButton(tr("Открыть каталог"));
+    auto* openCatalog = new PhantomMotion::Button(tr("Открыть каталог"));
     openCatalog->setObjectName("phantomOpenCatalog");
     modsRow->addWidget(m_modKind, 1);
     modsRow->addWidget(m_modSource);
@@ -317,15 +310,15 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
             emit modCatalogRequested(query);
             return;
         }
-        m_pages->setCurrentWidget(m_packCatalog);
         m_packCatalog->open(query, m_modSource->currentIndex() == 1);
+        m_pages->showPage(m_packCatalog);
     });
     connect(m_modKind, &QComboBox::currentIndexChanged, this, [this](int index) { m_modSource->setVisible(index == 1); });
 
     auto* maps = new QWidget;
     auto* mapsLayout = new QVBoxLayout(maps);
     mapsLayout->addWidget(label(tr("Откройте миры выбранной установки, чтобы добавить скачанную карту. Онлайн-каталог в разработке.")));
-    auto* openMaps = new QPushButton(tr("Открыть миры установки"));
+    auto* openMaps = new PhantomMotion::Button(tr("Открыть миры установки"));
     mapsLayout->addWidget(openMaps, 0, Qt::AlignRight);
     m_controls->addWidget(maps);
     connect(openMaps, &QPushButton::clicked, this, &PhantomHome::worldsRequested);
@@ -336,7 +329,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     footer->setContentsMargins(24, 8, 24, 8);
     footer->setSpacing(10);
     auto addNav = [this, footer](const QString& name, PhantomVisuals::Icon glyph, void (PhantomHome::*signal)()) {
-        auto* button = new QToolButton;
+        auto* button = new PhantomMotion::ToolButton;
         button->setText(name);
         button->setAccessibleName(name);
         button->setProperty("phantomNav", true);
@@ -361,21 +354,8 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     addNav(tr("Загрузки"), Icon::Download, &PhantomHome::downloadsRequested);
     addNav(tr("Оформление"), Icon::Appearance, &PhantomHome::appearanceRequested);
     addNav(tr("Настройки"), Icon::Settings, &PhantomHome::settingsRequested);
-    m_animations = new QAction(tr("Анимации"), this);
-    m_animations->setCheckable(true);
-    m_animations->setChecked(true);
-    connect(m_animations, &QAction::toggled, this, [this](bool enabled) {
-        if (!enabled) {
-            m_transition->stop();
-            m_opacity->setOpacity(1);
-        }
-        emit animationPreferenceChanged(enabled);
-    });
-
     outer->addWidget(bottom);
     selectCategory(Vanilla, 0);
-    m_transition->stop();
-    m_opacity->setOpacity(1);
     setVersionStatus(tr("Загрузка версий…"), false);
     showDiscover();
 }
@@ -406,7 +386,6 @@ void PhantomHome::setUtilitiesMenu(QMenu* menu)
     }
     menu->addSeparator();
     menu->addAction(tr("Новая установка"), this, &PhantomHome::newInstanceRequested);
-    menu->addAction(m_animations);
     PhantomVisuals::prepareMenu(menu);
     m_utilities->setMenu(menu);
 }
@@ -414,11 +393,6 @@ void PhantomHome::setUtilitiesMenu(QMenu* menu)
 void PhantomHome::setSelectedInstance(const QString& name)
 {
     m_instance->setText(name.isEmpty() ? tr("Установка не выбрана") : tr("Выбрана установка: %1").arg(name));
-}
-
-void PhantomHome::setAnimationsEnabled(bool enabled)
-{
-    m_animations->setChecked(enabled);
 }
 
 void PhantomHome::setVersions(const QList<QPair<QString, QString>>& versions)
@@ -453,20 +427,17 @@ void PhantomHome::refreshVersions()
 void PhantomHome::selectCategory(Section section, int index)
 {
     const bool wasLibrary = libraryVisible();
+    const bool changed = m_section != section || m_category != index;
     m_section = section;
     m_category = index;
     m_tabs[section]->setChecked(true);
     m_libraryButton->setChecked(false);
-    m_pages->setCurrentWidget(m_categoriesPage);
     m_controls->setCurrentIndex(section == Maps ? 2 : int(section));
     const auto& category = categories[section][index];
     refreshCategoryBanner();
     m_title->setText(category.title);
     m_description->setText(category.description);
-    if (m_animations->isChecked()) {
-        m_transition->stop();
-        m_transition->start();
-    }
+    m_pages->showPage(m_categoriesPage, changed);
     if (wasLibrary)
         emit libraryVisibilityChanged(false);
 }
@@ -488,7 +459,7 @@ void PhantomHome::refreshCategoryBanner()
 void PhantomHome::showDiscover()
 {
     const bool wasLibrary = libraryVisible();
-    m_pages->setCurrentWidget(m_discoverPage);
+    m_pages->showPage(m_discoverPage);
     m_libraryButton->setChecked(false);
     m_discoverTab->setChecked(true);
     if (wasLibrary)
@@ -502,7 +473,7 @@ void PhantomHome::showSkins()
         m_pages->addWidget(m_skins);
     }
     const bool wasLibrary = libraryVisible();
-    m_pages->setCurrentWidget(m_skins);
+    m_pages->showPage(m_skins);
     m_libraryButton->setChecked(false);
     clearUpperSelection();
     if (wasLibrary)
@@ -512,7 +483,7 @@ void PhantomHome::showSkins()
 void PhantomHome::showProfile()
 {
     const bool wasLibrary = libraryVisible();
-    m_pages->setCurrentWidget(m_profile);
+    m_pages->showPage(m_profile);
     m_libraryButton->setChecked(false);
     clearUpperSelection();
     if (wasLibrary)
@@ -530,7 +501,7 @@ void PhantomHome::clearUpperSelection()
 
 void PhantomHome::showLibrary()
 {
-    m_pages->setCurrentWidget(m_library);
+    m_pages->showPage(m_library);
     clearUpperSelection();
     m_libraryButton->setChecked(true);
     emit libraryVisibilityChanged(true);
@@ -544,7 +515,7 @@ bool PhantomHome::libraryVisible() const
 void PhantomHome::showServers()
 {
     const bool wasLibrary = libraryVisible();
-    m_pages->setCurrentWidget(m_serversPage);
+    m_pages->showPage(m_serversPage);
     m_libraryButton->setChecked(false);
     m_tabs[Servers]->setChecked(true);
     if (wasLibrary)

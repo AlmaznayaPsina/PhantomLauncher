@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include "DiscoverPage.h"
+#include "PhantomMotion.h"
 #include "ServerDiscoverPage.h"
 #include <QBoxLayout>
 
@@ -56,7 +57,7 @@ QFrame* panel()
 
 QPushButton* button(const QString& caption, const QString& role = "phantomSecondary")
 {
-    auto* control = new QPushButton(caption);
+    auto* control = new PhantomMotion::Button(caption);
     control->setObjectName(role);
     return control;
 }
@@ -497,7 +498,7 @@ class DiscoverResultCard final : public QFrame {
         }
         m_layout->setDirection(grid ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         m_layout->setAlignment(cover, grid ? Qt::Alignment{} : Qt::AlignTop);
-        cover->setSizePolicy(grid ? QSizePolicy::Expanding : QSizePolicy::Fixed, QSizePolicy::Fixed);
+        cover->setSizePolicy(grid ? QSizePolicy::Ignored : QSizePolicy::Fixed, QSizePolicy::Fixed);
         cover->setMinimumSize(grid ? 0 : 104, grid ? 124 : 104);
         cover->setMaximumSize(grid ? QWIDGETSIZE_MAX : 104, grid ? 124 : 104);
         m_layout->invalidate();
@@ -539,7 +540,7 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_images = new DiscoverImageLoader(this);
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    m_pages = new QStackedWidget;
+    m_pages = new PhantomMotion::Stack;
     root->addWidget(m_pages);
     auto* searchPage = new QWidget;
     m_pages->addWidget(searchPage);
@@ -561,10 +562,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
 
     m_banner = new PhantomVisuals::Banner;
     m_banner->setProperty("discoverBanner", true);
-    m_banner->setFixedHeight(72);
+    m_banner->setFixedHeight(58);
     auto* bannerLayout = new QVBoxLayout(m_banner);
     bannerLayout->setContentsMargins(16, 8, 16, 8);
-    m_title = label(tr("Подбор сборок"), "phantomTitle");
+    m_title = label(tr("Подбор сборок"), "discoverHeroTitle");
     m_title->setStyleSheet("color: #E0E0E8;");
     bannerLayout->addWidget(m_title);
     body->addWidget(m_banner);
@@ -738,8 +739,8 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_moreCriteria->setCheckable(true);
     m_moreCriteria->setProperty("discoverAction", "morePreferences");
     filters->addWidget(m_moreCriteria, 0, Qt::AlignLeft);
-    m_requirements = new QFrame;
-    auto* criteria = new QVBoxLayout(m_requirements);
+    auto* preferencesPanel = new QWidget;
+    auto* criteria = new QVBoxLayout(preferencesPanel);
     criteria->setContentsMargins(0, 0, 0, 0);
     chips(criteria, tr("Прогрессия"), { "end-goal", "full-story", "quest-chapters", "skills", "open-progression" });
     chips(criteria, tr("Мир"), { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" });
@@ -748,10 +749,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     chips(criteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
     chips(criteria, tr("Количество обязательных модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
     chips(criteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
+    m_requirements = new PhantomMotion::Disclosure(preferencesPanel);
     filters->addWidget(m_requirements);
-    m_requirements->hide();
     connect(m_moreCriteria, &QPushButton::toggled, this, [this](bool expanded) {
-        m_requirements->setVisible(expanded);
+        m_requirements->setExpanded(expanded);
         updateMoreCriteriaLabel();
         emit filtersChanged(savedFilters());
     });
@@ -829,6 +830,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_status = label({}, "phantomMuted");
     m_status->setObjectName("phantomDiscoverStatus");
     results->insertWidget(2, m_status);
+    m_skeleton = PhantomMotion::skeleton(2, 134);
+    results->insertWidget(3, m_skeleton);
+    m_skeleton->hide();
     m_externalResults = external(results, "externalResults", [this] { return m_query; });
     m_externalResults->hide();
     m_more = button(tr("Найти ещё сборки"));
@@ -841,10 +845,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     bottom->setObjectName("discoverActions");
     auto* actions = new QHBoxLayout(bottom);
     actions->setContentsMargins(24, 6, 24, 10);
-    m_progress = new QProgressBar;
+    m_progress = new PhantomMotion::ProgressBar;
     m_progress->setObjectName("phantomProgress");
     m_progress->setAccessibleName(tr("Поиск и проверка файлов сборок"));
-    m_progress->setRange(0, 0);
+    m_progress->setAmount(0, 0);
     m_progress->setTextVisible(false);
     m_progress->setFixedHeight(5);
     actions->addWidget(m_progress, 1);
@@ -888,8 +892,8 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         if (!m_detailPage)
             m_scroll->ensureWidgetVisible(m_status);
     });
-    connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, &DiscoverPage::loadVisibleCovers);
-    connect(m_scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, &DiscoverPage::loadVisibleCovers);
+    connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, &DiscoverPage::scheduleCovers);
+    connect(m_scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, &DiscoverPage::scheduleCovers);
     body->addWidget(m_modes);
     body->addWidget(m_textPanel);
     body->addWidget(m_filters);
@@ -907,29 +911,30 @@ bool DiscoverPage::usesCompactLayout(const QSize& size)
 void DiscoverPage::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
-    updateLayout();
-    if (m_showResults)
-        QTimer::singleShot(0, this, &DiscoverPage::layoutCards);
-}
-
-void DiscoverPage::showEvent(QShowEvent* event)
-{
-    QWidget::showEvent(event);
-    updateLayout();
-    QTimer::singleShot(0, this, &DiscoverPage::loadVisibleCovers);
-}
-
-void DiscoverPage::updateLayout()
-{
-    const bool compact = usesCompactLayout(size());
-    m_resultsLayout = m_showResults;
+    const bool compact = usesCompactLayout(event->size());
     if (m_compact != compact) {
         m_compact = compact;
         setProperty("compactLayout", compact);
         refreshBanner();
     }
-    m_criteria->setDirection(width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-    m_compatibility->setDirection(width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    const auto direction = width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
+    if (m_criteria->direction() != direction) {
+        m_criteria->setDirection(direction);
+        m_compatibility->setDirection(direction);
+    }
+    if (m_showResults && m_gridMode->isChecked() && cardColumns() != m_cardColumns)
+        layoutCards();
+}
+
+void DiscoverPage::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    scheduleCovers();
+}
+
+void DiscoverPage::updateLayout()
+{
+    m_resultsLayout = m_showResults;
     m_banner->setVisible(!m_resultsLayout);
     m_resultsPanel->setVisible(m_resultsLayout);
     m_modes->setVisible(!m_resultsLayout);
@@ -1034,7 +1039,8 @@ void DiscoverPage::enableServers(PhantomServersPage* catalog)
 {
     auto* root = qobject_cast<QVBoxLayout*>(layout());
     m_categories = new QButtonGroup(this);
-    auto* categories = new QStackedWidget;
+    auto* categories = new PhantomMotion::Stack;
+    categories->setObjectName("discoverCategories");
     auto* categoryRow = new QHBoxLayout;
     categoryRow->setContentsMargins(24, 0, 24, 0);
     categoryRow->setSpacing(6);
@@ -1058,7 +1064,7 @@ void DiscoverPage::enableServers(PhantomServersPage* catalog)
     connect(m_categories, &QButtonGroup::idToggled, this, [this, categories](int index, bool checked) {
         if (!checked)
             return;
-        categories->setCurrentIndex(index);
+        categories->showPage(categories->widget(index));
         emit filtersChanged(savedFilters());
     });
     connect(m_serverDiscover, &ServerDiscoverPage::changed, this, [this] { emit filtersChanged(savedFilters()); });
@@ -1173,6 +1179,7 @@ void DiscoverPage::startSearch(const Discover::Filters& filters)
     m_recommendations->hide();
     m_partial->hide();
     m_hasMore = false;
+    m_scroll->verticalScrollBar()->setValue(0);
     request(0);
 }
 
@@ -1199,6 +1206,7 @@ void DiscoverPage::setBusy(bool busy)
     m_more->setEnabled(!busy);
     m_cancel->setVisible(busy);
     m_progress->setVisible(busy);
+    m_skeleton->setVisible(busy && m_cards.isEmpty());
     m_actions->setVisible((!m_resultsLayout && !m_normal->isChecked()) || busy);
     m_externalResults->setVisible(m_resultsLayout && !busy && m_cards.isEmpty());
     m_edit->setEnabled(!busy);
@@ -1246,22 +1254,21 @@ void DiscoverPage::addResults(const QList<Discover::Recommendation>& results, bo
     m_status->setText(status);
     m_status->setVisible(!status.isEmpty());
 
-    if (!m_detailPage) {
+    if (!m_detailPage && m_requestedOffset == 0 && isVisible())
         m_edit->setFocus();
-        m_scroll->verticalScrollBar()->setValue(0);
-        if (m_requestedOffset == 0) {
-            QTimer::singleShot(0, this, [this] {
-                if (m_showResults && !m_detailPage)
-                    m_scroll->verticalScrollBar()->setValue(0);
-            });
-        }
-    }
+}
+
+int DiscoverPage::cardColumns() const
+{
+    // Use the page width and reserve the scrollbar even before it appears.
+    const int scrollbar = m_scroll->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, m_scroll);
+    return qBound(1, (width() - 80 - scrollbar) / 280, 5);
 }
 
 void DiscoverPage::layoutCards()
 {
     const bool grid = m_gridMode->isChecked();
-    const int columns = grid ? qBound(1, (m_scroll->viewport()->width() - 50) / 280, 5) : 1;
+    const int columns = grid ? cardColumns() : 1;
     const bool changed = columns != m_cardColumns || m_gridCards != grid;
     m_cardColumns = columns;
     m_gridCards = grid;
@@ -1287,7 +1294,18 @@ void DiscoverPage::layoutCards()
     m_partialHint->setText(recommended == 0
                                ? tr("Полных совпадений не найдено. Ниже сборки с частью совпадений или близкими темами.")
                                : tr("Совпала часть предпочтений или найдены близкие темы."));
-    QTimer::singleShot(0, this, &DiscoverPage::loadVisibleCovers);
+    scheduleCovers();
+}
+
+void DiscoverPage::scheduleCovers()
+{
+    if (!isVisible() || m_coversQueued || !m_showResults || m_detailPage)
+        return;
+    m_coversQueued = true;
+    QMetaObject::invokeMethod(this, [this] {
+        m_coversQueued = false;
+        loadVisibleCovers();
+    }, Qt::QueuedConnection);
 }
 
 void DiscoverPage::loadVisibleCovers()
@@ -1568,7 +1586,7 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
     });
 
     m_pages->addWidget(m_detailPage);
-    m_pages->setCurrentWidget(m_detailPage);
+    m_pages->showPage(m_detailPage);
     back->setFocus();
 }
 
@@ -1576,11 +1594,11 @@ void DiscoverPage::closeDetails()
 {
     auto* detail = m_detailPage;
     m_detailPage = nullptr;
-    m_pages->setCurrentIndex(0);
+    m_pages->showPage(m_pages->widget(0));
     m_pages->removeWidget(detail);
     detail->deleteLater();
     if (m_detailsOpener)
         m_detailsOpener->setFocus();
     m_scroll->verticalScrollBar()->setValue(m_resultsScroll);
-    QTimer::singleShot(0, this, &DiscoverPage::loadVisibleCovers);
+    scheduleCovers();
 }

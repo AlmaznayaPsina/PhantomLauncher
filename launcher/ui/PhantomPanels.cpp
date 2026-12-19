@@ -1,5 +1,7 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
+#include "PhantomMotion.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
@@ -40,7 +42,7 @@ QString local(const char* ru, const char* en)
 
 QPushButton* actionButton(QBoxLayout* row, const QString& text)
 {
-    auto* button = new QPushButton(text);
+    auto* button = new PhantomMotion::Button(text);
     button->setObjectName("phantomSecondary");
     row->addWidget(button);
     return button;

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Modified by Phantom Launcher on 2026-12-19. -->
 <ui version="4.0">
  <class>AppearanceWidget</class>
  <widget class="QWidget" name="AppearanceWidget">
@@ -28,6 +29,19 @@
      <layout class="QVBoxLayout" name="verticalLayout_2">
       <item>
        <layout class="QGridLayout" name="gridLayout">
+        <item row="4" column="0">
+         <widget class="QLabel" name="phantomMotionLabel">
+          <property name="text"><string>Interface animations</string></property>
+          <property name="buddy"><cstring>phantomMotion</cstring></property>
+         </widget>
+        </item>
+        <item row="4" column="2">
+         <widget class="QComboBox" name="phantomMotion">
+          <item><property name="text"><string>Off</string></property></item>
+          <item><property name="text"><string>Fast</string></property></item>
+          <item><property name="text"><string>Standard</string></property></item>
+         </widget>
+        </item>
         <item row="2" column="3">
          <widget class="QPushButton" name="catPackFolder">
           <property name="toolTip">

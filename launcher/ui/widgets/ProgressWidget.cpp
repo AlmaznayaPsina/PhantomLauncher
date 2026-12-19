@@ -1,8 +1,9 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Licensed under the Apache-2.0 license. See README.md for details.
 
 #include "ProgressWidget.h"
 #include <QLabel>
-#include <QProgressBar>
+#include "ui/PhantomMotion.h"
 #include <QVBoxLayout>
 
 #include "tasks/Task.h"
@@ -17,7 +18,7 @@ ProgressWidget::ProgressWidget(QWidget* parent, bool show_label) : QWidget(paren
         layout->addWidget(m_label);
     }
 
-    m_bar = new QProgressBar(this);
+    m_bar = new PhantomMotion::ProgressBar(this);
     m_bar->setMinimum(0);
     m_bar->setMaximum(100);
     layout->addWidget(m_bar);
@@ -27,7 +28,7 @@ ProgressWidget::ProgressWidget(QWidget* parent, bool show_label) : QWidget(paren
 
 void ProgressWidget::reset()
 {
-    m_bar->reset();
+    m_bar->setAmount(0, 100);
 }
 
 void ProgressWidget::progressFormat(QString format)
@@ -91,8 +92,7 @@ void ProgressWidget::handleTaskStatus(const QString& status)
 }
 void ProgressWidget::handleTaskProgress(qint64 current, qint64 total)
 {
-    m_bar->setMaximum(total);
-    m_bar->setValue(current);
+    m_bar->setAmount(current, total);
 }
 void ProgressWidget::taskDestroyed()
 {

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  PrismLaucher - Minecraft Launcher
@@ -34,8 +35,7 @@ class SubTaskProgressBar : public QWidget {
     SubTaskProgressBar(QWidget* parent = nullptr);
     ~SubTaskProgressBar();
 
-    void setRange(int min, int max);
-    void setValue(int value);
+    void setAmount(qint64 current, qint64 total);
     void setStatus(QString status);
     void setDetails(QString details);
 

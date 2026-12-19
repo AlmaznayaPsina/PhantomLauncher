@@ -20,7 +20,7 @@ class QLineEdit;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
-class QStackedWidget;
+namespace PhantomMotion { class Stack; class ProgressBar; class Disclosure; }
 class QBoxLayout;
 class QButtonGroup;
 class ServerDiscoverPage;
@@ -66,7 +66,9 @@ class DiscoverPage final : public QWidget {
     void request(int offset);
     void setBusy(bool busy);
     void addResults(const QList<Discover::Recommendation>& results, bool more, bool incomplete);
+    int cardColumns() const;
     void layoutCards();
+    void scheduleCovers();
     void showDetails(const Discover::Recommendation& result, QPushButton* opener, const QPixmap& cover);
     void closeDetails();
     void loadVisibleCovers();
@@ -79,7 +81,7 @@ class DiscoverPage final : public QWidget {
     QList<DiscoverResultCard*> m_cards;
     QSet<QString> m_seenProjects;
     DiscoverImageLoader* m_images;
-    QStackedWidget* m_pages;
+    PhantomMotion::Stack* m_pages;
     QWidget* m_detailPage = nullptr;
     QPointer<QPushButton> m_detailsOpener;
     int m_resultsScroll = 0;
@@ -89,7 +91,8 @@ class DiscoverPage final : public QWidget {
     PhantomVisuals::Banner* m_banner;
     QFrame* m_filters;
     QFrame* m_resultsPanel;
-    QFrame* m_requirements;
+    QWidget* m_skeleton;
+    PhantomMotion::Disclosure* m_requirements;
     QList<QPushButton*> m_preferences;
     QWidget* m_modes;
     QPushButton* m_hardware;
@@ -114,7 +117,8 @@ class DiscoverPage final : public QWidget {
     QPushButton* m_edit;
     int m_cardColumns = 0;
     bool m_gridCards = false;
-    QProgressBar* m_progress;
+    bool m_coversQueued = false;
+    PhantomMotion::ProgressBar* m_progress;
     QPushButton* m_normal;
     QWidget* m_historyRow;
     QComboBox* m_history;

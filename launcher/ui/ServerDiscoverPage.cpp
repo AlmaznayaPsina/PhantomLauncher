@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
+#include "PhantomMotion.h"
 #include "ServerDiscoverPage.h"
 #include "PhantomServersPage.h"
 #include "PhantomVisuals.h"
@@ -107,9 +108,9 @@ ServerDiscoverPage::ServerDiscoverPage(PhantomServersPage* catalog) : m_catalog(
     auto* actions = new QHBoxLayout;
     actions->setContentsMargins(24, 6, 24, 10);
     actions->addStretch();
-    m_back = new QPushButton(tr("Изменить критерии"));
+    m_back = new PhantomMotion::Button(tr("Изменить критерии"));
     m_back->setObjectName("phantomSecondary");
-    m_search = new QPushButton(tr("Подобрать серверы"));
+    m_search = new PhantomMotion::Button(tr("Подобрать серверы"));
     m_search->setObjectName("phantomPrimary");
     m_search->setMinimumWidth(184);
     actions->addWidget(m_back);

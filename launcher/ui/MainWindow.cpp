@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-18.
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
@@ -1956,7 +1957,6 @@ void MainWindow::setupPhantomHome()
     ui->actionToggleStatusBar->setVisible(false);
     updatePhantomAccount();
     m_phantomHome->setSelectedInstance(m_selectedInstance ? m_selectedInstance->name() : QString());
-    m_phantomHome->setAnimationsEnabled(settings->get("PhantomAnimations").toBool());
     m_phantomHome->servers()->restore(QJsonDocument::fromJson(settings->get("PhantomServers").toString().toUtf8()).array());
 
     auto* tools = new QMenu(m_phantomHome);
@@ -2005,8 +2005,6 @@ void MainWindow::setupPhantomHome()
     connect(m_phantomHome, &PhantomHome::appearanceRequested, this,
             [this] { APPLICATION->ShowGlobalSettings(this, "appearance-settings"); });
     connect(m_phantomHome, &PhantomHome::settingsRequested, this, &MainWindow::on_actionSettings_triggered);
-    connect(m_phantomHome, &PhantomHome::animationPreferenceChanged, this,
-            [settings](bool enabled) { settings->set("PhantomAnimations", enabled); });
     connect(m_phantomHome, &PhantomHome::versionsRequested, this, &MainWindow::loadPhantomVersions);
     connect(m_phantomHome, &PhantomHome::playRequested, this, &MainWindow::playVanilla);
     connect(m_phantomHome, &PhantomHome::modCatalogRequested, this, [this](const QString& search) {

@@ -1,5 +1,7 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Phantom Launcher, 2026-12-13.
+#include "PhantomMotion.h"
 #include "PhantomSkins.h"
 
 #include <QComboBox>
@@ -25,7 +27,7 @@
 namespace {
 QPushButton* button(const QString& caption, bool primary = false)
 {
-    auto* b = new QPushButton(caption);
+    auto* b = new PhantomMotion::Button(caption);
     b->setObjectName(primary ? "phantomPrimary" : "phantomSecondary");
     b->setMinimumHeight(PhantomVisuals::controlHeight);
     return b;

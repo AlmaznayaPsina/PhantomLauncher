@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 /// SPDX-License-Identifier: GPL-3.0-only
 /*
  *  PrismLaucher - Minecraft Launcher
@@ -39,33 +40,15 @@
 
 #include <QDebug>
 #include <QKeyEvent>
-#include <limits>
 
 #include "tasks/Task.h"
 
 #include "ui/widgets/SubTaskProgressBar.h"
 
-// map a value in a numeric range of an arbitrary type to between 0 and INT_MAX
-// for getting the best precision out of the qt progress bar
-template <typename T>
-std::tuple<int, int> map_int_zero_max(T current, T range_max, T range_min)
-    requires(std::is_arithmetic_v<T>)
-{
-    int int_max = std::numeric_limits<int>::max();
-
-    auto type_range = range_max - range_min;
-    if (type_range == 0) {
-        return { 0, int_max };
-    }
-    double percentage = static_cast<double>(current - range_min) / static_cast<double>(type_range);
-    int mapped_current = percentage * int_max;
-
-    return { mapped_current, int_max };
-}
-
 ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::ProgressDialog)
 {
     ui->setupUi(this);
+    PhantomMotion::fadeWindow(this, PhantomMotion::reveal);
     ui->taskProgressScrollArea->setHidden(true);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
@@ -226,10 +209,12 @@ void ProgressDialog::onTaskSucceeded()
 
 void ProgressDialog::changeStatus([[maybe_unused]] const QString& status)
 {
-    ui->globalStatusLabel->setText(m_task->getStatus());
-    ui->globalStatusLabel->adjustSize();
-    ui->globalStatusDetailsLabel->setText(m_task->getDetails());
-    ui->globalStatusDetailsLabel->adjustSize();
+    const auto text = m_task->getStatus();
+    const auto details = m_task->getDetails();
+    if (ui->globalStatusLabel->text() == text && ui->globalStatusDetailsLabel->text() == details)
+        return;
+    ui->globalStatusLabel->setText(text);
+    ui->globalStatusDetailsLabel->setText(details);
 
     updateSize();
 }
@@ -253,14 +238,7 @@ void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
         addTaskProgress(task_progress);
     auto task_bar = taskProgress.value(task_progress.uid);
 
-    const auto [mapped_current, mapped_total] = map_int_zero_max<qint64>(task_progress.current, task_progress.total, 0);
-    if (task_progress.total <= 0) {
-        task_bar->setRange(0, 0);
-    } else {
-        task_bar->setRange(0, mapped_total);
-    }
-
-    task_bar->setValue(mapped_current);
+    task_bar->setAmount(task_progress.current, task_progress.total);
     task_bar->setStatus(task_progress.status);
     task_bar->setDetails(task_progress.details);
     task_bar->setVisible(!task_progress.isDone());
@@ -268,8 +246,8 @@ void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
 
 void ProgressDialog::changeProgress(qint64 current, qint64 total)
 {
-    ui->globalProgressBar->setMaximum(total);
-    ui->globalProgressBar->setValue(current);
+    const bool finalizing = m_task && !m_task->isFinished() && current >= total;
+    ui->globalProgressBar->setAmount(current, finalizing ? 0 : total);
 }
 
 void ProgressDialog::keyPressEvent(QKeyEvent* e)

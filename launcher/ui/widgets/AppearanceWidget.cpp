@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -45,11 +46,15 @@
 
 #include <Application.h>
 #include "settings/SettingsObject.h"
+#include "ui/PhantomMotion.h"
+#include "ui/PhantomVisuals.h"
+#include <QSignalBlocker>
 
 AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
     : QWidget(parent), m_ui(new Ui::AppearanceWidget), m_themesOnly(themesOnly)
 {
     m_ui->setupUi(this);
+    retranslateUi();
 
     connect(m_ui->enableCatCheckBox, &QCheckBox::toggled, m_ui->catSettingsBox, &QWidget::setEnabled);
 
@@ -58,6 +63,8 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
     m_defaultFormat = QTextCharFormat(m_ui->consolePreview->currentCharFormat());
 
     if (themesOnly) {
+        m_ui->phantomMotionLabel->hide();
+        m_ui->phantomMotion->hide();
         m_ui->catPackLabel->hide();
         m_ui->catPackComboBox->hide();
         m_ui->catPackFolder->hide();
@@ -72,6 +79,12 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
         updateConsolePreview();
         updateCatPreview();
     }
+
+    connect(m_ui->phantomMotion, &QComboBox::activated, this, [](int index) {
+        const auto mode = static_cast<PhantomMotion::Mode>(index);
+        APPLICATION->settings()->set("PhantomMotion", index);
+        PhantomMotion::setMode(mode);
+    });
 
     connect(m_ui->fontSizeBox, &QSpinBox::valueChanged, this, &AppearanceWidget::updateConsolePreview);
     connect(m_ui->consoleFont, &QFontComboBox::currentFontChanged, this, &AppearanceWidget::updateConsolePreview);
@@ -114,6 +127,8 @@ void AppearanceWidget::applySettings()
 void AppearanceWidget::loadSettings()
 {
     SettingsObject* settings = APPLICATION->settings();
+    const QSignalBlocker motionBlock(m_ui->phantomMotion);
+    m_ui->phantomMotion->setCurrentIndex(PhantomMotion::storedMode(settings));
     QString fontFamily = settings->get("ConsoleFont").toString();
     QFont consoleFont(fontFamily);
     m_ui->consoleFont->setCurrentFont(consoleFont);
@@ -134,7 +149,15 @@ void AppearanceWidget::loadSettings()
 
 void AppearanceWidget::retranslateUi()
 {
+    const QSignalBlocker motionBlock(m_ui->phantomMotion);
     m_ui->retranslateUi(this);
+    if (PhantomVisuals::russian()) {
+        m_ui->phantomMotionLabel->setText(QStringLiteral("Анимации интерфейса"));
+        m_ui->phantomMotion->setItemText(PhantomMotion::Off, QStringLiteral("Выключены"));
+        m_ui->phantomMotion->setItemText(PhantomMotion::Fast, QStringLiteral("Быстрые"));
+        m_ui->phantomMotion->setItemText(PhantomMotion::Standard, QStringLiteral("Стандартные"));
+    }
+    m_ui->phantomMotion->setCurrentIndex(PhantomMotion::storedMode(APPLICATION->settings()));
 }
 
 void AppearanceWidget::applyIconTheme(int index)

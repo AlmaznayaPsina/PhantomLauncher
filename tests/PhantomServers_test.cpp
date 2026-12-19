@@ -22,6 +22,7 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -38,6 +39,7 @@
 #include "minecraft/PackProfile.h"
 #include "settings/INISettingsObject.h"
 #include "ui/PhantomHome.h"
+#include "ui/PhantomMotion.h"
 #include "ui/DiscoverPage.h"
 #include "ui/ServerDiscoverPage.h"
 #include "ui/ServerRecommendations.h"
@@ -654,7 +656,9 @@ class PhantomServersTest : public QObject {
         const auto dimensions = qEnvironmentVariable("PHANTOM_SERVERS_WINDOW_SIZE").split('x');
         const auto window = dimensions.size() == 2 ? QSize(dimensions[0].toInt(), dimensions[1].toInt()) : QSize(1160, 740);
         PhantomHome home(new QWidget, root.path());
-        home.setAnimationsEnabled(false);
+        const auto previousMotion = PhantomMotion::mode();
+        const auto restoreMotion = qScopeGuard([previousMotion] { PhantomMotion::setMode(previousMotion); });
+        PhantomMotion::setMode(PhantomMotion::Off);
         const QJsonArray custom{
             QJsonObject{ { "name", "Hypixel" }, { "address", "mc.hypixel.net" } },
             QJsonObject{ { "name", "Wynncraft" }, { "address", "play.wynncraft.com" }, { "category", "rpg" } }
@@ -701,6 +705,7 @@ class PhantomServersTest : public QObject {
             QVERIFY(!area->horizontalScrollBar()->isVisible());
             QTest::qWait(1500);  // Give the asynchronous icons a chance to appear in the capture.
         }
+        QTRY_VERIFY(!page->findChild<QWidget*>("phantomCatalogPlaceholder")->isVisible());
         capture("servers-catalog-windowed.png");
         tabs->setCurrentIndex(1);
         QCoreApplication::processEvents();

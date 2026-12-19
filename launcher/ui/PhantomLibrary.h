@@ -1,16 +1,18 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include <QBasicTimer>
-#include <QElapsedTimer>
 #include <QHash>
 #include <QPointer>
 #include <QPixmap>
 #include <QStringList>
 #include <QWidget>
 
+namespace PhantomMotion { class Tween; }
+
 class DiscoverPage;
+class QTimer;
 class QLabel;
 class QListWidget;
 class QLineEdit;
@@ -24,21 +26,16 @@ class PhantomProgressBar final : public QWidget {
     PhantomProgressBar();
     void setValue(int value);
     int value() const { return m_value; }
-    void setLaunching(bool launching);
 
    protected:
     void showEvent(QShowEvent*) override;
     void hideEvent(QHideEvent*) override;
     void paintEvent(QPaintEvent*) override;
-    void timerEvent(QTimerEvent*) override;
 
    private:
-    void advance();
-    QBasicTimer m_timer;
-    QElapsedTimer m_clock;
-    qint64 m_previous = 0;
+    void sync();
+    PhantomMotion::Tween* m_motion;
     int m_value = -1;
-    bool m_launching = false;
     qreal m_left = 0;
     qreal m_right = 0;
 };
@@ -76,6 +73,7 @@ class PhantomLibrary final : public QWidget {
 
    protected:
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
    private:
     void refresh();
@@ -139,6 +137,8 @@ class PhantomLibrary final : public QWidget {
     bool m_scanning = false;
     bool m_scanAgain = false;
     bool m_refreshQueued = false;
+    bool m_libraryDirty = true;
+    QTimer* m_taskRefresh;
     bool m_stepProgress = false;
     QString m_installName;
     QString m_installVersion;

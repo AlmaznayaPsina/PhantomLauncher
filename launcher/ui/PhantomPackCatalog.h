@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #pragma once
@@ -9,6 +10,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QStackedLayout;
 class QPushButton;
 class QTextBrowser;
 
@@ -49,6 +51,7 @@ class PhantomPackCatalog final : public QWidget {
     QComboBox* m_sort;
     QLabel* m_status;
     QListWidget* m_results;
+    QStackedLayout* m_resultViews;
     QPushButton* m_more;
     QLabel* m_title;
     QTextBrowser* m_description;

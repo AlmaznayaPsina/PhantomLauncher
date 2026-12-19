@@ -1,7 +1,9 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
 #pragma once
 
+#include <QColor>
 #include <QIcon>
 #include <QImage>
 #include <QLayout>
@@ -13,6 +15,8 @@
 class QMenu;
 class QComboBox;
 class QPainter;
+
+namespace PhantomMotion { class Tween; }
 
 namespace PhantomVisuals {
 
@@ -41,6 +45,7 @@ bool confirm(QWidget* parent, const QString& heading, const QString& message, co
 class Chip final : public QPushButton {
    public:
     explicit Chip(const QString& caption, QWidget* parent = nullptr);
+    ~Chip() override;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override { return sizeHint(); }
 
@@ -48,6 +53,11 @@ class Chip final : public QPushButton {
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+
+   private:
+    PhantomMotion::Tween* m_motion;
+    QColor m_fill;
+    int m_appearance = 0;
 };
 
 class ChipLayout final : public QLayout {
@@ -86,7 +96,9 @@ class Banner final : public QWidget {
     void paintEvent(QPaintEvent*) override;
 
    private:
+    QString m_source;
     QString m_path;
+    quint64 m_request = 0;
     QImage m_image;
     QPointF m_focus{ 0.5, 0.5 };
 };

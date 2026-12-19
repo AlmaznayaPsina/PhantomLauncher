@@ -1,5 +1,7 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
+#include "PhantomMotion.h"
 #include "PhantomWelcome.h"
 
 #include <QAbstractItemView>
@@ -85,6 +87,7 @@ bool createLocalProfile(Application& app, QWidget* parent, bool russian, bool li
         return QString::fromUtf8(russian ? ru : en);
     };
     QDialog panel(parent);
+    PhantomMotion::fadeWindow(&panel, PhantomMotion::reveal);
     panel.setObjectName("phantomWelcome");
     panel.setWindowTitle("Phantom Launcher");
     panel.setStyleSheet(PhantomVisuals::styleSheet(light));
@@ -107,7 +110,7 @@ bool createLocalProfile(Application& app, QWidget* parent, bool russian, bool li
     nick->setAccessibleName(nick->placeholderText());
     nick->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[A-Za-z0-9_]{3,16}")), nick));
     layout->addWidget(nick);
-    auto* proceed = new QPushButton(textFor("Продолжить", "Continue"));
+    auto* proceed = new PhantomMotion::Button(textFor("Продолжить", "Continue"));
     proceed->setObjectName("phantomPrimary");
     proceed->setDefault(true);
     proceed->setEnabled(false);
@@ -182,6 +185,7 @@ bool showPhantomWelcome(Application& app)
 {
     auto* settings = app.settings();
     QDialog welcome;
+    PhantomMotion::fadeWindow(&welcome, PhantomMotion::reveal);
     welcome.setObjectName("phantomWelcome");
     welcome.setWindowTitle("Phantom Launcher");
     welcome.setWindowIcon(QIcon(":/phantom.svg"));
@@ -249,7 +253,7 @@ bool showPhantomWelcome(Application& app)
     accountCopy->addWidget(accountTitle);
     accountCopy->addWidget(accountHint);
     accountRow->addLayout(accountCopy, 1);
-    auto* signIn = new QPushButton;
+    auto* signIn = new PhantomMotion::Button;
     signIn->setObjectName("phantomSecondary");
     signIn->setAutoDefault(false);
     accountRow->addWidget(signIn);
@@ -264,7 +268,7 @@ bool showPhantomWelcome(Application& app)
     status->hide();
     layout->addWidget(status);
     layout->addStretch();
-    auto* start = new QPushButton;
+    auto* start = new PhantomMotion::Button;
     start->setObjectName("phantomPrimary");
     start->setMinimumHeight(44);
     start->setDefault(true);

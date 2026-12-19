@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-13.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
@@ -10,15 +11,14 @@
 class DiscoverPage;
 class PhantomPackCatalog;
 class PhantomServersPage;
-class QAction;
 class QComboBox;
-class QGraphicsOpacityEffect;
 class QLabel;
 class QMenu;
-class QPropertyAnimation;
 class QPushButton;
 class QStackedWidget;
 class QToolButton;
+
+namespace PhantomMotion { class Stack; }
 
 namespace Discover {
 class Catalog;
@@ -39,7 +39,6 @@ class PhantomHome : public QWidget {
     void setSelectedInstance(const QString& name);
     void setVersions(const QList<QPair<QString, QString>>& versions);
     void setVersionStatus(const QString& text, bool canRetry);
-    void setAnimationsEnabled(bool enabled);
     void showLibrary();
     void showSkins();
     void showDiscover();
@@ -53,7 +52,6 @@ class PhantomHome : public QWidget {
     void playRequested(const QString& version);
     void versionsRequested();
     void modCatalogRequested(const QString& search);
-    void animationPreferenceChanged(bool enabled);
     void worldsRequested();
     void newInstanceRequested();
     void downloadsRequested();
@@ -79,11 +77,9 @@ class PhantomHome : public QWidget {
     QWidget* m_categoriesPage;
     QWidget* m_profile;
     QWidget* m_skins = nullptr;
-    QStackedWidget* m_pages;
+    PhantomMotion::Stack* m_pages;
     QStackedWidget* m_controls;
     QWidget* m_banner;
-    QGraphicsOpacityEffect* m_opacity;
-    QPropertyAnimation* m_transition;
     QToolButton* m_account;
     QToolButton* m_windowMode;
     QToolButton* m_discoverTab;
@@ -102,7 +98,6 @@ class PhantomHome : public QWidget {
     QComboBox* m_modSource;
     QPushButton* m_play;
     QPushButton* m_retry;
-    QAction* m_animations;
     QList<QPair<QString, QString>> m_versions;
     Section m_section = Vanilla;
     bool m_compactBanner = false;

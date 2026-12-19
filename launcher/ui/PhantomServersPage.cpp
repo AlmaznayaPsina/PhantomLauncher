@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomServersPage.h"
+#include "PhantomMotion.h"
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <utility>
@@ -61,7 +64,7 @@ auto findAddress(const QList<Entry>& entries, const QString& address)
 
 QPushButton* button(const QString& text, bool primary = false)
 {
-    auto* widget = new QPushButton(text);
+    auto* widget = new PhantomMotion::Button(text);
     widget->setObjectName(primary ? "phantomPrimary" : "phantomSecondary");
     return widget;
 }
@@ -184,6 +187,8 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent,
     m_summary = PhantomVisuals::label({}, "phantomMuted");
     m_summary->setTextFormat(Qt::PlainText);
     layout->addWidget(m_summary);
+    m_notice = new PhantomMotion::Notice;
+    layout->addWidget(m_notice);
     m_scroll = new QScrollArea;
     m_scroll->setObjectName("discoverScroll");
     m_scroll->setFrameShape(QFrame::NoFrame);
@@ -191,7 +196,15 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent,
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto* canvas = new QWidget;
     canvas->setObjectName("discoverCanvas");
-    m_cards = new QGridLayout(canvas);
+    auto* content = new QVBoxLayout(canvas);
+    content->setContentsMargins(0, 0, 0, 0);
+    m_skeleton = PhantomMotion::skeleton(2, 130);
+    content->addWidget(m_skeleton);
+    m_skeleton->hide();
+    m_cards = new QGridLayout;
+    content->addLayout(m_cards);
+    content->addStretch();
+
     m_cards->setAlignment(Qt::AlignTop);
     m_cards->setContentsMargins(0, 0, 4, 1);
     m_cards->setSpacing(12);
@@ -248,13 +261,16 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent,
             m_version->setEditText(m_version->itemText(0));
         m_category->setCurrentIndex(0);
         m_order->setCurrentIndex(0);
-        m_notice.clear();
+        m_notice->showMessage({});
         m_searchDelay->stop();
         delete std::exchange(m_publicJob, nullptr);
         if (isVisible() && publicCatalog())
             requestPublicPage(1);
-        else
+        else {
+            if (publicCatalog())
+                m_loaded = false;
             reset();
+        }
     });
     connect(m_search, &QLineEdit::textChanged, this, reset);
     connect(m_version, &QComboBox::currentIndexChanged, this, reset);
@@ -295,23 +311,29 @@ void PhantomServersPage::showError(const QString& message)
 void PhantomServersPage::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
-    if (!m_loaded || (publicCatalog() && m_offlineFilter))
+    const bool publicExpired = publicCatalog() &&
+        (m_offlineFilter || QDateTime::currentSecsSinceEpoch() - m_publicLoadedAt >= cacheFreshSeconds);
+    if (!m_loaded || publicExpired)
         refreshCatalog();
-    else
-        rebuild();
+    if (m_tabs->currentIndex() == Catalog && (m_reply || m_localJob))
+        showLoading();
     fetchIcons();
 }
 
 void PhantomServersPage::hideEvent(QHideEvent* event)
 {
     QWidget::hideEvent(event);
+    if (publicCatalog() && (m_publicJob || m_searchDelay->isActive()))
+        m_loaded = false;
     m_searchDelay->stop();
     delete std::exchange(m_publicJob, nullptr);
-    if (publicCatalog())
-        m_loaded = false;
+    const bool hadPings = !m_activePings.isEmpty();
+    m_skeleton->hide();
     for (auto* ping : std::as_const(m_activePings))
         ping->deleteLater();
     m_activePings.clear();
+    if (hadPings)
+        rebuild();
 }
 
 void PhantomServersPage::resizeEvent(QResizeEvent* event)
@@ -320,7 +342,7 @@ void PhantomServersPage::resizeEvent(QResizeEvent* event)
     const int columns = event->size().width() >= 1230 ? 2 : 1;
     if (m_columns != columns) {
         m_columns = columns;
-        rebuild();
+        layoutCards();
     }
 }
 
@@ -382,16 +404,32 @@ void PhantomServersPage::refreshCatalog()
         old->deleteLater();
     }
     m_payload.clear();
+    delete std::exchange(m_localJob, nullptr);
     if (m_state.source.isEmpty())
         return;
     if (QDir::isAbsolutePath(m_state.source)) {
-        QFile file(m_state.source);
-        if (!QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly)) {
-            m_catalogMessage = tr("Не удалось открыть файл каталога.");
-            rebuild();
-            return;
-        }
-        catalogFinished(file.read(maxCatalogBytes + 1));
+        using LocalCatalog = QPair<bool, std::optional<QList<Entry>>>;
+        auto* watcher = new QFutureWatcher<LocalCatalog>(this);
+        m_localJob = watcher;
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+            auto [opened, entries] = watcher->result();
+            m_localJob = nullptr;
+            watcher->deleteLater();
+            if (!opened) {
+                m_catalogMessage = tr("Не удалось открыть файл каталога.");
+                rebuild();
+            } else {
+                applyCatalog(std::move(entries));
+            }
+        });
+        watcher->setFuture(QtConcurrent::run([path = m_state.source]() -> LocalCatalog {
+            QFile file(path);
+            if (!QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly))
+                return {};
+            return { true, readCatalog(file.read(maxCatalogBytes + 1)) };
+        }));
+        m_catalogMessage = tr("Загрузка каталога…");
+        showLoading();
         return;
     }
     const QUrl url(m_state.source, QUrl::StrictMode);
@@ -433,7 +471,7 @@ void PhantomServersPage::refreshCatalog()
         if (reply->isRunning())
             reply->abort();
     });
-    rebuild();
+    showLoading();
 }
 
 void PhantomServersPage::requestPublicPage(int page)
@@ -447,10 +485,11 @@ void PhantomServersPage::requestPublicPage(int page)
     }
     const auto url = publicCatalogUrl(m_search->text(), selectedVersion(), m_category->currentData().toString(),
                                       Order(m_order->currentData().toInt()), page);
+    delete std::exchange(m_localJob, nullptr);
     delete m_publicJob;
     m_publicJob = new QObject(this);
+    m_loaded = true;
     m_catalogMessage = tr("Загрузка каталога MinecraftServe.rs…");
-    rebuild();
     fetchPublic(url, page, m_publicJob, [this, page](PublicPage result, QString error) {
         std::exchange(m_publicJob, nullptr)->deleteLater();
         if (!error.isEmpty()) {
@@ -463,8 +502,11 @@ void PhantomServersPage::requestPublicPage(int page)
             return;
         }
         m_catalogMessage.clear();
+        m_publicLoadedAt = QDateTime::currentSecsSinceEpoch();
         showPublicPage(std::move(result), page, false);
     });
+    if (m_publicJob)
+        showLoading();
 }
 
 void PhantomServersPage::fetchPublic(const QUrl& url, int page, QObject* job, PageCallback done)
@@ -561,7 +603,12 @@ void PhantomServersPage::showPublicPage(PublicPage result, int page, bool offlin
 
 void PhantomServersPage::catalogFinished(const QByteArray& payload)
 {
-    if (auto entries = readCatalog(payload)) {
+    applyCatalog(readCatalog(payload));
+}
+
+void PhantomServersPage::applyCatalog(std::optional<QList<Entry>> entries)
+{
+    if (entries) {
         m_catalog = std::move(*entries);
         m_catalogMessage.clear();
     } else {
@@ -661,9 +708,22 @@ void PhantomServersPage::refreshSortOptions(const QList<Entry>& entries)
     m_order->setEnabled(m_order->count() > 1);
 }
 
+void PhantomServersPage::showLoading()
+{
+    m_summary->setText(m_catalogMessage);
+    m_action->setEnabled(false);
+    m_previous->setEnabled(false);
+    m_next->setEnabled(false);
+    m_skeleton->setVisible(isVisible() && m_catalog.isEmpty());
+}
+
 void PhantomServersPage::rebuild()
 {
     const int scroll = m_scroll->verticalScrollBar()->value();
+    m_cardWidgets.clear();
+    m_showMore = nullptr;
+    m_skeleton->setVisible(isVisible() && m_tabs->currentIndex() == Catalog && m_catalog.isEmpty()
+                           && (m_reply || m_publicJob || m_localJob));
     while (auto* item = m_cards->takeAt(0)) {
         if (auto* widget = item->widget()) {
             widget->hide();
@@ -675,7 +735,7 @@ void PhantomServersPage::rebuild()
     m_source->setVisible(tab == Catalog);
     m_action->setVisible(tab == Catalog || tab == Custom);
     m_action->setText(tab == Catalog ? tr("Обновить") : tr("Добавить сервер"));
-    m_action->setEnabled(tab != Catalog || (!m_reply && !m_publicJob));
+    m_action->setEnabled(tab != Catalog || (!m_reply && !m_publicJob && !m_localJob));
     auto entries = entriesForTab();
     replaceVersions(entries);
     refreshSortOptions(entries);
@@ -695,29 +755,41 @@ void PhantomServersPage::rebuild()
     else if (remote)
         m_summary->setText(entries.isEmpty() ? tr("MinecraftServe.rs · Серверы не найдены.")
                                              : tr("MinecraftServe.rs · Найдено серверов: %1").arg(m_total));
-    else if (!m_notice.isEmpty())
-        m_summary->setText(m_notice);
     else if (entries.isEmpty() && (!m_search->text().isEmpty() || m_version->currentIndex() > 0 || m_category->currentIndex() > 0))
         m_summary->setText(tr("Нет серверов по выбранным фильтрам."));
     else
         m_summary->setText(entries.isEmpty() ? emptyMessages.at(tab) : tr("Найдено серверов: %1").arg(entries.size()));
 
-    m_cards->setColumnStretch(0, 1);
-    m_cards->setColumnStretch(1, m_columns == 2 ? 1 : 0);
     const auto count = qMin(qsizetype(m_visibleLimit), entries.size());
     for (int i = 0; i < count; ++i)
-        m_cards->addWidget(card(entries.at(i)), i / m_columns, i % m_columns);
+        m_cardWidgets.append(card(entries.at(i)));
     if (entries.size() > count) {
-        auto* more = button(tr("Показать ещё"));
-        m_cards->addWidget(more, int((count + m_columns - 1) / m_columns), 0, 1, m_columns, Qt::AlignHCenter);
-        connect(more, &QPushButton::clicked, this, [this] {
+        m_showMore = button(tr("Показать ещё"));
+        connect(m_showMore, &QPushButton::clicked, this, [this] {
             m_visibleLimit += pageSize;
             rebuild();
         });
     }
+    layoutCards();
     m_scroll->verticalScrollBar()->setValue(scroll);
     if (!m_iconQueue.isEmpty())
         QTimer::singleShot(0, this, &PhantomServersPage::fetchIcons);
+}
+
+void PhantomServersPage::layoutCards()
+{
+    m_cards->setColumnStretch(0, 1);
+    m_cards->setColumnStretch(1, m_columns == 2 ? 1 : 0);
+    for (int i = 0; i < m_cardWidgets.size(); ++i) {
+        auto* widget = m_cardWidgets.at(i);
+        m_cards->removeWidget(widget);
+        m_cards->addWidget(widget, i / m_columns, i % m_columns);
+    }
+    if (m_showMore) {
+        m_cards->removeWidget(m_showMore);
+        const int row = int((m_cardWidgets.size() + m_columns - 1) / m_columns);
+        m_cards->addWidget(m_showMore, row, 0, 1, m_columns, Qt::AlignHCenter);
+    }
 }
 
 QPixmap PhantomServersPage::icon(const Entry& entry)
@@ -1150,7 +1222,7 @@ void PhantomServersPage::ping(const Entry& entry)
         showError(tr("Уже выполняются три проверки. Повторите после их завершения."));
         return;
     }
-    m_notice.clear();
+    m_notice->showMessage({});
     auto* job = new QObject(this);
     m_activePings.insert(key, job);
     const auto done = [this, key, job](const std::optional<QJsonObject>& result) {
@@ -1182,6 +1254,6 @@ void PhantomServersPage::finishPing(const QString& key, const std::optional<QJso
     if (m_status.size() >= statusCacheSize && !m_status.contains(key))
         m_status.erase(m_status.begin());
     m_status.insert(key, result);
-    m_notice = result ? tr("Статус обновлён.") : tr("Сервер не ответил. Проверьте адрес и подключение к сети.");
+    m_notice->showMessage(result ? tr("Статус обновлён.") : tr("Сервер не ответил. Проверьте адрес и подключение к сети."));
     rebuild();
 }

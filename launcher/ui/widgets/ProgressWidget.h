@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-19.
 // Licensed under the Apache-2.0 license. See README.md for details.
 
 #pragma once
@@ -6,7 +7,7 @@
 #include <memory>
 
 class Task;
-class QProgressBar;
+namespace PhantomMotion { class ProgressBar; }
 class QLabel;
 
 class ProgressWidget : public QWidget {
@@ -46,7 +47,7 @@ class ProgressWidget : public QWidget {
 
    private:
     QLabel* m_label = nullptr;
-    QProgressBar* m_bar = nullptr;
+    PhantomMotion::ProgressBar* m_bar = nullptr;
     Task* m_task = nullptr;
 
     bool m_hide_if_inactive = false;
