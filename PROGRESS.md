@@ -12,6 +12,10 @@
 
 Первый запуск Windows остановился на компиляции. MSVC посчитал ошибками два предупреждения C4458 из-за имени `data`, скрывающего поле `QWidget::data`. Имена исправлены. [Журнал первого запуска](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50480476690)
 
+Финальная Windows x64 сборка `90bfc40` прошла на Windows Server 2022 с MSVC и Qt 6.11.2. Прошли 27 наборов CTest и захват интерфейса. Проверка CRC скачанного ZIP прошла для всех 42 записей. В архиве проверены x86-64 `PhantomLauncher.exe`, `portable.txt`, `platforms/qwindows.dll` и совпадение SHA-256 с GitHub Actions — `0c73644ad7a092402201221c09e15c56c25c6598d746a5c05c3f2f6b748a5d13`. Ручное подключение к игре из готового Windows ZIP не проверялось.
+
+[Windows x64 Portable ZIP](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50481306713/artifacts/17307641506) · [Снимки серверов при 1280×720 и 1920×1080](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50481306713/artifacts/17307357954) · [Снимки подбора сборок](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50481306713/artifacts/17307169311) · [Журнал CI](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50481306713)
+
 ## Build 27 Fix — публичный каталог серверов
 
 Ветка `phantom-build27-fix` основана на `phantom-build27-servers` (`8668c65`). При первом открытии раздела «Серверы» Phantom загружает активные объявления Java Edition через публичный GET API. Ключ, учётная запись и собственный бэкенд для каталога не нужны. В диалоге источника можно по-прежнему выбрать свой JSON. Пустое поле возвращает стандартный источник. [Документация API](https://www.minecraftserve.rs/api-docs) · [Условия использования](https://www.minecraftserve.rs/terms)
