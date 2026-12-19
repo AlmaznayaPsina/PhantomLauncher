@@ -141,16 +141,16 @@ QJsonObject ServerDiscoverPage::settings() const
              {"sizeWeight", m_sizeWeight->currentIndex()}, {"themeWeight", m_themeWeight->currentIndex()} };
 }
 
-void ServerDiscoverPage::restore(const QJsonObject& data)
+void ServerDiscoverPage::restore(const QJsonObject& saved)
 {
     const QSignalBlocker block(this);
     for (auto* chip : m_tags)
-        chip->setChecked(data["modes"].toArray().contains(chip->property("modeId").toString()));
-    m_version->setText(data["version"].toString());
-    m_modes->setCurrentIndex(data["advanced"].toBool() ? 1 : 0);
+        chip->setChecked(saved["modes"].toArray().contains(chip->property("modeId").toString()));
+    m_version->setText(saved["version"].toString());
+    m_modes->setCurrentIndex(saved["advanced"].toBool() ? 1 : 0);
     m_advanced->setVisible(m_modes->currentIndex() == 1);
     auto restoreBox = [&](QComboBox* box, const char* key, int fallback = 0) {
-        box->setCurrentIndex(qBound(0, data[key].toInt(fallback), box->count() - 1));
+        box->setCurrentIndex(qBound(0, saved[key].toInt(fallback), box->count() - 1));
     };
     restoreBox(m_band, "band");
     restoreBox(m_theme, "theme");

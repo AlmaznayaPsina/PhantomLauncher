@@ -1123,18 +1123,18 @@ QJsonObject DiscoverPage::savedFilters() const
     QJsonArray history;
     for (int i = 0; i < m_history->count(); ++i)
         history.append(m_history->itemText(i));
-    QJsonObject data{ { "preferences", tags }, { "history", history },
+    QJsonObject saved{ { "preferences", tags }, { "history", history },
              { "version", m_version->currentData().toString() },
              { "loader", m_loader->currentData().toInt() },
              { "view", m_gridMode->isChecked() ? QStringLiteral("grid") : QStringLiteral("list") } };
-    data.insert("packMode", m_normal->isChecked() ? "normal" : m_advanced->isChecked() ? "advanced" : "quick");
-    data.insert("packSearch", QJsonObject{ {"version", m_textVersion->currentData().toString()},
+    saved.insert("packMode", m_normal->isChecked() ? "normal" : m_advanced->isChecked() ? "advanced" : "quick");
+    saved.insert("packSearch", QJsonObject{ {"version", m_textVersion->currentData().toString()},
                                           {"loader", m_textLoader->currentData().toInt()}, {"sort", m_order->currentIndex()} });
     if (m_serverDiscover) {
-        data.insert("servers", m_serverDiscover->settings());
-        data.insert("category", m_categories->tabData(m_categories->currentIndex()).toString());
+        saved.insert("servers", m_serverDiscover->settings());
+        saved.insert("category", m_categories->tabData(m_categories->currentIndex()).toString());
     }
-    return data;
+    return saved;
 }
 
 Discover::Filters DiscoverPage::currentFilters() const
