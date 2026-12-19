@@ -12,6 +12,14 @@
 
 Локально на Linux с Qt 6.8.2 прошли все 27 наборов CTest. Снимки виджетов Qt с данными Modrinth и MinecraftServe.rs проверены в оконном и полноэкранном режимах при 1280×720 и 1920×1080. Проверены сохранение критериев, частичные совпадения, пустая выдача, отмена, обработка 429 и кэш. В локальной сборке GCC для двух существующих файлов флаг `-Wno-error=maybe-uninitialized` применён к предупреждениям из шаблонов Qt и libstdc++. Сборка продолжалась инкрементально.
 
+### Windows x64 Portable Build 29
+
+Один запуск на коммите `9f612a7` завершился успешно. Windows Server 2022, MSVC x64 Debug, Qt 6.11.2. Прошли все 27 наборов CTest и захват форм и результатов в обоих режимах окна. Ручной вход и подключение к игре под Windows остаются непроверенными.
+
+Архивы получены через GitHub-коннектор. В Portable ZIP проверены CRC всех 42 записей, `PhantomLauncher.exe` (PE x86-64), `portable.txt`, `platforms/qwindows.dll` и SHA-256 `3bea382d4c66912d9b0245e887d6b301cb3fc15e89c3d02ab1bac1d16ab18e6c`. В архивах снимков проверены PNG форм и результатов для 1280×720 и 1920×1080.
+
+[Windows x64 Portable ZIP](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50486043744/artifacts/17309094002) · [Снимки сборок](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50486043744/artifacts/17309194077) · [Снимки серверов](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50486043744/artifacts/17309900126) · [Журнал CI](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50486043744)
+
 ## Build 28 — Discover 2.0
 
 Ветка `phantom-build28-discover-servers` основана на `phantom-build27-fix` (`a3cabb0`). Внутри Discover доступны сборки и серверы. Для сборок сохранены три формы и история. Серверный подбор хранит собственные критерии. Быстрая форма учитывает несколько режимов, диапазон онлайна и версию. Расширенная добавляет веса, тематику по тегам источника и размер сообщества по текущему онлайну. Весовой расчёт общий с подбором сборок.
