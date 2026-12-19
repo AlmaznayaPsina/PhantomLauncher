@@ -203,10 +203,10 @@ QIcon icon(Icon shape)
 
 namespace {
 
-QRegion popupRegion(const QSize& size, int radius)
+QRegion popupRegion(const QSize& size, int cornerRadius)
 {
     QPainterPath shape;
-    shape.addRoundedRect(QRectF(QPointF(), QSizeF(size)), radius, radius);
+    shape.addRoundedRect(QRectF(QPointF(), QSizeF(size)), cornerRadius, cornerRadius);
     return QRegion(shape.toFillPolygon().toPolygon());
 }
 
@@ -317,8 +317,8 @@ QPointer<ClosingPopup> closingPopup;
 
 class Popup final : public QObject {
    public:
-    Popup(QWidget* window, int radius, bool menu)
-        : QObject(window), m_window(window), m_motion(new PhantomMotion::Tween(window)), m_radius(radius), m_menu(menu)
+    Popup(QWidget* window, int cornerRadius, bool menu)
+        : QObject(window), m_window(window), m_motion(new PhantomMotion::Tween(window)), m_radius(cornerRadius), m_menu(menu)
     {
         // Qt's own scroll/fade path maps another temporary window and can
         // change the same HWND opacity. Phantom owns the popup transition.
