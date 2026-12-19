@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 #pragma once
 
 #include <optional>
@@ -66,6 +66,8 @@ inline constexpr int maxCatalogBytes = 2 * 1024 * 1024;
 inline constexpr int maxHistory = 30;
 
 QStringList categoryIds();
+QString categoryName(const QString& id);
+QString themeName(const QString& id);
 std::optional<QList<Entry>> readCatalog(const QByteArray& data);
 QList<Entry> filter(QList<Entry> entries, const QString& query, const QString& version, const QString& category, Order order);
 bool matchesVersion(const Entry& entry, const QString& version);

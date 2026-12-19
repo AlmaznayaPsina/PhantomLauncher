@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include <QComboBox>
@@ -222,6 +222,11 @@ class DiscoverTest : public QObject {
         QVERIFY(unknown.relevance.score() > heavy.relevance.score());
         QCOMPARE(heavy.relevance.tier, Discover::RelevanceTier::Partial);
         QVERIFY(!heavy.hardwareNotes.isEmpty());
+        auto hardwareOnly = query;
+        hardwareOnly.preferences.clear();
+        const auto heavyWithoutGenre = Discover::assessProject(pack, hardwareOnly, "Recommended client RAM: 8 GB");
+        QCOMPARE(heavyWithoutGenre.relevance.tier, Discover::RelevanceTier::Browse);
+        QVERIFY(heavyWithoutGenre.relevance.score() < Discover::assessProject(pack, hardwareOnly).relevance.score());
     }
 
     void isolatedProviderFixtures()
@@ -677,7 +682,7 @@ class DiscoverTest : public QObject {
         QVERIFY(probe.opened.isEmpty());
         action(page, "normal")->click();
         action(page, "externalText")->click();
-        action(page, "quick")->click();
+        action(page, "personal")->click();
         action(page, "externalPreferences")->click();
         QCOMPARE(probe.opened.size(), 1);
         auto* preview = page.findChild<QDialog*>("phantomWelcome");
@@ -702,7 +707,11 @@ class DiscoverTest : public QObject {
                               { "version", "1.20.1" }, { "loader", static_cast<int>(ModPlatform::Forge) } });
         auto saved = page.savedFilters();
         saved.insert("packMode", "advanced");
-        action(page, "advanced")->click();
+        saved.remove("morePreferences");
+        page.restoreFilters(saved);
+        QVERIFY(action(page, "morePreferences")->isChecked());
+        saved = page.savedFilters();
+        QCOMPARE(saved["packMode"].toString(), QString("personal"));
         action(page, "externalPreferences")->click();
         auto* dialog = page.findChild<QDialog*>("phantomWelcome");
         QVERIFY(dialog);
@@ -861,16 +870,23 @@ class DiscoverTest : public QObject {
         QVERIFY(edit->isVisible());
         QVERIFY(!action(page, "search")->isVisible());
         edit->setText("Prominense");
-        for (const auto& mode : { "advanced", "quick" }) {
-            action(page, mode)->click();
-            QVERIFY(!edit->isVisible());
-            QVERIFY(action(page, "search")->isVisible());
-            action(page, "search")->click();
-            QCOMPARE(catalog->query.preferences.contains("medieval"), QString(mode) == "advanced");
-            QVERIFY(catalog->query.preferences.contains("rpg"));
-            emit catalog->pageReady({}, false, false);
-            action(page, "edit")->click();
-        }
+        action(page, "personal")->click();
+        QVERIFY(!edit->isVisible());
+        QVERIFY(action(page, "search")->isVisible());
+        action(page, "search")->click();
+        QCOMPARE(catalog->query.preferences, (QStringList{ "rpg", "medieval" }));
+        emit catalog->pageReady({}, false, false);
+        action(page, "edit")->click();
+        page.restoreFilters({ { "packMode", "quick" }, { "preferences", QJsonArray{ "rpg" } } });
+        action(page, "search")->click();
+        QCOMPARE(catalog->query.preferences, QStringList{ "rpg" });
+        emit catalog->pageReady({}, false, false);
+        action(page, "edit")->click();
+        page.restoreFilters({});
+        action(page, "search")->click();
+        QVERIFY(catalog->query.preferences.isEmpty());
+        emit catalog->pageReady({}, false, false);
+        action(page, "edit")->click();
         action(page, "normal")->click();
         QCOMPARE(edit->text(), QString("Prominense"));
         for (int i = 0; i < 10; ++i) {

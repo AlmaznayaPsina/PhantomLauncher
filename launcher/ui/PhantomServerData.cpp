@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomServerData.h"
+#include <QObject>
 
 #include <algorithm>
 #include <sstream>
@@ -204,6 +205,23 @@ std::optional<Address> parseAddress(QString input)
 QStringList categoryIds()
 {
     return { "survival", "minigames", "anarchy", "rpg", "skyblock", "vanilla", "modded" };
+}
+
+QString categoryName(const QString& id)
+{
+    const QStringList names{ QObject::tr("Выживание"), QObject::tr("Мини-игры"), QObject::tr("Анархия"),
+                             QObject::tr("RPG"), QObject::tr("SkyBlock"), QObject::tr("Ваниль"), QObject::tr("С модами") };
+    return names.value(categoryIds().indexOf(id), id);
+}
+
+QString themeName(const QString& id)
+{
+    const QStringList names{ "PvP", "Towny", "Economy", "Parkour", "Factions", "Creative" };
+    for (const auto& name : names) {
+        if (name.compare(id, Qt::CaseInsensitive) == 0)
+            return name;
+    }
+    return id;
 }
 
 std::optional<QList<Entry>> readCatalog(const QByteArray& data)

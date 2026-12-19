@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 #include "ServerDiscoverPage.h"
 #include "PhantomServersPage.h"
 #include "PhantomVisuals.h"
 #include <QComboBox>
-#include <QFormLayout>
-#include <QGridLayout>
-#include <QLabel>
-#include <QLineEdit>
 #include <QFrame>
-#include <QResizeEvent>
+#include <QGridLayout>
+#include <QJsonArray>
+#include <QLabel>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QTabBar>
-#include <QTimer>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <utility>
 
 using namespace PhantomServers;
@@ -23,108 +21,100 @@ using namespace PhantomServers;
 ServerDiscoverPage::ServerDiscoverPage(PhantomServersPage* catalog) : m_catalog(catalog)
 {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(24, 8, 24, 12);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     m_scroll = new QScrollArea;
     m_scroll->setObjectName("serverDiscoverScroll");
     m_scroll->setWidgetResizable(true);
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scroll->setAccessibleName(tr("Подбор серверов"));
     layout->addWidget(m_scroll, 1);
     auto* canvas = new QWidget;
     canvas->setObjectName("discoverCanvas");
     auto* body = new QVBoxLayout(canvas);
+    body->setContentsMargins(24, 12, 24, 12);
+    body->setSpacing(12);
     m_scroll->setWidget(canvas);
-    auto* panel = new QFrame;
-    panel->setObjectName("phantomPanel");
-    panel->setMaximumWidth(1050);
-    m_form = panel;
+
+    m_form = new QFrame;
+    m_form->setObjectName("phantomPanel");
     auto* form = new QVBoxLayout(m_form);
-    form->setContentsMargins(18, 14, 18, 14);
-    form->setSpacing(9);
+    form->setContentsMargins(16, 16, 16, 16);
+    form->setSpacing(10);
     form->addWidget(PhantomVisuals::label(tr("Подбор серверов"), "phantomTitle"));
-    m_modes = new QTabBar;
-    m_modes->setObjectName("phantomServerTabs");
-    m_modes->addTab(tr("Быстрый"));
-    m_modes->addTab(tr("Расширенный"));
-    m_modes->setExpanding(false);
-    m_modes->setDrawBase(false);
-    form->addWidget(m_modes);
-    form->addWidget(PhantomVisuals::label(tr("Предпочтительные режимы игры"), "discoverPanelTitle"));
-    auto* tags = new QGridLayout;
-    const QStringList names{ tr("Выживание"), tr("Мини-игры"), tr("Анархия"), tr("RPG"), tr("SkyBlock"), tr("Ваниль"), tr("С модами") };
-    for (int i = 0; i < names.size(); ++i) {
-        auto* chip = new QPushButton(names[i]);
-        chip->setObjectName("phantomMode");
-        chip->setCheckable(true);
-        chip->setProperty("modeId", categoryIds()[i]);
+    form->addWidget(PhantomVisuals::label(tr("Предпочтительные режимы игры"), "discoverGroupTitle"));
+    auto* tags = new PhantomVisuals::ChipLayout;
+    const QStringList modes{ "survival", "rpg", "anarchy", "minigames", "skyblock", "vanilla", "modded" };
+    for (const auto& id : modes) {
+        auto* chip = new PhantomVisuals::Chip(categoryName(id));
+        chip->setProperty("modeId", id);
         m_tags.append(chip);
-        tags->addWidget(chip, i / 4, i % 4);
+        tags->addWidget(chip);
         connect(chip, &QPushButton::toggled, this, &ServerDiscoverPage::changed);
     }
     form->addLayout(tags);
-    auto* fields = new QFormLayout;
-    auto combo = [this](QFormLayout* rows, const QString& title, const QStringList& items) {
+
+    m_fields = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_fields->setSpacing(12);
+    auto* preferences = new QVBoxLayout;
+    auto* details = new QVBoxLayout;
+    m_fields->addLayout(preferences, 1);
+    m_fields->addLayout(details, 1);
+    form->addLayout(m_fields);
+    auto combo = [this](QVBoxLayout* column, const QString& title, const QStringList& items) {
         auto* box = new QComboBox;
         box->setObjectName("phantomField");
+        box->setMinimumWidth(220);
+        box->setMaximumWidth(360);
         box->setAccessibleName(title);
         box->addItems(items);
         PhantomVisuals::prepareComboBox(box, true);
-        auto* label = PhantomVisuals::label(title, "phantomMuted");
-        label->setBuddy(box);
-        rows->addRow(label, box);
+        auto* caption = PhantomVisuals::label(title, "discoverGroupTitle");
+        caption->setBuddy(box);
+        column->addWidget(caption);
+        column->addWidget(box, 0, Qt::AlignLeft);
         connect(box, &QComboBox::currentIndexChanged, this, &ServerDiscoverPage::changed);
         return box;
     };
-    m_band = combo(fields, tr("Предпочтительный онлайн"), { tr("Любой"), tr("До 50"), "50–199", "200–1000", tr("Более 1000") });
-    m_version = new QLineEdit;
-    m_version->setObjectName("phantomField");
-    m_version->setMaxLength(32);
-    m_version->setAccessibleName(tr("Версия Minecraft"));
-    m_version->setPlaceholderText(tr("Любая"));
-    auto* versionLabel = PhantomVisuals::label(tr("Версия Minecraft"), "phantomMuted");
-    versionLabel->setBuddy(m_version);
-    fields->addRow(versionLabel, m_version);
-    connect(m_version, &QLineEdit::textChanged, this, &ServerDiscoverPage::changed);
-    form->addLayout(fields);
-    auto* hint = PhantomVisuals::label(tr("Указанная версия обязательна для выдачи. Версия из ответа сервера не гарантирует совместимость клиента."), "phantomMuted");
-    hint->setWordWrap(true);
-    form->addWidget(hint);
-    m_advanced = new QWidget;
-    auto* advanced = new QFormLayout(m_advanced);
-    m_community = combo(advanced, tr("Сообщество по онлайну"), { tr("Любое"), tr("Небольшое · до 50"), tr("Крупное · от 200") });
-    m_theme = combo(advanced, tr("Тематика"), { tr("Любая"), "PvP", "Towny", "Economy", "Parkour", "Factions", "Creative" });
-    const QStringList weights{ tr("Низкий"), tr("Средний"), tr("Высокий") };
-    m_modeWeight = combo(advanced, tr("Приоритет режимов"), weights);
-    m_sizeWeight = combo(advanced, tr("Приоритет онлайна"), weights);
-    m_themeWeight = combo(advanced, tr("Приоритет темы"), weights);
-    auto* metadata = PhantomVisuals::label(tr("Язык, способ входа и требования к клиентским модам неизвестны."), "phantomMuted");
-    metadata->setWordWrap(true);
-    advanced->addRow(metadata);
-    form->addWidget(m_advanced);
+    m_band = combo(preferences, tr("Предпочтительный онлайн"),
+                   { tr("Неважно"), tr("До 100 игроков"), tr("100–1000 игроков"), tr("Более 1000 игроков") });
+    m_priority = combo(preferences, tr("Что для тебя важнее всего?"),
+                       { tr("Всё одинаково важно"), tr("Подходящий режим игры"), tr("Количество игроков"), tr("Тематика") });
+    m_theme = combo(details, tr("Тематика"), { tr("Любая"), themeName("pvp"), themeName("towny"), themeName("economy"),
+                                              themeName("parkour"), themeName("factions"), themeName("creative") });
+    m_version = combo(details, tr("Версия Minecraft"), { tr("Любая") });
+    m_version->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_version->setMinimumContentsLength(12);
+    m_versionHint = PhantomVisuals::label(tr("Выбранная версия обязательна. Сверяемся с данными каталога и заявленной версией сервера. Совместимость клиента нужно проверить отдельно."), "phantomMuted");
+    m_versionHint->setWordWrap(true);
+    form->addWidget(m_versionHint);
+    connect(m_version, &QComboBox::currentIndexChanged, this, [this](int index) { m_versionHint->setVisible(index > 0); });
     body->addWidget(m_form);
     m_results = new QWidget;
     auto* grid = new QGridLayout(m_results);
     grid->setContentsMargins(0, 0, 0, 0);
-    grid->setSpacing(8);
+    grid->setSpacing(10);
+    grid->addWidget(PhantomVisuals::label(tr("Результаты"), "phantomTitle"), 0, 0, 1, 2);
     body->addWidget(m_results);
     body->addStretch();
     m_summary = PhantomVisuals::label({}, "phantomMuted");
+    m_summary->setObjectName("serverDiscoverStatus");
     m_summary->setWordWrap(true);
     m_summary->setTextFormat(Qt::PlainText);
-    layout->addWidget(m_summary);
+    body->insertWidget(0, m_summary);
+    m_summary->hide();
     auto* actions = new QHBoxLayout;
+    actions->setContentsMargins(24, 6, 24, 10);
     actions->addStretch();
     m_back = new QPushButton(tr("Изменить критерии"));
     m_back->setObjectName("phantomSecondary");
     m_search = new QPushButton(tr("Подобрать серверы"));
     m_search->setObjectName("phantomPrimary");
+    m_search->setMinimumWidth(184);
     actions->addWidget(m_back);
     actions->addWidget(m_search);
     layout->addLayout(actions);
-    connect(m_modes, &QTabBar::currentChanged, this, [this](int index) {
-        m_advanced->setVisible(index == 1);
-        emit changed();
-    });
     connect(m_back, &QPushButton::clicked, this, [this] { showForm(true); });
     connect(m_search, &QPushButton::clicked, this, [this] { if (m_job) cancel(); else start(); });
     restore({});
@@ -136,9 +126,12 @@ QJsonObject ServerDiscoverPage::settings() const
     QJsonArray tags;
     for (auto* chip : m_tags)
         if (chip->isChecked()) tags.append(chip->property("modeId").toString());
-    return { {"modes", tags}, {"advanced", m_modes->currentIndex() == 1}, {"version", m_version->text()}, {"band", m_band->currentIndex()},
-             {"community", m_community->currentIndex()}, {"theme", m_theme->currentIndex()}, {"modeWeight", m_modeWeight->currentIndex()},
-             {"sizeWeight", m_sizeWeight->currentIndex()}, {"themeWeight", m_themeWeight->currentIndex()} };
+    QJsonObject saved{ { "schema", 2 }, { "modes", tags }, { "version", m_version->currentData().toString() },
+                       { "band", m_band->currentIndex() }, { "theme", m_theme->currentIndex() },
+                       { "priority", m_priority->currentIndex() } };
+    if (!m_legacy.isEmpty())
+        saved.insert("legacy", m_legacy);
+    return saved;
 }
 
 void ServerDiscoverPage::restore(const QJsonObject& saved)
@@ -146,18 +139,44 @@ void ServerDiscoverPage::restore(const QJsonObject& saved)
     const QSignalBlocker block(this);
     for (auto* chip : m_tags)
         chip->setChecked(saved["modes"].toArray().contains(chip->property("modeId").toString()));
-    m_version->setText(saved["version"].toString());
-    m_modes->setCurrentIndex(saved["advanced"].toBool() ? 1 : 0);
-    m_advanced->setVisible(m_modes->currentIndex() == 1);
-    auto restoreBox = [&](QComboBox* box, const char* key, int fallback = 0) {
-        box->setCurrentIndex(qBound(0, saved[key].toInt(fallback), box->count() - 1));
-    };
-    restoreBox(m_band, "band");
-    restoreBox(m_theme, "theme");
-    restoreBox(m_community, "community");
-    restoreBox(m_modeWeight, "modeWeight", 2);
-    restoreBox(m_sizeWeight, "sizeWeight", 1);
-    restoreBox(m_themeWeight, "themeWeight");
+    const auto version = saved["version"].toString();
+    if (!version.isEmpty() && m_version->findData(version) < 0)
+        m_version->addItem(version, version);
+    m_version->setCurrentIndex(qMax(0, m_version->findData(version)));
+    m_versionHint->setVisible(m_version->currentIndex() > 0);
+    m_theme->setCurrentIndex(qBound(0, saved["theme"].toInt(), m_theme->count() - 1));
+    m_legacy = saved["legacy"].toObject();
+    int band = saved["band"].toInt();
+    int priority = saved["priority"].toInt();
+    if (!saved.isEmpty() && saved["schema"].toInt() < 2) {
+        m_legacy = saved;
+        // The old 50–199 band overlaps both new bands. Prefer the one containing most of it.
+        constexpr int bands[]{ 0, 1, 2, 2, 3 };
+        band = bands[qBound(0, band, 4)];
+        if (band == 0 && saved["community"].toInt() > 0)
+            band = saved["community"].toInt() == 1 ? 1 : 2;
+        const int mode = saved["modeWeight"].toInt(2);
+        const int online = saved["sizeWeight"].toInt(1);
+        const int theme = saved["themeWeight"].toInt(0);
+        priority = mode > qMax(online, theme) ? 1 : online > qMax(mode, theme) ? 2 : theme > qMax(mode, online) ? 3 : 0;
+    }
+    m_band->setCurrentIndex(qBound(0, band, m_band->count() - 1));
+    m_priority->setCurrentIndex(qBound(0, priority, m_priority->count() - 1));
+}
+
+void ServerDiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
+{
+    const auto selected = m_version->currentData().toString();
+    const QSignalBlocker block(m_version);
+    m_version->clear();
+    m_version->addItem(tr("Любая"), QString());
+    for (const auto& [version, type] : versions) {
+        if (type == "release")
+            m_version->addItem(version, version);
+    }
+    if (!selected.isEmpty() && m_version->findData(selected) < 0)
+        m_version->addItem(selected, selected);
+    m_version->setCurrentIndex(qMax(0, m_version->findData(selected)));
 }
 
 Preferences ServerDiscoverPage::preferences() const
@@ -165,16 +184,14 @@ Preferences ServerDiscoverPage::preferences() const
     Preferences p;
     for (auto* chip : m_tags)
         if (chip->isChecked()) p.modes.append(chip->property("modeId").toString());
-    p.version = m_version->text().trimmed();
+    p.version = m_version->currentData().toString();
     p.onlineBand = m_band->currentIndex();
-    if (m_modes->currentIndex() == 1) {
-        p.community = m_community->currentIndex();
-        if (m_theme->currentIndex()) p.theme = m_theme->currentText().toLower();
-        constexpr int weights[]{Discover::detailWeight, Discover::secondaryWeight, Discover::primaryWeight};
-        p.modeWeight = weights[m_modeWeight->currentIndex()];
-        p.sizeWeight = weights[m_sizeWeight->currentIndex()];
-        p.themeWeight = weights[m_themeWeight->currentIndex()];
-    }
+    if (m_theme->currentIndex())
+        p.theme = m_theme->currentText().toLower();
+    const int priority = m_priority->currentIndex();
+    p.modeWeight = priority == 1 ? Discover::primaryWeight : Discover::secondaryWeight;
+    p.sizeWeight = priority == 2 ? Discover::primaryWeight : Discover::secondaryWeight;
+    p.themeWeight = priority == 3 ? Discover::primaryWeight : Discover::secondaryWeight;
     return p;
 }
 
@@ -184,8 +201,7 @@ void ServerDiscoverPage::showForm(bool form)
     m_results->setVisible(!form);
     m_back->setVisible(!form);
     m_scroll->verticalScrollBar()->setValue(0);
-    if (form)
-        m_summary->setText(tr("MinecraftServe.rs · до трёх выборок за подбор"));
+    m_summary->hide();
 }
 
 void ServerDiscoverPage::start()
@@ -197,7 +213,8 @@ void ServerDiscoverPage::start()
     m_error.clear();
     m_form->setEnabled(false);
     m_back->setEnabled(false);
-    m_summary->setText(tr("Получение данных MinecraftServe.rs…"));
+    m_summary->setText(tr("Подбираем серверы…"));
+    m_summary->show();
     m_search->setText(tr("Отменить"));
     QTimer::singleShot(0, m_job, [this] { nextPage(); });
 }
@@ -216,24 +233,30 @@ void ServerDiscoverPage::nextPage()
     });
 }
 
-void ServerDiscoverPage::cancel()
+void ServerDiscoverPage::completeRequest()
 {
     delete std::exchange(m_job, nullptr);
     m_form->setEnabled(true);
     m_back->setEnabled(true);
     m_search->setText(tr("Подобрать серверы"));
+}
+
+void ServerDiscoverPage::cancel()
+{
+    completeRequest();
     m_summary->setText(tr("Подбор отменён."));
 }
 
 void ServerDiscoverPage::hideEvent(QHideEvent* event)
 {
-    if (m_job) cancel();
+    if (m_job)
+        cancel();
     QWidget::hideEvent(event);
 }
 
 void ServerDiscoverPage::finish()
 {
-    cancel();
+    completeRequest();
     qDeleteAll(m_cards);
     m_cards.clear();
     const auto matches = recommend(m_entries, m_query);
@@ -243,10 +266,10 @@ void ServerDiscoverPage::finish()
     showForm(false);
     QStringList messages;
     if (!m_error.isEmpty()) messages.append(m_error);
-    messages.append(tr("В выборке найдено: %1.").arg(matches.size()));
-    if (matches.size() < 3)
-        messages.append(tr("Можно изменить предпочтения режима, темы или онлайна."));
+    if (matches.isEmpty() && m_error.isEmpty())
+        messages.append(tr("Серверы не найдены. Попробуйте изменить критерии."));
     m_summary->setText(messages.join(' '));
+    m_summary->setVisible(!messages.isEmpty());
 }
 
 void ServerDiscoverPage::layoutResults()
@@ -255,13 +278,16 @@ void ServerDiscoverPage::layoutResults()
     m_columns = width() >= 1230 ? 2 : 1;
     grid->setColumnStretch(0, 1);
     grid->setColumnStretch(1, m_columns == 2 ? 1 : 0);
+    for (auto* card : m_cards)
+        grid->removeWidget(card);
     for (int i = 0; i < m_cards.size(); ++i)
-        grid->addWidget(m_cards[i], i / m_columns, i % m_columns);
+        grid->addWidget(m_cards[i], 1 + i / m_columns, i % m_columns);
 }
 
 void ServerDiscoverPage::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    m_fields->setDirection(width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     if ((width() >= 1230 ? 2 : 1) != m_columns)
         layoutResults();
 }

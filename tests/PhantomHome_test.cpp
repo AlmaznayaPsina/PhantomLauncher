@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
@@ -914,7 +914,7 @@ class PhantomHomeTest : public QObject {
                                        { "version", snapshot.value("minecraft").toString() },
                                        { "loader", static_cast<int>(ModPlatform::Forge) } });
             QCoreApplication::processEvents();
-            QVERIFY(capture("quick", home.grab()));
+            QVERIFY(capture("personal", home.grab()));
 
             auto* mods = home.findChild<QToolButton*>("phantomTab_mods");
             QVERIFY(mods && mods->menu());
@@ -934,14 +934,14 @@ class PhantomHomeTest : public QObject {
                 auto* scroll = discover->findChild<QScrollArea*>("discoverScroll");
                 QVERIFY(scroll);
                 auto* bar = scroll->verticalScrollBar();
-                for (const auto& id : { "normal", "quick", "advanced" }) {
+                for (const auto& id : { "normal", "personal" }) {
                     auto* toggle = findAction(discover, id);
                     QVERIFY(toggle);
                     toggle->click();
                     QCoreApplication::processEvents();
                     bar->setValue(0);
                     QVERIFY(capture(QString(id) + "-" + window, home.grab()));
-                    QVERIFY(!scroll->horizontalScrollBar()->isVisible());
+                    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
                     QVERIFY(scroll->viewport()->rect().contains(QRect(toggle->mapTo(scroll->viewport(), QPoint()), toggle->size())));
                     if (QString(id) == "normal")
                         continue;

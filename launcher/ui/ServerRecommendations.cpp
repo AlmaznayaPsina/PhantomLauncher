@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 #include "ServerRecommendations.h"
 #include "PreferenceScore.h"
 
@@ -33,42 +33,50 @@ QList<Match> recommend(const QList<Entry>& entries, const Preferences& p)
         QStringList reasons;
         if (!p.version.isEmpty()) {
             if (matchesVersion(entry, p.version))
-                reasons.append(QObject::tr("Версия указана в каталоге"));
+                reasons.append(QObject::tr("Версия %1 указана в каталоге").arg(p.version));
             else if (version.match(entry.reportedVersion).hasMatch())
-                reasons.append(QObject::tr("Версия %1 в ответе сервера").arg(p.version));
+                reasons.append(QObject::tr("Сервер сообщает версию %1").arg(p.version));
             else
                 continue;
         }
         Discover::PreferenceScore score;
-        bool active = false;
-        bool matched = false;
-        auto preference = [&](bool requested, bool hit, int weight, const QString& reason) {
-            if (!requested)
-                return;
-            active = true;
-            score.add(weight, hit ? 100 : 0);
-            if (hit) {
-                matched = true;
-                reasons.append(reason);
+        if (!p.modes.isEmpty()) {
+            QStringList matchingModes;
+            for (const auto& mode : p.modes) {
+                if (entry.categories.contains(mode))
+                    matchingModes.append(categoryName(mode));
             }
-        };
-        QStringList modes;
-        for (const auto& mode : p.modes) {
-            if (entry.categories.contains(mode))
-                modes.append(mode);
+            score.add(p.modeWeight, matchingModes.isEmpty() ? 0 : 100);
+            if (!matchingModes.isEmpty())
+                reasons.append(QObject::tr("Подходящий режим: %1").arg(matchingModes.join(", ")));
+            else if (entry.categories.isEmpty())
+                reasons.append(QObject::tr("В каталоге нет данных о режиме"));
+            else
+                reasons.append(QObject::tr("В каталоге нет выбранных режимов"));
         }
-        preference(!p.modes.isEmpty(), !modes.isEmpty(), p.modeWeight, QObject::tr("Режим: %1").arg(modes.join(", ")));
-        const int n = entry.online;
-        const int band = n < 0 ? 0 : n < 50 ? 1 : n < 200 ? 2 : n <= 1000 ? 3 : 4;
-        preference(p.onlineBand != 0, band == p.onlineBand, p.sizeWeight, QObject::tr("Подходящий онлайн: %1").arg(n));
-        preference(p.community != 0, n >= 0 && (p.community == 1 ? n < 50 : n >= 200), p.sizeWeight,
-                   QObject::tr("Размер по текущему онлайну: %1").arg(n));
-        preference(!p.theme.isEmpty(), entry.sourceTags.contains(p.theme), p.themeWeight, QObject::tr("Тема: %1").arg(p.theme));
-        if (active && !matched)
-            continue;
+        if (p.onlineBand != 0) {
+            const int online = entry.online;
+            const int band = online < 0 ? 0 : online < 100 ? 1 : online <= 1000 ? 2 : 3;
+            score.add(p.sizeWeight, band == p.onlineBand ? 100 : 0);
+            if (band == 0)
+                reasons.append(QObject::tr("Онлайн в каталоге неизвестен"));
+            else if (band == p.onlineBand)
+                reasons.append(QObject::tr("Онлайн в каталоге подходит"));
+            else if (band < p.onlineBand)
+                reasons.append(QObject::tr("Онлайн в каталоге ниже предпочтительного"));
+            else
+                reasons.append(QObject::tr("Онлайн в каталоге выше предпочтительного"));
+        }
+        if (!p.theme.isEmpty()) {
+            const bool matched = entry.sourceTags.contains(p.theme);
+            score.add(p.themeWeight, matched ? 100 : 0);
+            const auto name = themeName(p.theme);
+            reasons.append(matched ? QObject::tr("Подходящая тематика: %1").arg(name)
+                                   : QObject::tr("Тематика %1 не указана в каталоге").arg(name));
+        }
         if (reasons.isEmpty())
             reasons.append(QObject::tr("Сервер Java из каталога MinecraftServe.rs"));
-        Match match{entry, reasons.join(" · "), score.normalized()};
+        Match match{entry, reasons.join(QStringLiteral(". ")) + QStringLiteral("."), score.normalized()};
         const auto key = address->key();
         const auto previous = positions.constFind(key);
         if (previous == positions.cend()) {

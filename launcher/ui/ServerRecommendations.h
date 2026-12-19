@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 #pragma once
 
 #include "PhantomServerData.h"
@@ -11,7 +11,6 @@ struct Preferences {
     QString theme;
     QString version;
     int onlineBand = 0;
-    int community = 0;
     int modeWeight = Discover::primaryWeight;
     int sizeWeight = Discover::secondaryWeight;
     int themeWeight = Discover::detailWeight;

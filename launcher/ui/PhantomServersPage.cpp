@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomServersPage.h"
 
 #include <algorithm>
@@ -107,6 +107,18 @@ class CardLine : public QLabel {
 
    private:
     QString m_text;
+};
+class CardCover final : public QLabel {
+public:
+    std::function<void()> requestIcon;
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        QLabel::paintEvent(event);
+        if (auto request = std::exchange(requestIcon, {}))
+            QTimer::singleShot(0, this, std::move(request));
+    }
 };
 }  // namespace
 
@@ -824,13 +836,14 @@ QWidget* PhantomServersPage::card(const Entry& original, const QString& reason)
     auto* panel = new QFrame;
     panel->setObjectName("phantomPanel");
     panel->setProperty("serverCard", true);
-    panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    panel->setSizePolicy(QSizePolicy::Expanding, reason.isEmpty() ? QSizePolicy::Fixed : QSizePolicy::Preferred);
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(10, 6, 10, 6);
     layout->setSpacing(5);
 
     auto* content = new QHBoxLayout;
-    auto* cover = PhantomVisuals::label({}, "discoverImage");
+    auto* cover = new CardCover;
+    cover->setObjectName("discoverImage");
     cover->setFixedSize(48, 48);
     cover->setAlignment(Qt::AlignCenter);
     cover->setPixmap(icon(entry));
@@ -840,12 +853,18 @@ QWidget* PhantomServersPage::card(const Entry& original, const QString& reason)
     lines->setSpacing(2);
     lines->addWidget(new CardLine(entry.name, "discoverPanelTitle"));
     lines->addWidget(new CardLine(entry.address, "phantomMuted"));
-    lines->addWidget(new CardLine(entry.description.isEmpty() ? tr("Описание отсутствует") : entry.description, "phantomMuted"));
-    const auto versions = entry.versions.isEmpty() && !entry.reportedVersion.isEmpty()
-        ? tr("Ответ сервера: %1").arg(entry.reportedVersion) : entry.versions.join(", ");
-    lines->addWidget(new CardLine(tr("%1 · %2").arg(categoryText(entry), versions.isEmpty() ? tr("Версии неизвестны") : versions),
-                               "phantomMuted"));
-    if (!reason.isEmpty()) {
+    if (reason.isEmpty()) {
+        lines->addWidget(new CardLine(entry.description.isEmpty() ? tr("Описание отсутствует") : entry.description, "phantomMuted"));
+        const auto versions = entry.versions.isEmpty() && !entry.reportedVersion.isEmpty()
+            ? tr("Ответ сервера: %1").arg(entry.reportedVersion) : entry.versions.join(", ");
+        lines->addWidget(new CardLine(tr("%1 · %2").arg(categoryText(entry), versions.isEmpty() ? tr("Версии неизвестны") : versions),
+                                     "phantomMuted"));
+    } else {
+        const auto online = entry.online < 0 ? tr("Онлайн в каталоге неизвестен")
+                                             : tr("Онлайн по данным MinecraftServe.rs: %1").arg(entry.online);
+        lines->addWidget(PhantomVisuals::label(tr("%1 · %2").arg(online, categoryText(entry)), "discoverGroupTitle"));
+        if (!entry.description.isEmpty())
+            lines->addWidget(new CardLine(entry.description, "phantomMuted"));
         auto* explanation = PhantomVisuals::label(reason, "phantomMuted");
         explanation->setTextFormat(Qt::PlainText);
         explanation->setWordWrap(true);
@@ -853,20 +872,32 @@ QWidget* PhantomServersPage::card(const Entry& original, const QString& reason)
     }
     content->addLayout(lines, 1);
     layout->addLayout(content);
-    if (entry.icon.isEmpty()) {
-        loadIcon(entry.remoteIcon, cover);
-        if (!reason.isEmpty() && !m_iconQueue.isEmpty())
-            QTimer::singleShot(0, this, &PhantomServersPage::fetchIcons);
+    if (entry.icon.isEmpty() && !entry.remoteIcon.isEmpty()) {
+        if (reason.isEmpty()) {
+            loadIcon(entry.remoteIcon, cover);
+        } else {
+            // Recommendation results can include partial matches. Fetch icons as cards come into view.
+            cover->requestIcon = [catalog = QPointer<PhantomServersPage>(this), cover, url = entry.remoteIcon] {
+                if (catalog) {
+                    catalog->loadIcon(url, cover);
+                    catalog->fetchIcons();
+                }
+            };
+        }
     }
 
     auto* actions = new QHBoxLayout;
-    const auto status = m_activePings.contains(keyFor(entry.address)) ? tr("Проверка…")
-        : entry.available.has_value() ? (*entry.available ? tr("Доступен") : tr("Нет ответа")) : tr("Статус неизвестен");
-    const auto count = [this](int value) { return value < 0 ? tr("—") : QString::number(value); };
-    auto* online = PhantomVisuals::label(tr("%1 · %2 / %3").arg(status, count(entry.online), count(entry.maximum)), "phantomMuted");
-    online->setWordWrap(false);
-    online->setToolTip(tr("Доступность · текущий онлайн / вместимость"));
-    actions->addWidget(online, 1);
+    if (reason.isEmpty()) {
+        const auto status = m_activePings.contains(keyFor(entry.address)) ? tr("Проверка…")
+            : entry.available.has_value() ? (*entry.available ? tr("Доступен") : tr("Нет ответа")) : tr("Статус неизвестен");
+        const auto count = [this](int value) { return value < 0 ? tr("—") : QString::number(value); };
+        auto* online = PhantomVisuals::label(tr("%1 · %2 / %3").arg(status, count(entry.online), count(entry.maximum)), "phantomMuted");
+        online->setWordWrap(false);
+        online->setToolTip(tr("Доступность · текущий онлайн / вместимость"));
+        actions->addWidget(online, 1);
+    } else {
+        actions->addStretch();
+    }
     const auto favoriteText = [compact = reason.isEmpty()](bool selected) {
         if (compact)
             return selected ? tr("★") : tr("☆");
@@ -929,7 +960,9 @@ void PhantomServersPage::openDetails(const Entry& entry, const QString& reason)
     };
     section(tr("Почему рекомендован"), reason);
     section(tr("Описание"), entry.description);
-    QStringList facts{ categoryText(entry), entry.online < 0 ? tr("Онлайн неизвестен") : tr("Онлайн · %1").arg(entry.online) };
+    const auto online = entry.online < 0 ? tr("Онлайн неизвестен")
+        : reason.isEmpty() ? tr("Онлайн · %1").arg(entry.online) : tr("Онлайн по данным MinecraftServe.rs: %1").arg(entry.online);
+    QStringList facts{ categoryText(entry), online };
     if (!entry.reportedVersion.isEmpty())
         facts.append(tr("Ответ сервера · %1").arg(entry.reportedVersion));
     facts.append(entry.versions.isEmpty() ? tr("Совместимые версии клиента неизвестны")

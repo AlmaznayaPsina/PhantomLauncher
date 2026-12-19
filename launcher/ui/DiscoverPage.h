@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #pragma once
@@ -21,7 +21,8 @@ class QProgressBar;
 class QPushButton;
 class QScrollArea;
 class QStackedWidget;
-class QTabBar;
+class QBoxLayout;
+class QButtonGroup;
 class ServerDiscoverPage;
 class PhantomServersPage;
 class DiscoverImageLoader;
@@ -57,6 +58,7 @@ class DiscoverPage final : public QWidget {
     void updateLayout();
     void refreshBanner();
     void updateMode();
+    void updateMoreCriteriaLabel();
     void rememberQuery(const QString& text);
     void updateFilterSummary();
     Discover::Filters currentFilters() const;
@@ -69,7 +71,7 @@ class DiscoverPage final : public QWidget {
     void closeDetails();
     void loadVisibleCovers();
 
-    QTabBar* m_categories = nullptr;
+    QButtonGroup* m_categories = nullptr;
     ServerDiscoverPage* m_serverDiscover = nullptr;
     QString m_dataRoot;
     Discover::Catalog* m_catalog;
@@ -82,18 +84,16 @@ class DiscoverPage final : public QWidget {
     QPointer<QPushButton> m_detailsOpener;
     int m_resultsScroll = 0;
     QScrollArea* m_scroll;
-    QGridLayout* m_grid;
+    QBoxLayout* m_criteria;
+    QBoxLayout* m_compatibility;
     PhantomVisuals::Banner* m_banner;
     QFrame* m_filters;
     QFrame* m_resultsPanel;
     QFrame* m_requirements;
     QList<QPushButton*> m_preferences;
     QWidget* m_modes;
-    QWidget* m_presentation;
-    QWidget* m_searchColumn;
-    QFrame* m_hardware;
+    QPushButton* m_hardware;
     QWidget* m_actions;
-    QVBoxLayout* m_bannerLayout;
     QWidget* m_textPanel;
     QComboBox* m_textVersion;
     QComboBox* m_textLoader;
@@ -101,6 +101,7 @@ class DiscoverPage final : public QWidget {
     QLineEdit* m_text;
     QComboBox* m_version;
     QComboBox* m_loader;
+    QLabel* m_title;
     QLabel* m_status;
     QLabel* m_partialHint;
     QLabel* m_filterSummary;
@@ -118,8 +119,8 @@ class DiscoverPage final : public QWidget {
     QWidget* m_historyRow;
     QComboBox* m_history;
     QWidget* m_externalResults;
-    QPushButton* m_quick;
-    QPushButton* m_advanced;
+    QPushButton* m_personal;
+    QPushButton* m_moreCriteria;
     QPushButton* m_search;
     QPushButton* m_cancel;
     QPushButton* m_more;
@@ -128,7 +129,6 @@ class DiscoverPage final : public QWidget {
     bool m_fullScreenBanner = false;
     bool m_resultsLayout = false;
     bool m_compact = false;
-    bool m_layoutInitialized = false;
     bool m_busy = false;
     bool m_hasMore = false;
     int m_offset = 0;

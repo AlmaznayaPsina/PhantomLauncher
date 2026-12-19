@@ -1,9 +1,9 @@
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include "DiscoverPage.h"
 #include "ServerDiscoverPage.h"
-#include <QTabBar>
+#include <QBoxLayout>
 
 #include <QButtonGroup>
 #include <QCache>
@@ -65,12 +65,14 @@ QComboBox* field(QVBoxLayout* layout, const QString& caption)
 {
     auto* control = new QComboBox;
     control->setObjectName("phantomField");
+    control->setMinimumWidth(220);
+    control->setMaximumWidth(360);
     control->setAccessibleName(caption);
     PhantomVisuals::prepareComboBox(control);
     auto* captionWidget = label(caption);
     captionWidget->setBuddy(control);
     layout->addWidget(captionWidget);
-    layout->addWidget(control);
+    layout->addWidget(control, 0, Qt::AlignLeft);
     return control;
 }
 
@@ -551,42 +553,21 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto* contents = new QWidget;
     contents->setObjectName("discoverCanvas");
-    m_grid = new QGridLayout(contents);
-    m_grid->setContentsMargins(PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter, PhantomVisuals::gutter);
-    m_grid->setSpacing(PhantomVisuals::spacing);
+    auto* body = new QVBoxLayout(contents);
+    body->setContentsMargins(24, 12, 24, 12);
+    body->setSpacing(12);
     m_scroll->setWidget(contents);
     outer->addWidget(m_scroll, 1);
 
-    m_presentation = new QWidget;
-    auto* presentation = new QVBoxLayout(m_presentation);
-    presentation->setContentsMargins(0, 0, 0, 0);
-    presentation->setSpacing(12);
     m_banner = new PhantomVisuals::Banner;
     m_banner->setProperty("discoverBanner", true);
-    presentation->addWidget(m_banner);
-    m_hardware = panel();
-    auto* hardware = new QHBoxLayout(m_hardware);
-    hardware->setContentsMargins(15, 8, 15, 8);
-    auto* hardwareIcon = new QLabel;
-    hardwareIcon->setPixmap(PhantomVisuals::icon(PhantomVisuals::Icon::Settings).pixmap(20, 20));
-    hardware->addWidget(hardwareIcon);
-    auto* hardwareCopy = new QVBoxLayout;
-    hardwareCopy->setSpacing(3);
-    hardwareCopy->addWidget(label(tr("Твой компьютер"), "discoverPanelTitle"));
-    const auto ram = HardwareInfo::totalRamMiB();
-    hardwareCopy->addWidget(label(ram ? tr("ОЗУ: %1 ГиБ").arg(locale().toString(static_cast<double>(ram) / 1024.0, 'f', 1))
-                                      : tr("Не удалось определить объём ОЗУ."), "phantomMuted"));
-    hardware->addLayout(hardwareCopy, 1);
-    presentation->addWidget(m_hardware);
-    auto* bannerLayout = m_bannerLayout = new QVBoxLayout(m_banner);
-    bannerLayout->setContentsMargins(24, 24, 24, 18);
-    bannerLayout->addStretch();
-    auto* bannerTitle = label(tr("Phantom Discover"), "phantomTitle");
-    bannerTitle->setStyleSheet("color: #E0E0E8;");
-    bannerLayout->addWidget(bannerTitle);
-    auto* tagline = label(tr("Подбор сборок под ваш стиль игры"));
-    tagline->setStyleSheet("color: #E0E0E8;");
-    bannerLayout->addWidget(tagline);
+    m_banner->setFixedHeight(72);
+    auto* bannerLayout = new QVBoxLayout(m_banner);
+    bannerLayout->setContentsMargins(16, 8, 16, 8);
+    m_title = label(tr("Подбор сборок"), "phantomTitle");
+    m_title->setStyleSheet("color: #E0E0E8;");
+    bannerLayout->addWidget(m_title);
+    body->addWidget(m_banner);
 
     m_textPanel = panel();
     auto* textLayout = new QVBoxLayout(m_textPanel);
@@ -700,11 +681,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_normal = button(tr("Обычный поиск"), "phantomMode");
     m_normal->setProperty("discoverAction", "normal");
 
-    m_quick = button(tr("Быстрый подбор"), "phantomMode");
-    m_advanced = button(tr("Расширенный подбор"), "phantomMode");
-    m_quick->setProperty("discoverAction", "quick");
-    m_advanced->setProperty("discoverAction", "advanced");
-    for (auto* mode : { m_normal, m_quick, m_advanced }) {
+    m_personal = button(tr("Персональный подбор"), "phantomMode");
+    m_personal->setProperty("discoverAction", "personal");
+    for (auto* mode : { m_personal, m_normal }) {
         mode->setCheckable(true);
         modeGroup->addButton(mode);
         connect(mode, &QPushButton::clicked, this, [this] {
@@ -713,10 +692,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         });
         modes->addWidget(mode);
     }
-    m_quick->setChecked(true);
+    m_personal->setChecked(true);
     modes->addStretch();
     filters->setContentsMargins(16, 16, 16, 16);
-    filters->setSpacing(6);
+    filters->setSpacing(10);
     auto chips = [this](QVBoxLayout* layout, const QString& heading,
                         std::initializer_list<const char*> options) {
         layout->addSpacing(5);
@@ -727,40 +706,61 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
             auto* chip = new PhantomVisuals::Chip(tagName(id));
             chip->setProperty("preference", id);
             m_preferences.append(chip);
-            connect(chip, &QPushButton::toggled, this, [this, chip, id](bool checked) {
-                for (auto* peer : m_preferences) {
-                    if (peer != chip && peer->property("preference").toString() == id) {
-                        const QSignalBlocker blocker(peer);
-                        peer->setChecked(checked);
-                    }
-                }
+            connect(chip, &QPushButton::toggled, this, [this] {
+                updateMoreCriteriaLabel();
                 emit filtersChanged(savedFilters());
             });
             row->addWidget(chip);
         }
         layout->addLayout(row);
     };
-    chips(filters, tr("Жанр"), { "vanilla-plus", "rpg", "survival", "hardcore", "technology", "magic", "horror" });
-    chips(filters, tr("Игровой опыт"), { "story", "quests", "adventure", "sandbox", "character-progression" });
-    chips(filters, tr("Сложность"), { "easy", "medium", "challenging" });
+    m_criteria = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_criteria->setSpacing(16);
+    auto* playStyle = new QVBoxLayout;
+    auto* challenge = new QVBoxLayout;
+    m_criteria->addLayout(playStyle, 1);
+    m_criteria->addLayout(challenge, 1);
+    filters->addLayout(m_criteria);
+    chips(playStyle, tr("Жанр"), { "vanilla-plus", "rpg", "survival", "hardcore", "technology", "magic", "horror" });
+    chips(playStyle, tr("Игровой опыт"), { "story", "quests", "adventure", "sandbox", "character-progression" });
+    chips(challenge, tr("Сложность"), { "easy", "medium", "challenging" });
+    m_hardware = new PhantomVisuals::Chip(tr("Учитывать возможности ПК"));
+    m_hardware->setChecked(true);
+    challenge->addWidget(label(tr("Производительность"), "discoverGroupTitle"));
+    challenge->addWidget(m_hardware);
+    auto* hardwareHint = label(tr("По требованиям, которые указал автор сборки."), "phantomMuted");
+    hardwareHint->setWordWrap(true);
+    challenge->addWidget(hardwareHint);
+    challenge->addStretch();
+    connect(m_hardware, &QPushButton::toggled, this, [this] { emit filtersChanged(savedFilters()); });
 
+    m_moreCriteria = button(tr("Больше предпочтений  ▾"), "phantomMode");
+    m_moreCriteria->setCheckable(true);
+    m_moreCriteria->setProperty("discoverAction", "morePreferences");
+    filters->addWidget(m_moreCriteria, 0, Qt::AlignLeft);
     m_requirements = new QFrame;
     auto* criteria = new QVBoxLayout(m_requirements);
-    criteria->setContentsMargins(0, 8, 0, 0);
+    criteria->setContentsMargins(0, 0, 0, 0);
     chips(criteria, tr("Прогрессия"), { "end-goal", "full-story", "quest-chapters", "skills", "open-progression" });
     chips(criteria, tr("Мир"), { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" });
     chips(criteria, tr("Атмосфера"), { "medieval", "fantasy", "post-apocalyptic", "modern" });
-    chips(criteria, tr("Механики"), { "bosses", "new-combat", "realistic-survival", "automation", "building", "magic" });
+    chips(criteria, tr("Механики"), { "bosses", "new-combat", "realistic-survival", "automation", "building" });
     chips(criteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
-    chips(criteria, tr("Обязательные файлы модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
+    chips(criteria, tr("Количество обязательных модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
     chips(criteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
     filters->addWidget(m_requirements);
-    auto* compatibility = new QHBoxLayout;
+    m_requirements->hide();
+    connect(m_moreCriteria, &QPushButton::toggled, this, [this](bool expanded) {
+        m_requirements->setVisible(expanded);
+        updateMoreCriteriaLabel();
+        emit filtersChanged(savedFilters());
+    });
+    m_compatibility = new QBoxLayout(QBoxLayout::LeftToRight);
     auto* versionColumn = new QVBoxLayout;
     auto* loaderColumn = new QVBoxLayout;
-    compatibility->addLayout(versionColumn, 1);
-    compatibility->addLayout(loaderColumn, 1);
-    filters->addLayout(compatibility);
+    m_compatibility->addLayout(versionColumn, 1);
+    m_compatibility->addLayout(loaderColumn, 1);
+    filters->addLayout(m_compatibility);
     m_version = field(versionColumn, tr("Версия Minecraft"));
     m_version->setProperty("discoverCriterion", "version");
     m_version->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -772,7 +772,9 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         m_loader->addItem(ModPlatform::getModLoaderAsString(loader), static_cast<int>(loader));
     for (int i = 1; i < m_loader->count(); ++i)
         m_textLoader->addItem(m_loader->itemText(i), m_loader->itemData(i));
-    filters->addWidget(label(tr("Все параметры необязательны."), "phantomMuted"));
+    auto* sourceHint = label(tr("Подбор использует данные Modrinth. Версия и загрузчик ограничивают выдачу, если их указать."), "phantomMuted");
+    sourceHint->setWordWrap(true);
+    filters->addWidget(sourceHint);
 
     m_resultsPanel = panel();
     auto* results = new QVBoxLayout(m_resultsPanel);
@@ -845,13 +847,15 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_progress->setRange(0, 0);
     m_progress->setTextVisible(false);
     m_progress->setFixedHeight(5);
-    actions->addWidget(m_progress);
+    actions->addWidget(m_progress, 1);
+    actions->addStretch();
     m_cancel = button(tr("Отменить поиск"));
     m_cancel->setProperty("discoverAction", "cancel");
     actions->addWidget(m_cancel);
     m_search = button(tr("Подобрать сборки"), "phantomPrimary");
     m_search->setProperty("discoverAction", "search");
-    actions->addWidget(m_search, 1);
+    m_search->setMinimumWidth(184);
+    actions->addWidget(m_search);
     external(filters, "externalPreferences", [this] { return currentFilters(); });
     outer->addWidget(bottom);
     setBusy(false);
@@ -865,11 +869,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
         if (m_normal->isChecked())
             m_text->setFocus();
         else
-            (m_advanced->isChecked() ? m_advanced : m_quick)->setFocus();
+            m_personal->setFocus();
         m_scroll->verticalScrollBar()->setValue(0);
     });
     connect(m_search, &QPushButton::clicked, this, [this] { startSearch(currentFilters()); });
-    connect(m_catalog, &Discover::Catalog::progress, m_status, &QLabel::setText);
     connect(m_more, &QPushButton::clicked, this, [this] { request(m_offset + ResourceAPI::SearchPageSize); });
     connect(m_cancel, &QPushButton::clicked, this, [this] {
         m_catalog->cancel();
@@ -887,14 +890,12 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     });
     connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, &DiscoverPage::loadVisibleCovers);
     connect(m_scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, &DiscoverPage::loadVisibleCovers);
-    m_searchColumn = new QWidget;
-    auto* column = new QVBoxLayout(m_searchColumn);
-    column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(12);
-    column->addWidget(m_modes);
-    column->addWidget(m_textPanel);
-    column->addWidget(m_filters);
-    column->addWidget(m_resultsPanel);
+    body->addWidget(m_modes);
+    body->addWidget(m_textPanel);
+    body->addWidget(m_filters);
+    body->addWidget(m_resultsPanel);
+    body->addStretch();
+    refreshBanner();
     updateLayout();
 }
 
@@ -921,37 +922,15 @@ void DiscoverPage::showEvent(QShowEvent* event)
 void DiscoverPage::updateLayout()
 {
     const bool compact = usesCompactLayout(size());
-    if (m_layoutInitialized && m_compact == compact && m_resultsLayout == m_showResults)
-        return;
-
-    m_compact = compact;
     m_resultsLayout = m_showResults;
-    m_layoutInitialized = true;
-    setProperty("compactLayout", compact);
-    for (auto* child : { m_presentation, m_searchColumn })
-        m_grid->removeWidget(child);
-
-    const int padding = compact ? 12 : 24;
-    m_grid->setContentsMargins(padding, padding, padding, padding);
-    m_grid->setHorizontalSpacing(compact ? 8 : 20);
-    m_grid->setVerticalSpacing(compact ? 8 : 12);
-    m_bannerLayout->setContentsMargins(compact ? 14 : 24, 14, compact ? 14 : 24, compact ? 14 : 24);
-    m_banner->setFixedHeight(compact ? 94 : 430);
-    m_presentation->layout()->setSpacing(compact ? 8 : 12);
-    refreshBanner();
-    m_grid->setColumnStretch(0, compact || m_resultsLayout ? 1 : 75);
-    m_grid->setColumnStretch(1, compact || m_resultsLayout ? 0 : 140);
-    m_grid->setRowStretch(0, m_resultsLayout ? 1 : 0);
-    m_grid->setRowStretch(4, m_resultsLayout ? 0 : 1);
-    m_searchColumn->layout()->setSpacing(compact ? 6 : 12);
-    m_searchColumn->layout()->setAlignment(m_resultsLayout ? Qt::Alignment{} : Qt::AlignTop);
-    m_filters->layout()->setContentsMargins(compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16, compact ? 10 : 16);
-    m_grid->addWidget(m_presentation, 0, 0, 1, compact ? 2 : 1, Qt::AlignTop);
-    if (m_resultsLayout)
-        m_grid->addWidget(m_searchColumn, 0, 0, 1, 2);
-    else
-        m_grid->addWidget(m_searchColumn, compact ? 1 : 0, compact ? 0 : 1, 1, compact ? 2 : 1);
-    m_presentation->setVisible(!m_resultsLayout);
+    if (m_compact != compact) {
+        m_compact = compact;
+        setProperty("compactLayout", compact);
+        refreshBanner();
+    }
+    m_criteria->setDirection(width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    m_compatibility->setDirection(width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    m_banner->setVisible(!m_resultsLayout);
     m_resultsPanel->setVisible(m_resultsLayout);
     m_modes->setVisible(!m_resultsLayout);
     m_filterSummary->setVisible(m_resultsLayout);
@@ -963,11 +942,24 @@ void DiscoverPage::updateLayout()
 void DiscoverPage::updateMode()
 {
     const bool picking = !m_resultsLayout && !m_normal->isChecked();
+    m_title->setText(m_normal->isChecked() ? tr("Поиск сборок") : tr("Подбор сборок"));
     m_textPanel->setVisible(!m_resultsLayout && m_normal->isChecked());
     m_filters->setVisible(picking);
-    m_requirements->setVisible(m_advanced->isChecked());
     m_search->setVisible(picking);
     m_actions->setVisible(picking || m_busy);
+}
+
+void DiscoverPage::updateMoreCriteriaLabel()
+{
+    if (m_moreCriteria->isChecked()) {
+        m_moreCriteria->setText(tr("Меньше предпочтений  ▴"));
+        return;
+    }
+    const auto selected = std::count_if(m_preferences.cbegin(), m_preferences.cend(), [this](const auto* chip) {
+        return chip->isChecked() && m_requirements->isAncestorOf(chip);
+    });
+    m_moreCriteria->setText(selected ? tr("Больше предпочтений · выбрано %1  ▾").arg(selected)
+                                     : tr("Больше предпочтений  ▾"));
 }
 
 void DiscoverPage::rememberQuery(const QString& text)
@@ -1012,6 +1004,8 @@ void DiscoverPage::updateFilterSummary()
 
 void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
 {
+    if (m_serverDiscover)
+        m_serverDiscover->setVersions(versions);
     const QSignalBlocker textBlock(m_textVersion);
     const auto textVersion = m_textVersion->currentData().toString();
     m_textVersion->clear();
@@ -1039,28 +1033,34 @@ void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
 void DiscoverPage::enableServers(PhantomServersPage* catalog)
 {
     auto* root = qobject_cast<QVBoxLayout*>(layout());
-    m_categories = new QTabBar;
-    m_categories->setObjectName("phantomServerTabs");
-    m_categories->setAccessibleName(tr("Категория Discover"));
-    m_categories->setExpanding(false);
-    m_categories->setDrawBase(false);
+    m_categories = new QButtonGroup(this);
     auto* categories = new QStackedWidget;
+    auto* categoryRow = new QHBoxLayout;
+    categoryRow->setContentsMargins(24, 0, 24, 0);
+    categoryRow->setSpacing(6);
     auto addCategory = [&](const QString& id, const QString& title, QWidget* page) {
-        const int index = m_categories->addTab(title);
-        m_categories->setTabData(index, id);
-        categories->addWidget(page);
+        auto* tab = button(title, "phantomMode");
+        tab->setProperty("discoverCategory", id);
+        tab->setCheckable(true);
+        tab->setMinimumWidth(112);
+        const int index = categories->addWidget(page);
+        m_categories->addButton(tab, index);
+        categoryRow->addWidget(tab);
     };
     root->removeWidget(m_pages);
     addCategory(QStringLiteral("packs"), tr("Сборки"), m_pages);
     m_serverDiscover = new ServerDiscoverPage(catalog);
     addCategory(QStringLiteral("servers"), tr("Серверы"), m_serverDiscover);
-    auto* categoryRow = new QHBoxLayout;
-    categoryRow->setContentsMargins(24, 0, 24, 0);
-    categoryRow->addWidget(m_categories);
+    m_categories->button(0)->setChecked(true);
+    categoryRow->addStretch();
     root->addLayout(categoryRow);
     root->addWidget(categories, 1);
-    connect(m_categories, &QTabBar::currentChanged, categories, &QStackedWidget::setCurrentIndex);
-    connect(m_categories, &QTabBar::currentChanged, this, [this] { emit filtersChanged(savedFilters()); });
+    connect(m_categories, &QButtonGroup::idToggled, this, [this, categories](int index, bool checked) {
+        if (!checked)
+            return;
+        categories->setCurrentIndex(index);
+        emit filtersChanged(savedFilters());
+    });
     connect(m_serverDiscover, &ServerDiscoverPage::changed, this, [this] { emit filtersChanged(savedFilters()); });
 }
 
@@ -1069,14 +1069,12 @@ void DiscoverPage::restoreFilters(const QJsonObject& saved)
     const QSignalBlocker restoring(this);
     if (m_serverDiscover) {
         m_serverDiscover->restore(saved.value("servers").toObject());
-        const auto id = saved.value("category").toString("packs");
-        int selected = 0;
-        for (int i = 0; i < m_categories->count(); ++i)
-            if (m_categories->tabData(i).toString() == id) selected = i;
-        m_categories->setCurrentIndex(selected);
+        m_categories->button(saved.value("category").toString() == "servers" ? 1 : 0)->setChecked(true);
     }
-    const auto mode = saved.value("packMode").toString("quick");
-    (mode == "normal" ? m_normal : mode == "advanced" ? m_advanced : m_quick)->setChecked(true);
+    const auto mode = saved.value("packMode").toString();
+    (mode == "normal" ? m_normal : m_personal)->setChecked(true);
+    m_moreCriteria->setChecked(saved.value("morePreferences").toBool(mode == "advanced"));
+    m_hardware->setChecked(saved.value("considerHardware").toBool(true));
     updateMode();
     const auto normal = saved.value("packSearch").toObject();
     const auto textVersion = normal.value("version").toString();
@@ -1102,6 +1100,7 @@ void DiscoverPage::restoreFilters(const QJsonObject& saved)
         chip->setChecked(tags.contains(QJsonValue(id)) || id == saved.value("genre").toString() ||
                          id == saved.value("experience").toString());
     }
+    updateMoreCriteriaLabel();
     const auto version = saved.value("version").toString();
     if (!version.isEmpty() && m_version->findData(version) < 0)
         m_version->addItem(version, version);
@@ -1127,12 +1126,14 @@ QJsonObject DiscoverPage::savedFilters() const
              { "version", m_version->currentData().toString() },
              { "loader", m_loader->currentData().toInt() },
              { "view", m_gridMode->isChecked() ? QStringLiteral("grid") : QStringLiteral("list") } };
-    saved.insert("packMode", m_normal->isChecked() ? "normal" : m_advanced->isChecked() ? "advanced" : "quick");
+    saved.insert("packMode", m_normal->isChecked() ? "normal" : "personal");
+    saved.insert("morePreferences", m_moreCriteria->isChecked());
+    saved.insert("considerHardware", m_hardware->isChecked());
     saved.insert("packSearch", QJsonObject{ {"version", m_textVersion->currentData().toString()},
                                           {"loader", m_textLoader->currentData().toInt()}, {"sort", m_order->currentIndex()} });
     if (m_serverDiscover) {
         saved.insert("servers", m_serverDiscover->settings());
-        saved.insert("category", m_categories->tabData(m_categories->currentIndex()).toString());
+        saved.insert("category", m_categories->checkedButton()->property("discoverCategory").toString());
     }
     return saved;
 }
@@ -1140,14 +1141,13 @@ QJsonObject DiscoverPage::savedFilters() const
 Discover::Filters DiscoverPage::currentFilters() const
 {
     QStringList preferences;
-    const bool advanced = m_advanced->isChecked();
     for (const auto* chip : m_preferences) {
-        if (chip->isChecked() && (advanced || !m_requirements->isAncestorOf(chip)))
+        if (chip->isChecked())
             preferences.append(chip->property("preference").toString());
     }
     preferences.removeDuplicates();
     Discover::Hardware pc;
-    if (!preferences.isEmpty() && APPLICATION_DYN && APPLICATION->settings()) {
+    if (m_hardware->isChecked() && APPLICATION_DYN && APPLICATION->settings()) {
         pc.totalMiB = static_cast<int>(HardwareInfo::totalRamMiB());
         pc.javaMiB = APPLICATION->settings()->get("MaxMemAlloc").toInt();
         const auto available = HardwareInfo::availableRamMiB();

@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #include "PhantomVisuals.h"
@@ -454,7 +454,7 @@ QString styleSheet(bool light)
         QLabel#phantomBrand, QLabel#phantomHeading, QLabel#discoverPanelTitle, QLabel#discoverGroupTitle { color: @text@; font-weight: bold; }
         QLabel#phantomBrand, QLabel#phantomHeading { font-size: 16px; }
         QLabel#phantomTitle, QLabel#phantomCategoryTitle, QLabel#discoverProjectTitle { font-size: 30px; font-weight: bold; color: @text@; }
-        QLabel#phantomMuted, QLabel#phantomDiscoverStatus { color: @muted@; font-size: 14px; }
+        QLabel#phantomMuted, QLabel#phantomDiscoverStatus, QLabel#serverDiscoverStatus { color: @muted@; font-size: 14px; }
         QLabel#discoverPanelTitle { font-size: 17px; }
         QLabel#discoverGroupTitle { font-size: 15px; }
         QToolButton#phantomHeaderAction, QToolButton[phantomTab="true"], QToolButton[phantomNav="true"],
@@ -469,6 +469,8 @@ QString styleSheet(bool light)
         QToolButton[phantomTab="true"]:checked, QToolButton[phantomNav="true"]:checked, QPushButton#phantomMode:checked {
             background: #30213F; color: #E5CCFF;
         }
+        QPushButton#phantomMode[discoverCategory] { font-size: 15px; font-weight: bold; padding: 9px 18px; }
+        QPushButton#phantomMode[discoverCategory]:checked { border-color: @accent@; }
         QToolButton#phantomHeaderAction::menu-indicator, QToolButton[phantomTab="true"]::menu-indicator { image: none; width: 0; }
         QToolButton#phantomHeaderAction:pressed, QToolButton[phantomTab="true"]:pressed, QToolButton[phantomNav="true"]:pressed {
             background: #37284B;

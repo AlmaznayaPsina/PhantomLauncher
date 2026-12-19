@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 #pragma once
+#include <QJsonObject>
 #include <QWidget>
 #include "ServerRecommendations.h"
 
 class PhantomServersPage;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QPushButton;
 class QScrollArea;
-class QTabBar;
-class QVBoxLayout;
+class QBoxLayout;
 
 class ServerDiscoverPage final : public QWidget {
     Q_OBJECT
@@ -19,6 +18,7 @@ public:
     explicit ServerDiscoverPage(PhantomServersPage* catalog);
     QJsonObject settings() const;
     void restore(const QJsonObject& settings);
+    void setVersions(const QList<QPair<QString, QString>>& versions);
 signals:
     void changed();
 protected:
@@ -30,15 +30,17 @@ private:
     void start();
     void nextPage();
     void finish();
+    void completeRequest();
     void cancel();
     void showForm(bool form);
 
     PhantomServersPage* m_catalog;
-    QTabBar* m_modes;
     QList<QPushButton*> m_tags;
-    QComboBox *m_band, *m_community, *m_theme, *m_modeWeight, *m_sizeWeight, *m_themeWeight;
-    QLineEdit* m_version;
-    QWidget *m_form, *m_advanced, *m_results;
+    QComboBox *m_band, *m_theme, *m_priority, *m_version;
+    QBoxLayout* m_fields;
+    QWidget *m_form, *m_results;
+    QLabel* m_versionHint;
+    QJsonObject m_legacy;
     QScrollArea* m_scroll;
     QLabel* m_summary;
     QPushButton *m_search, *m_back;

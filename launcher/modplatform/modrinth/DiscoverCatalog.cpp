@@ -1,4 +1,4 @@
-// Modified by Phantom Launcher on 2026-12-18.
+// Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include "DiscoverCatalog.h"
@@ -553,8 +553,15 @@ void score(Recommendation& candidate, const Filters& filters)
     if (!filters.text.isEmpty())
         return;
     rank = {};
-    if (filters.preferences.isEmpty())
+    const auto& pc = filters.hardware;
+    int fit = 0;
+    if (pc.totalMiB || pc.javaMiB || pc.videoMiB || !pc.cpu.isEmpty() || !pc.gpu.isEmpty())
+        fit = compareHardware(candidate, pc);
+    if (filters.preferences.isEmpty()) {
+        rank.weighted = qMin(0, fit * 20);
+        rank.coverage = qMax(0, fit / 20);
         return;
+    }
 
     candidate.confirmedPreferences.clear();
     candidate.unknown.clear();
@@ -598,10 +605,6 @@ void score(Recommendation& candidate, const Filters& filters)
     // Fit only uses known groups. Keep evidence strength and coverage separate.
     rank.weighted = preferenceScore.normalized();
     rank.coverage = active ? rank.coverage * 100 / active : 0;
-    const auto& pc = filters.hardware;
-    int fit = 0;
-    if (pc.totalMiB || pc.javaMiB || pc.videoMiB || !pc.cpu.isEmpty() || !pc.gpu.isEmpty())
-        fit = compareHardware(candidate, pc);
     rank.weighted += qMin(0, fit * 20);
     rank.coverage += qMax(0, fit / 20);
     const auto& matched = candidate.matchedPreferences;
