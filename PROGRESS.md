@@ -35,6 +35,16 @@ Phantom Motion использует Qt Widgets и общий режим длит
 
 Первый запуск Windows CI завершился ошибкой линковки LNK2019. Обновлятор компилирует общий диалог прогресса в отдельной цели. Компоненты анимации прогресса и появления окон выделены в общий модуль и включены в обе цели. [Журнал первого запуска](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50490277707)
 
+### Windows x64 Portable Build 30
+
+Финальный запуск на коммите `3f1c23e` завершился успешно. Windows Server 2022, MSVC x64 Debug, Qt 6.11.2. Прошли все 27 наборов CTest, захват Discover и серверов и запись последовательностей перехода. В архиве переходов проверены 12 PNG при 1280×720 и 12 PNG при 1920×1080.
+
+В скачанном Portable ZIP проверены CRC всех 42 записей, формат PE x86-64 у `PhantomLauncher.exe`, наличие `portable.txt` и `platforms/qwindows.dll`. SHA-256 совпал с GitHub Actions — `1551f17dd6ba4a7192e0152b42ebdf0a5d63a423acdcb87b29afdec7e09e0a24`.
+
+Дополнительные прогоны понадобились для настройки локального инструментария Qt и JDK, повторной проверки после исправления линковки, замера RSS и проверки сохранения режима через окно Linux-приложения. Статистика расхода лимита не измерялась.
+
+[Windows x64 Portable ZIP](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50516403335/artifacts/17321845912) · [Снимки Discover](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50516403335/artifacts/17321213444) · [Снимки серверов](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50516403335/artifacts/17321289281) · [Кадры Phantom Motion](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50516403335/artifacts/17321289296) · [Журнал CI](https://github.com/AlmaznayaPsina/PhantomLauncher/actions/runs/50516403335) · [Исходники сборки](https://github.com/AlmaznayaPsina/PhantomLauncher/tree/3f1c23e60f9121a6885e8cafd3e2ac37d93a11c2)
+
 ## Build 29 — Discover
 
 Ветка `phantom-build29-discover-polish` основана на Build 28 (`66341c0`). В Discover общий переключатель «Сборки / Серверы». В каждой категории одна форма персонального подбора. Обычный поиск сборок, его история и переходы на CurseForge сохранены. Фильтры совместимости, дополнительные предпочтения и учёт требований к ПК используют существующие данные Modrinth. Проверка производительности возможна только по сопоставимым требованиям, которые опубликовал автор.
