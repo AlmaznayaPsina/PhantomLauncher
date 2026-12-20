@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -129,6 +130,7 @@ class InstanceList : public QAbstractListModel {
 
     // Wrap an instance creation task in some more task machinery and make it ready to be used
     Task* wrapInstanceTask(InstanceTask* task);
+    static QString committedInstanceId(const Task* task);
 
     /**
      * Create a new empty staging area for instance creation and @return a path/key top commit it later.
@@ -138,11 +140,11 @@ class InstanceList : public QAbstractListModel {
 
     /**
      * Commit the staging area given by @keyPath to the provider - used when creation succeeds.
-     * Used by instance manipulation tasks.
+     * Returns the committed instance ID, or an empty string on failure.
      * should_override is used when another similar instance already exists, and we want to override it
      * - for instance, when updating it.
      */
-    bool commitStagedInstance(const QString& keyPath, const InstanceTask& instanceTask, QString groupName);
+    QString commitStagedInstance(const QString& keyPath, const InstanceTask& instanceTask, QString groupName);
 
     int64_t getTotalPlayTime();
 

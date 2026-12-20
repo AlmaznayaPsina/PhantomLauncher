@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-18.
@@ -5,6 +6,7 @@
 
 #include <functional>
 #include <QCache>
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QPixmap>
 #include <QPointer>
@@ -35,7 +37,7 @@ class PhantomServersPage : public QWidget {
     void recordLaunch(const PhantomServers::Entry& entry);
 
     using PageCallback = std::function<void(PhantomServers::PublicPage, QString)>;
-    void fetchPublic(const QUrl& url, int page, QObject* job, PageCallback done);
+    void fetchPublic(const QUrl& url, int page, QObject* job, PageCallback done, bool force = false);
     QWidget* card(const PhantomServers::Entry& entry, const QString& reason = {});
 
    signals:
@@ -51,8 +53,8 @@ class PhantomServersPage : public QWidget {
    private:
     enum Tab { Catalog, Custom, Favorites, Recent };
     void chooseSource();
-    void refreshCatalog();
-    void requestPublicPage(int page);
+    void refreshCatalog(bool force = false);
+    void requestPublicPage(int page, bool force = false);
     void showPublicPage(PhantomServers::PublicPage result, int page, bool offlineFilter);
     void catalogError(const QString& message);
     bool publicCatalog() const;
@@ -86,6 +88,7 @@ class PhantomServersPage : public QWidget {
     QHash<QString, QObject*> m_activePings;
     QCache<QByteArray, QPixmap> m_icons{ 64 };
     QCache<QUrl, QPixmap> m_remoteIcons{ 64 };
+    QCache<QUrl, QDeadlineTimer> m_iconFailures{ 128 };
     QHash<QUrl, QList<QPointer<QLabel>>> m_iconLabels;
     QQueue<QUrl> m_iconQueue;
     int m_activeIcons = 0;
@@ -94,7 +97,8 @@ class PhantomServersPage : public QWidget {
     QNetworkReply* m_reply = nullptr;
     QObject* m_publicJob = nullptr;
     QTimer* m_searchDelay;
-    qint64 m_retryAt = 0;
+    QDeadlineTimer m_retryAfter;
+    QDeadlineTimer m_refreshCooldown;
     int m_page = 1;
     int m_pages = 0;
     int m_total = 0;

@@ -1,14 +1,20 @@
+# Modified by Phantom Launcher on 2026-12-20.
 # Modified by Phantom Launcher on 2026-12-19.
 name: Phantom Windows x64
 
 on:
   push:
-    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix, phantom-build28-discover-servers, phantom-build29-discover-polish, phantom-build30-motion, phantom-build30-fix]
+    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix, phantom-build28-discover-servers, phantom-build29-discover-polish, phantom-build30-motion, phantom-build30-fix, phantom-build31-stability]
     paths-ignore: [PROGRESS.md]
   pull_request:
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
+    inputs:
+      live_checks:
+        description: Run separate live API checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,28 +52,18 @@ jobs:
           cmake --preset "$CMAKE_PRESET" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET"
           cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
 
-      - name: Fetch public Modrinth data for visual checks
-        shell: bash
-        run: python tests/capture_modrinth_snapshot.py visual-data
-
-      - name: Fetch live Discover audit data
-        shell: bash
-        run: python tests/audit_discover.py visual-data/discover-audit.json
-
       - name: Run existing and Phantom tests
-        env:
-          PHANTOM_RELEVANCE_AUDIT: ${{ github.workspace }}/visual-data/discover-audit.json
         shell: bash
-        run: ctest --preset "$CMAKE_PRESET" --build-config "$BUILD_TYPE"
+        run: ctest --preset "$CMAKE_PRESET" --build-config "$BUILD_TYPE" --output-on-failure
 
       - name: Capture windowed and full-screen Discover widgets
         env:
           PHANTOM_VISUAL_CAPTURES: ${{ github.workspace }}/visual-captures
-          PHANTOM_MODRINTH_SNAPSHOT: ${{ github.workspace }}/visual-data/modrinth.json
           QT_QPA_FONTDIR: C:/Windows/Fonts
           QT_SCALE_FACTOR: '1'
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force visual-data | Out-Null
           foreach ($size in '1280x720', '1680x1050', '1920x1080') {
             $width, $height = $size.Split('x')
             $configuration = "visual-data/display-$size.json"
@@ -91,19 +87,11 @@ jobs:
           QT_SCALE_FACTOR: '1'
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_NAME -in 'phantom-build27-fix','phantom-build28-discover-servers','phantom-build29-discover-polish','phantom-build30-motion','phantom-build30-fix') {
-            $env:PHANTOM_SERVERS_SNAPSHOT = "$PWD/visual-data/servers-public.json"
-            curl.exe --fail --silent --show-error --retry 2 --retry-delay 2 --max-time 25 -H 'Accept: application/json' "https://minecraftserve.rs/api/servers?edition=java&per=24&page=1" -o $env:PHANTOM_SERVERS_SNAPSHOT
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $captureRoot = $env:PHANTOM_SERVERS_CAPTURES
-            foreach ($size in '1280x720', '1920x1080') {
-              $env:PHANTOM_SERVERS_WINDOW_SIZE = $size
-              $env:PHANTOM_SERVERS_CAPTURES = Join-Path $captureRoot $size
-              & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomServers_test layout -platform "offscreen:configfile=visual-data/display-$size.json"
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            }
-          } else {
-            & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomServers_test layout -platform "offscreen:configfile=visual-data/display-1680x1050.json"
+          $captureRoot = $env:PHANTOM_SERVERS_CAPTURES
+          foreach ($size in '1280x720', '1920x1080') {
+            $env:PHANTOM_SERVERS_WINDOW_SIZE = $size
+            $env:PHANTOM_SERVERS_CAPTURES = Join-Path $captureRoot $size
+            & "./build/$env:BUILD_TYPE/LauncherTests.exe" PhantomServers_test layout -platform "offscreen:configfile=visual-data/display-$size.json"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
@@ -115,7 +103,7 @@ jobs:
           if-no-files-found: error
 
       - name: Capture Phantom Motion frame sequences
-        if: github.ref_name == 'phantom-build30-motion' || github.ref_name == 'phantom-build30-fix'
+        if: contains(fromJSON('["phantom-build30-motion","phantom-build30-fix","phantom-build31-stability"]'), github.ref_name)
         env:
           PHANTOM_MOTION_CAPTURES: ${{ github.workspace }}/motion-captures
           QT_QPA_FONTDIR: C:/Windows/Fonts
@@ -128,7 +116,7 @@ jobs:
           }
 
       - name: Upload Phantom Motion frames
-        if: github.ref_name == 'phantom-build30-motion' || github.ref_name == 'phantom-build30-fix'
+        if: contains(fromJSON('["phantom-build30-motion","phantom-build30-fix","phantom-build31-stability"]'), github.ref_name)
         uses: actions/upload-artifact@v7
         with:
           name: Phantom-Motion-frames
@@ -136,7 +124,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check Phantom Motion with the native Windows platform plugin
-        if: github.ref_name == 'phantom-build30-fix'
+        if: github.ref_name == 'phantom-build30-fix' || github.ref_name == 'phantom-build31-stability'
         env:
           PHANTOM_NATIVE_CAPTURES: ${{ github.workspace }}/native-motion-captures
           QT_SCALE_FACTOR: '1'
@@ -146,10 +134,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload native Windows motion and popup captures
-        if: github.ref_name == 'phantom-build30-fix'
+        if: github.ref_name == 'phantom-build30-fix' || github.ref_name == 'phantom-build31-stability'
         uses: actions/upload-artifact@v7
         with:
-          name: Phantom-Build30-Fix-Windows-native-captures
+          name: Phantom-Windows-native-captures
           path: native-motion-captures/*.png
           if-no-files-found: error
 
@@ -162,7 +150,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --install build --config $env:BUILD_TYPE --prefix $destination --component portable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item LICENSE,COPYING.md,ASSET_CREDITS.md $destination
+          Copy-Item LICENSE,COPYING.md,ASSET_CREDITS.md,UPDATE-PORTABLE.md $destination
+          $updater = Join-Path $destination 'PhantomLauncher_updater.exe'
+          if (Test-Path -LiteralPath $updater) { Remove-Item -LiteralPath $updater -ErrorAction Stop }
           Copy-Item -Recurse program_info/phantom-banners (Join-Path $destination 'banners-example')
           foreach ($file in 'PhantomLauncher.exe','portable.txt','platforms/qwindows.dll') {
             if (!(Test-Path -LiteralPath (Join-Path $destination $file) -PathType Leaf)) {
@@ -173,6 +163,7 @@ jobs:
             ForEach-Object { [IO.Path]::GetRelativePath($destination, $_.FullName).Replace('\', '/') }
           $paths + 'manifest.txt' | Set-Content -Encoding utf8 (Join-Path $destination 'manifest.txt')
           $archive = switch ($env:GITHUB_REF_NAME) {
+            'phantom-build31-stability' { 'PhantomLauncher-Build31-Windows-x64.zip' }
             'phantom-build30-fix' { 'PhantomLauncher-Build30-Fix-Windows-x64.zip' }
             'phantom-build30-motion' { 'PhantomLauncher-Build30-Windows-x64.zip' }
             'phantom-build29-discover-polish' { 'PhantomLauncher-Build29-Windows-x64.zip' }
@@ -191,3 +182,26 @@ jobs:
           path: ${{ steps.package.outputs.archive }}
           archive: false
           if-no-files-found: error
+
+  live-api:
+    name: Optional live API checks
+    if: github.event_name == 'workflow_dispatch' && inputs.live_checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Collect and check live Modrinth responses
+        run: |
+          python tests/capture_modrinth_snapshot.py visual-data
+          python tests/audit_discover.py visual-data/discover-audit.json
+      - name: Check public server catalogue response shape
+        run: |
+          for tag in survival roleplay skyblock; do
+            curl --fail --silent --show-error --retry 2 --max-time 25 -H 'Accept: application/json' "https://minecraftserve.rs/api/servers?edition=java&per=24&page=1&tag=$tag" -o "visual-data/$tag.json"
+            jq -e '.page == 1 and (.servers | type == "array")' "visual-data/$tag.json"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Phantom-live-api-data
+          path: visual-data/

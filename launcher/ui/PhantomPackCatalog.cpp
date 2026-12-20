@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
@@ -346,7 +347,10 @@ void PhantomPackCatalog::search(int offset)
             auto* item = new QListWidgetItem(PhantomVisuals::icon(PhantomVisuals::Icon::Item), pack.name, m_results);
             item->setToolTip(pack.description.toHtmlEscaped());
             item->setSizeHint(QSize(0, 68));
-            loadCover(pack, m_searchScope, [item](const QPixmap& image) { item->setIcon(image); });
+            loadCover(pack, m_searchScope, [item](const QPixmap& image) {
+                if (!image.isNull())
+                    item->setIcon(image);
+            });
         }
         m_status->setText(m_source->currentText() + (m_projects.isEmpty() ? caption(" · Ничего не найдено", " · No results")
             : caption(" · Показано сборок: %1", " · Modpacks shown: %1").arg(m_projects.size())));
@@ -490,19 +494,28 @@ void PhantomPackCatalog::selectVersion(int row)
 void PhantomPackCatalog::loadCover(const IndexedPack& pack, QObject* scope, std::function<void(QPixmap)> callback)
 {
     const QUrl url(pack.logoUrl);
-    if (!APPLICATION_DYN || !allowedCdn(url, pack.provider == ResourceProvider::FLAME))
+    if (!APPLICATION_DYN || !allowedCdn(url, pack.provider == ResourceProvider::FLAME)) {
+        callback({});
         return;
+    }
     const auto key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex());
     const auto entry = APPLICATION->metacache()->resolveEntry("general", "phantom/covers/" + key);
     auto request = Net::Request::makeCached(url, entry);
     run(scope, request, [scope, entry, callback](bool ok) {
-        if (!ok)
+        if (!ok) {
+            callback({});
             return;
+        }
         auto* watcher = new QFutureWatcher<QImage>(scope);
-        QObject::connect(watcher, &QFutureWatcher<QImage>::finished, scope, [watcher, callback] {
+        QObject::connect(watcher, &QFutureWatcher<QImage>::finished, scope, [watcher, entry, callback] {
+            const auto image = watcher->result();
             watcher->deleteLater();
-            if (!watcher->result().isNull())
-                callback(QPixmap::fromImage(watcher->result()));
+            if (image.isNull()) {
+                entry->setETag({});
+                entry->setRemoteChangedTimestamp({});
+                APPLICATION->metacache()->evictEntry(entry);
+            }
+            callback(QPixmap::fromImage(image));
         });
         watcher->setFuture(QtConcurrent::run([path = entry->getFullPath()] {
             QImageReader reader(path);

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -37,21 +38,17 @@
 #include "AccountData.h"
 #include "tasks/Task.h"
 
-#include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QIODevice>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QJsonParseError>
-#include <QTextStream>
 #include <QTimer>
-#include "Json.h"
 
 #include <QDebug>
 
-#include <FileSystem.h>
 #include <QSaveFile>
 
 enum AccountListVersion { MojangMSA = 3 };
@@ -250,7 +247,6 @@ void AccountList::accountActivityChanged(bool active)
 void AccountList::onListChanged()
 {
     if (m_autosave)
-        // TODO: Alert the user if this fails.
         saveList();
 
     emit listChanged();
@@ -426,98 +422,104 @@ bool AccountList::setData(const QModelIndex& idx, const QVariant& value, int rol
     return true;
 }
 
-bool AccountList::loadList()
+namespace {
+bool readAccountFile(const QString& path, QByteArray& contents, bool& missing)
 {
-    if (m_listFilePath.isEmpty()) {
-        qCritical() << "Can't load Mojang account list. No file path given and no default set.";
+    const QFileInfo info(path);
+    const QFileInfo directory(info.absolutePath());
+    bool canReadDirectory = directory.isDir() && directory.isReadable();
+#ifndef Q_OS_WIN
+    canReadDirectory = canReadDirectory && directory.isExecutable();
+#endif
+    missing = canReadDirectory && !info.exists() && !info.isSymLink();
+    if (missing)
+        return true;
+    if (!info.isFile() || !info.isReadable())
         return false;
-    }
-
-    QFile file(m_listFilePath);
-
-    // Try to open the file and fail if we can't.
-    // TODO: We should probably report this error to the user.
-    if (!file.open(QIODevice::ReadOnly)) {
-        qCritical() << QString("Failed to read the account list file %1 (%2).").arg(m_listFilePath).arg(file.errorString()).toUtf8();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
         return false;
-    }
+    contents = file.readAll();
+    return file.error() == QFileDevice::NoError;
+}
 
-    // Read the file and close it.
-    QByteArray jsonData = file.readAll();
-    file.close();
+bool writeAccountFile(const QString& path, const QByteArray& bytes)
+{
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly)
+        && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser)
+        && file.write(bytes) == bytes.size() && file.commit();
+}
+}  // namespace
 
-    auto jsonDoc = Json::requireObject(jsonData, "account list file");
-
-    // Fail if the JSON is invalid or the root is not an object.
-    if (!jsonDoc) {
-        qCritical() << "Failed to parse account list file:" << jsonDoc.error();
-        return false;
-    }
-
-    QJsonObject root = jsonDoc.value();
-
-    // Make sure the format version matches.
-    auto listVersion = root.value("formatVersion").toVariant().toInt();
-    if (listVersion == AccountListVersion::MojangMSA) {
-        return loadV3(root);
-    }
-
-    QString newName = "accounts-old.json";
-    qWarning() << "Unknown format version when loading account list. Existing one will be renamed to" << newName;
-    // Attempt to rename the old version.
-    file.rename(newName);
+bool AccountList::storageFailure(const QString& reason)
+{
+    m_storageReady = false;
+    qWarning().noquote() << reason << m_listFilePath;
+    emit storageError(reason, m_listFilePath);
     return false;
 }
 
-bool AccountList::loadV3(QJsonObject& root)
+bool AccountList::loadList()
 {
-    beginResetModel();
-    QJsonArray accounts = root.value("accounts").toArray();
-    for (QJsonValue accountVal : accounts) {
-        QJsonObject accountObj = accountVal.toObject();
-        MinecraftAccountPtr account = MinecraftAccount::loadFromJsonV3(accountObj);
-        if (account.get() != nullptr) {
-            auto profileId = account->profileId();
-            if (profileId.size()) {
-                if (findAccountByProfileId(profileId) != -1) {
-                    continue;
-                }
-            }
-            connect(account.get(), &MinecraftAccount::changed, this, &AccountList::accountChanged);
-            connect(account.get(), &MinecraftAccount::activityChanged, this, &AccountList::accountActivityChanged);
-            m_accounts.append(account);
-            if (accountObj.value("active").toBool(false)) {
-                m_defaultAccount = account;
-            }
-        } else {
-            qWarning() << "Failed to load an account.";
+    m_storageReady = false;
+    QByteArray contents;
+    bool missing = false;
+    if (m_listFilePath.isEmpty() || !readAccountFile(m_listFilePath, contents, missing))
+        return storageFailure(tr("The account file could not be read. Check the file type and permissions."));
+    if (missing && (QFileInfo::exists(m_listFilePath + ".bak") || QFileInfo(m_listFilePath + ".bak").isSymLink()))
+        return storageFailure(tr("The account file is missing and a backup exists."));
+
+    QList<MinecraftAccountPtr> accounts;
+    MinecraftAccountPtr active;
+    if (!missing) {
+        const auto root = QJsonDocument::fromJson(contents).object();
+        if (root.value("formatVersion").toVariant().toInt() != AccountListVersion::MojangMSA || !root.value("accounts").isArray())
+            return storageFailure(tr("The account file is damaged or uses an unsupported format."));
+
+        QSet<QString> profileIds;
+        for (const auto& value : root.value("accounts").toArray()) {
+            const auto object = value.toObject();
+            auto account = MinecraftAccount::loadFromJsonV3(object);
+            if (!account)
+                return storageFailure(tr("The account file contains an unreadable account."));
+            const auto profileId = account->profileId();
+            if (!profileId.isEmpty() && profileIds.contains(profileId))
+                return storageFailure(tr("The account file contains duplicate profiles."));
+            if (!profileId.isEmpty())
+                profileIds.insert(profileId);
+            if (object.value("active").toBool())
+                active = account;
+            accounts.append(std::move(account));
         }
     }
+
+    beginResetModel();
+    for (const auto& account : m_accounts)
+        disconnect(account.get(), nullptr, this, nullptr);
+    m_accounts = std::move(accounts);
+    m_defaultAccount = std::move(active);
+    for (const auto& account : m_accounts) {
+        connect(account.get(), &MinecraftAccount::changed, this, &AccountList::accountChanged);
+        connect(account.get(), &MinecraftAccount::activityChanged, this, &AccountList::accountActivityChanged);
+    }
+    m_lastRead = contents;
+    m_fileWasMissing = missing;
+    m_storageReady = true;
     endResetModel();
     return true;
 }
 
 bool AccountList::saveList()
 {
-    if (m_listFilePath.isEmpty()) {
-        qCritical() << "Can't save Mojang account list. No file path given and no default set.";
-        return false;
-    }
-
-    // make sure the parent folder exists
-    if (!FS::ensureFilePathExists(m_listFilePath))
+    if (!m_storageReady)
         return false;
 
-    // make sure the file wasn't overwritten with a folder before (fixes a bug)
-    QFileInfo finfo(m_listFilePath);
-    if (finfo.isDir()) {
-        QDir badDir(m_listFilePath);
-        badDir.removeRecursively();
-    }
+    QByteArray current;
+    bool missing = false;
+    if (!readAccountFile(m_listFilePath, current, missing) || missing != m_fileWasMissing || current != m_lastRead)
+        return storageFailure(tr("The account file changed or became inaccessible."));
 
-    qDebug() << "Writing account list to" << m_listFilePath;
-
-    qDebug() << "Building JSON data structure.";
     // Build the JSON document to write to the list file.
     QJsonObject root;
 
@@ -537,35 +539,21 @@ bool AccountList::saveList()
     // Insert the account list into the root object.
     root.insert("accounts", accounts);
 
-    // Create a JSON document object to convert our JSON to bytes.
-    QJsonDocument doc(root);
-
-    // Now that we're done building the JSON object, we can write it to the file.
-    qDebug() << "Writing account list to file.";
-    QSaveFile file(m_listFilePath);
-
-    // Try to open the file and fail if we can't.
-    // TODO: We should probably report this error to the user.
-    if (!file.open(QIODevice::WriteOnly)) {
-        qCritical() << QString("Failed to save the account list file %1 (%2).").arg(m_listFilePath).arg(file.errorString()).toUtf8();
-        return false;
-    }
-
-    // Write the JSON to the file.
-    file.write(doc.toJson());
-    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
-    if (file.commit()) {
-        qDebug() << "Saved account list to" << m_listFilePath;
+    const auto bytes = QJsonDocument(root).toJson();
+    if (bytes == current)
         return true;
-    } else {
-        qDebug() << "Failed to save accounts to" << m_listFilePath << "error:" << file.errorString();
-        return false;
-    }
+    if ((!missing && !writeAccountFile(m_listFilePath + ".bak", current)) || !writeAccountFile(m_listFilePath, bytes))
+        return storageFailure(tr("The account file or its backup could not be saved. Check free space and permissions."));
+
+    m_lastRead = bytes;
+    m_fileWasMissing = false;
+    return true;
 }
 
 void AccountList::setListFilePath(QString path, bool autosave)
 {
-    m_listFilePath = path;
+    m_storageReady = false;
+    m_listFilePath = path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
     m_autosave = autosave;
 }
 

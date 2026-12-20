@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #pragma once
@@ -54,6 +55,7 @@ struct PublicPage {
     int total = 0;
     int pages = 0;
     bool stale = false;
+    qint64 fetchedAt = 0;
 };
 inline constexpr int publicPageSize = 24;
 QUrl publicCatalogUrl(const QString& query = {}, const QString& version = {}, const QString& category = {},

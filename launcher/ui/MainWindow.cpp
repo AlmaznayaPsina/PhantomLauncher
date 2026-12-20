@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-18.
 // Modified by Phantom Launcher on 2026-12-13.
@@ -1806,7 +1807,8 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
 
 void MainWindow::instanceSelectRequest(QString id)
 {
-    setSelectedInstanceById(id);
+    if (!m_phantomLibrary || !m_phantomLibrary->installationActive())
+        setSelectedInstanceById(id);
 }
 
 void MainWindow::instanceDataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight)
@@ -2058,7 +2060,6 @@ void MainWindow::setupPhantomHome()
     connect(discover, &DiscoverPage::filtersChanged, this, [settings](const QJsonObject& filters) {
         settings->set("PhantomDiscoverFilters", QString::fromUtf8(QJsonDocument(filters).toJson(QJsonDocument::Compact)));
     });
-    m_phantomLibrary->setCoverLoader(discover);
     connect(discover, &DiscoverPage::installRequested, this, [this](const Discover::Recommendation& result) {
         if (m_phantomLibrary->installationActive()) {
             m_phantomHome->showLibrary();
@@ -2147,13 +2148,14 @@ void MainWindow::playVanilla(const QString& id)
 
     const auto name = QStringLiteral("Minecraft %1").arg(id);
     auto* instances = APPLICATION->instances();
-    for (int i = 0; i < instances->rowCount(); ++i) {
-        const auto instanceId = instances->index(i, 0).data(InstanceList::InstanceIDRole).toString();
-        auto* instance = instances->getInstanceById(instanceId);
-        if (!instance || instance->name() != name || instances->getInstanceGroup(instanceId) != "Vanilla")
-            continue;
+    auto* settings = APPLICATION->settings();
+    auto ids = QJsonDocument::fromJson(settings->get("PhantomVanillaInstances").toString().toUtf8()).object();
+    const auto instanceId = ids.value(id).toString(FS::DirNameFromString(name, {}));
+    if (auto* instance = instances->getInstanceById(instanceId);
+        instance && instances->getInstanceGroup(instanceId) == "Vanilla") {
         auto* profile = instance->getPackProfile();
-        if (profile->getComponentVersion("net.minecraft") == id && !profile->getModLoaders().has_value()) {
+        if (profile->loadComponentListIfNeeded() && profile->getComponentVersion("net.minecraft") == id
+            && !profile->getModLoaders().has_value()) {
             setSelectedInstanceById(instanceId);
             m_phantomHome->showLibrary();
             playLibraryInstance(instance);
@@ -2165,10 +2167,15 @@ void MainWindow::playVanilla(const QString& id)
     creation->setGroup(QStringLiteral("Vanilla"));
     creation->setIcon(QStringLiteral("default"));
     auto* task = instances->wrapInstanceTask(creation);
-    connect(task, &Task::succeeded, this, [this, name] {
-        QTimer::singleShot(0, this, [this, name] {
-            if (m_selectedInstance && m_selectedInstance->name() == name)
-                playLibraryInstance(m_selectedInstance);
+    connect(task, &Task::succeeded, this, [this, task, id, settings] {
+        const auto createdId = InstanceList::committedInstanceId(task);
+        if (createdId.isEmpty())
+            return;
+        auto installedIds = QJsonDocument::fromJson(settings->get("PhantomVanillaInstances").toString().toUtf8()).object();
+        installedIds.insert(id, createdId);
+        settings->set("PhantomVanillaInstances", QString::fromUtf8(QJsonDocument(installedIds).toJson(QJsonDocument::Compact)));
+        QTimer::singleShot(0, this, [this, createdId] {
+            playLibraryInstance(APPLICATION->instances()->getInstanceById(createdId));
         });
     });
     m_phantomHome->showLibrary();

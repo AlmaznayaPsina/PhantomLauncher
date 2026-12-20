@@ -1,9 +1,15 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <functional>
+
+#include <QCache>
+#include <QDeadlineTimer>
 #include <QHash>
+#include <QSet>
 #include <QPointer>
 #include <QPixmap>
 #include <QStringList>
@@ -11,7 +17,6 @@
 
 namespace PhantomMotion { class Tween; }
 
-class DiscoverPage;
 class QTimer;
 class QLabel;
 class QListWidget;
@@ -54,8 +59,8 @@ class PhantomLibrary final : public QWidget {
     Q_OBJECT
 
    public:
-    PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent = nullptr);
-    void setCoverLoader(DiscoverPage* page);
+    using CoverLoader = std::function<void(const QString&, const QString&, std::function<void(QPixmap)>)>;
+    PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent = nullptr, CoverLoader coverLoader = {});
     void setBannerRoot(const QString& dataRoot);
     void addInstanceActions(const QList<QAction*>& actions);
     void setSelectedInstance(const QString& id);
@@ -85,8 +90,10 @@ class PhantomLibrary final : public QWidget {
     QWidget* worldPanel(MinecraftInstance* instance);
     QWidget* settingsPanel(MinecraftInstance* instance);
     void diagnostics();
-    QPointer<DiscoverPage> m_loader;
-    QHash<QString, QPixmap> m_originals;
+    CoverLoader m_loadCover;
+    QCache<QString, QPixmap> m_originals{ 128 };
+    QSet<QString> m_pendingCovers;
+    QCache<QString, QDeadlineTimer> m_coverFailures{ 128 };
     QHash<QString, QPixmap> m_custom;
     QPointer<MinecraftInstance> m_bound;
     QList<QLabel*> m_stats;

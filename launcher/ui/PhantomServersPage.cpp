@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomServersPage.h"
@@ -23,6 +24,7 @@
 #include <QImageReader>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QLocale>
 #include <QComboBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -236,7 +238,7 @@ PhantomServersPage::PhantomServersPage(const QString& dataRoot, QWidget* parent,
         if (m_tabs->currentIndex() == Custom)
             edit();
         else
-            refreshCatalog();
+            refreshCatalog(true);
     });
     const auto reset = [this] {
         m_visibleLimit = pageSize;
@@ -314,6 +316,8 @@ void PhantomServersPage::showEvent(QShowEvent* event)
         (m_offlineFilter || QDateTime::currentSecsSinceEpoch() - m_publicLoadedAt >= cacheFreshSeconds);
     if (!m_loaded || publicExpired)
         refreshCatalog();
+    else if (!m_iconFailures.isEmpty())
+        rebuild();
     if (m_tabs->currentIndex() == Catalog && (m_reply || m_localJob))
         showLoading();
     fetchIcons();
@@ -388,12 +392,12 @@ QString PhantomServersPage::selectedVersion() const
     return m_version->currentText().trimmed();
 }
 
-void PhantomServersPage::refreshCatalog()
+void PhantomServersPage::refreshCatalog(bool force)
 {
     delete std::exchange(m_publicJob, nullptr);
     m_loaded = true;
     if (publicCatalog()) {
-        requestPublicPage(1);
+        requestPublicPage(force ? m_page : 1, force);
         return;
     }
     if (m_reply) {
@@ -473,8 +477,10 @@ void PhantomServersPage::refreshCatalog()
     showLoading();
 }
 
-void PhantomServersPage::requestPublicPage(int page)
+void PhantomServersPage::requestPublicPage(int page, bool force)
 {
+    if (force && (m_publicJob || m_searchDelay->isActive()))
+        return;
     m_searchDelay->stop();
     if (m_reply) {
         auto* old = std::exchange(m_reply, nullptr);
@@ -489,11 +495,18 @@ void PhantomServersPage::requestPublicPage(int page)
     m_publicJob = new QObject(this);
     m_loaded = true;
     m_catalogMessage = tr("Загрузка каталога MinecraftServe.rs…");
-    fetchPublic(url, page, m_publicJob, [this, page](PublicPage result, QString error) {
+    fetchPublic(url, page, m_publicJob, [this, page, force](PublicPage result, QString error) {
         std::exchange(m_publicJob, nullptr)->deleteLater();
         if (!error.isEmpty()) {
-            if (result.stale) {
-                m_catalogMessage = error;
+            if (force && !m_catalog.isEmpty()) {
+                const auto updated = QDateTime::fromSecsSinceEpoch(m_publicLoadedAt);
+                m_catalogMessage = error + tr(" Показаны предыдущие данные. Последнее обновление: %1.")
+                                               .arg(QLocale().toString(updated, QLocale::ShortFormat));
+                rebuild();
+            } else if (result.stale) {
+                const auto updated = QDateTime::fromSecsSinceEpoch(result.fetchedAt);
+                m_catalogMessage = error + tr(" Показана сохранённая страница. Последнее обновление: %1.")
+                                               .arg(QLocale().toString(updated, QLocale::ShortFormat));
                 showPublicPage(std::move(result), page, false);
             } else {
                 catalogError(error);
@@ -501,21 +514,22 @@ void PhantomServersPage::requestPublicPage(int page)
             return;
         }
         m_catalogMessage.clear();
-        m_publicLoadedAt = QDateTime::currentSecsSinceEpoch();
         showPublicPage(std::move(result), page, false);
-    });
+    }, force);
     if (m_publicJob)
         showLoading();
 }
 
-void PhantomServersPage::fetchPublic(const QUrl& url, int page, QObject* job, PageCallback done)
+void PhantomServersPage::fetchPublic(const QUrl& url, int page, QObject* job, PageCallback done, bool force)
 {
     std::optional<PublicPage> saved;
     QFile cached(catalogCachePath(m_catalogCache, url));
     if (cached.open(QIODevice::ReadOnly)) {
         saved = readPublicPage(cached.read(maxCatalogBytes + 1), page);
-        const auto age = QFileInfo(cached).lastModified().secsTo(QDateTime::currentDateTime());
-        if (saved && age >= 0 && age < cacheFreshSeconds) {
+        if (saved)
+            saved->fetchedAt = QFileInfo(cached).lastModified().toSecsSinceEpoch();
+        const auto age = saved ? QDateTime::currentSecsSinceEpoch() - saved->fetchedAt : cacheFreshSeconds;
+        if (!force && saved && age >= 0 && age < cacheFreshSeconds) {
             done(std::move(*saved), {});
             return;
         }
@@ -523,15 +537,21 @@ void PhantomServersPage::fetchPublic(const QUrl& url, int page, QObject* job, Pa
     const auto fail = [saved, done](QString message) {
         auto result = saved.value_or(PublicPage{});
         result.stale = saved.has_value();
-        if (result.stale)
-            message += tr(" Показана сохранённая страница.");
         done(std::move(result), message);
     };
-    if (QDateTime::currentSecsSinceEpoch() < m_retryAt) {
+    if (!m_retryAfter.hasExpired()) {
         fail(tr("MinecraftServe.rs ограничил запросы. Повторите позже."));
         return;
     }
+    if (force && !m_refreshCooldown.hasExpired()) {
+        fail(tr("Повторите обновление через несколько секунд."));
+        return;
+    }
+    if (force)
+        m_refreshCooldown = QDeadlineTimer(3000);
     QNetworkRequest request(url);
+    if (force)
+        request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("User-Agent", "PhantomLauncher");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
@@ -556,10 +576,11 @@ void PhantomServersPage::fetchPublic(const QUrl& url, int page, QObject* job, Pa
                 const auto date = QDateTime::fromString(QString::fromLatin1(retryAfter), Qt::RFC2822Date);
                 delay = date.isValid() ? QDateTime::currentDateTimeUtc().secsTo(date) : cacheFreshSeconds;
             }
-            m_retryAt = QDateTime::currentSecsSinceEpoch() + qBound(qint64(1), delay, qint64(86400));
+            m_retryAfter = QDeadlineTimer(1000 * qBound(qint64(1), delay, qint64(86400)));
             fail(tr("MinecraftServe.rs ограничил запросы. Повторите позже."));
         } else if (ok && status == 200) {
             if (auto result = readPublicPage(payload, page)) {
+                result->fetchedAt = QDateTime::currentSecsSinceEpoch();
                 cacheCatalog(m_catalogCache, url, payload);
                 done(std::move(*result), {});
             } else {
@@ -582,16 +603,23 @@ void PhantomServersPage::catalogError(const QString& message)
     if (first.open(QIODevice::ReadOnly)) {
         if (auto saved = readPublicPage(first.read(maxCatalogBytes + 1), 1)) {
             m_catalogMessage += tr(" Поиск и фильтры применены к сохранённой первой странице.");
+            saved->fetchedAt = QFileInfo(first).lastModified().toSecsSinceEpoch();
             showPublicPage(std::move(*saved), 1, true);
             return;
         }
     }
-    showPublicPage({}, 1, false);
+    if (m_catalog.isEmpty())
+        showPublicPage({}, 1, false);
+    else {
+        m_offlineFilter = true;
+        rebuild();
+    }
 }
 
 void PhantomServersPage::showPublicPage(PublicPage result, int page, bool offlineFilter)
 {
     m_catalog = std::move(result.entries);
+    m_publicLoadedAt = result.fetchedAt;
     m_page = page;
     m_pages = result.pages;
     m_total = result.total;
@@ -821,10 +849,11 @@ void PhantomServersPage::loadIcon(const QUrl& url, QLabel* label)
     if (url.isEmpty())
         return;
     if (const auto* cached = m_remoteIcons.object(url)) {
-        if (!cached->isNull())
-            label->setPixmap(*cached);
+        label->setPixmap(*cached);
         return;
     }
+    if (const auto* cooldown = m_iconFailures.object(url); cooldown && !cooldown->hasExpired())
+        return;
     if (!m_iconLabels.contains(url)) {
         if (m_iconLabels.size() >= 64)
             return;
@@ -879,7 +908,12 @@ void PhantomServersPage::fetchIcons()
                 if (label && !image.isNull())
                     label->setPixmap(image);
             }
-            m_remoteIcons.insert(url, new QPixmap(image));
+            if (image.isNull()) {
+                m_iconFailures.insert(url, new QDeadlineTimer(5000));
+            } else {
+                m_iconFailures.remove(url);
+                m_remoteIcons.insert(url, new QPixmap(image));
+            }
             reply->deleteLater();
             --m_activeIcons;
             fetchIcons();

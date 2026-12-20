@@ -1,0 +1,24 @@
+{
+  "page": 1,
+  "pages": 1,
+  "total": 1,
+  "servers": [
+    {
+      "name": "Survival test server",
+      "host": "survival.example",
+      "port": 25565,
+      "edition": "java",
+      "online": true,
+      "tags": [
+        "survival"
+      ],
+      "players": {
+        "online": 24,
+        "max": 49
+      },
+      "votes": {
+        "month": 0
+      }
+    }
+  ]
+}

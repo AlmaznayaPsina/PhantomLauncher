@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-20.
 # Modified by Phantom Launcher on 2026-12-13.
 # Modified by Phantom Launcher on 2026-12-10.
 project(tests)
@@ -28,6 +29,7 @@ set(TEST_SOURCES
     CatPack_test.cpp
     XmlLogs_test.cpp
     Commandline_test.cpp
+    AccountStorage_test.cpp
     PhantomHome_test.cpp
     PhantomSkinStore_test.cpp
     PhantomServers_test.cpp
@@ -70,4 +72,4 @@ discover_tests(
 )
 ]]#
 
-set_tests_properties(PhantomHome PhantomServers Discover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1")
+set_tests_properties(AccountStorage PhantomHome PhantomServers Discover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1")

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -97,7 +98,6 @@ class AccountList : public QAbstractListModel {
     void setListFilePath(QString path, bool autosave = false);
 
     bool loadList();
-    bool loadV3(QJsonObject& root);
     bool saveList();
 
     MinecraftAccountPtr defaultAccount() const;
@@ -111,8 +111,14 @@ class AccountList : public QAbstractListModel {
     void endActivity();
 
    private:
+    bool storageFailure(const QString& reason);
+
+    QByteArray m_lastRead;
+    bool m_storageReady = false;
+    bool m_fileWasMissing = false;
     uint32_t m_activityCount = 0;
    signals:
+    void storageError(const QString& reason, const QString& path);
     void listChanged();
     void listActivityChanged();
     void defaultAccountChanged();

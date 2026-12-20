@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  Prism Launcher - Minecraft Launcher
@@ -989,6 +990,8 @@ class InstanceStaging : public Task {
 
     ~InstanceStaging() override = default;
 
+    QString committedInstanceId() const { return m_committedId; }
+
     // FIXME/TODO: add ability to abort during instance commit retries
     bool abort() override
     {
@@ -1037,7 +1040,8 @@ class InstanceStaging : public Task {
     void commitWithRetry()
     {
         const unsigned sleepTime = m_backoff();
-        if (m_parent->commitStagedInstance(m_stagingPath, *m_child, m_child->group())) {
+        m_committedId = m_parent->commitStagedInstance(m_stagingPath, *m_child, m_child->group());
+        if (!m_committedId.isEmpty()) {
             m_backoffTimer.stop();
             emitSucceeded();
             return;
@@ -1074,6 +1078,7 @@ class InstanceStaging : public Task {
      */
     ExponentialSeries m_backoff;
     QString m_stagingPath;
+    QString m_committedId;
     std::unique_ptr<InstanceTask> m_child;
     QTimer m_backoffTimer;
 };
@@ -1082,6 +1087,12 @@ class InstanceStaging : public Task {
 Task* InstanceList::wrapInstanceTask(InstanceTask* task)
 {
     return new InstanceStaging(this, task, m_globalSettings);
+}
+
+QString InstanceList::committedInstanceId(const Task* task)
+{
+    const auto* staging = dynamic_cast<const InstanceStaging*>(task);
+    return staging ? staging->committedInstanceId() : QString();
 }
 
 QString InstanceList::getStagedInstancePath(const QString& targetDir)
@@ -1117,7 +1128,7 @@ QString InstanceList::getStagedInstancePath(const QString& targetDir)
     return result;
 }
 
-bool InstanceList::commitStagedInstance(const QString& path, const InstanceTask& instanceTask, QString groupName)
+QString InstanceList::commitStagedInstance(const QString& path, const InstanceTask& instanceTask, QString groupName)
 {
     if (groupName.isEmpty() && !groupName.isNull()) {
         groupName = QString();
@@ -1133,7 +1144,7 @@ bool InstanceList::commitStagedInstance(const QString& path, const InstanceTask&
     }
     if (!targetDir.isEmpty() && !m_instDirs.contains(targetDir)) {
         qCritical() << "Target directory" << targetDir << "for instance is no longer configured or accessible";
-        return false;
+        return {};
     }
     if (targetDir.isEmpty()) {
         targetDir = primaryDir();
@@ -1145,7 +1156,8 @@ bool InstanceList::commitStagedInstance(const QString& path, const InstanceTask&
         instID = FS::DirNameFromString(instanceTask.modifiedName(), m_instDirs);
     }
 
-    Q_ASSERT(!instID.isEmpty());
+    if (instID.isEmpty())
+        return {};
 
     {
         WatchLock lock(m_watcher, targetDir);
@@ -1154,12 +1166,12 @@ bool InstanceList::commitStagedInstance(const QString& path, const InstanceTask&
         if (shouldOverride) {
             if (!FS::overrideFolder(destination, path)) {
                 qWarning() << "Failed to override" << path << "to" << destination;
-                return false;
+                return {};
             }
         } else {
             if (!FS::move(path, destination)) {
                 qWarning() << "Failed to move" << path << "to" << destination;
-                return false;
+                return {};
             }
 
             m_instanceGroupIndex[instID] = groupName;
@@ -1174,7 +1186,7 @@ bool InstanceList::commitStagedInstance(const QString& path, const InstanceTask&
     }
 
     saveGroupList();
-    return true;
+    return instID;
 }
 
 int64_t InstanceList::getTotalPlayTime()

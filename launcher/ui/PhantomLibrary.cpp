@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
@@ -9,7 +10,6 @@
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QGridLayout>
-#include "DiscoverPage.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include <QDateTime>
 #include <QDialog>
@@ -204,34 +204,40 @@ QString coverFile(const MinecraftInstance& instance)
 
 } // namespace
 
-void PhantomLibrary::setCoverLoader(DiscoverPage* page)
-{
-    m_loader = page;
-}
-
 void PhantomLibrary::requestCover(MinecraftInstance* instance)
 {
     const auto id = instance->getManagedPackID();
     const auto type = instance->getManagedPackType();
     const auto key = type + '/' + id;
-    if (!APPLICATION_DYN || !m_loader || id.isEmpty() || m_originals.contains(key))
+    if (!m_loadCover || id.isEmpty() || (type != "modrinth" && type != "flame")
+        || m_originals.contains(key) || m_pendingCovers.contains(key))
         return;
-    if (type != "modrinth" && !(type == "flame" && APPLICATION->capabilities().testFlag(Application::SupportsFlame)))
+    if (type == "flame" && APPLICATION_DYN && !APPLICATION->capabilities().testFlag(Application::SupportsFlame))
         return;
-    m_originals.insert(key, {});
-    auto [job, project] = type == "flame" ? FlameAPI::get().getProjectTask(id, false, false)
-                                          : ModrinthAPI::get().getProjectTask(id, false, false);
-    auto* lifetime = new QObject(this);
-    connect(job.get(), &Task::finished, lifetime, [this, lifetime, job, project, key] {
-        lifetime->deleteLater();
-        if (job->wasSuccessful() && m_loader)
-            PhantomPackCatalog::loadCover(*project, this, [this, key](const QPixmap& image) {
-                m_originals[key] = image;
-                if (isVisible())
-                    refresh();
-            });
+    if (const auto* cooldown = m_coverFailures.object(key); cooldown && !cooldown->hasExpired())
+        return;
+    m_pendingCovers.insert(key);
+    const auto complete = [this, key](const QPixmap& image) {
+        m_pendingCovers.remove(key);
+        if (image.isNull()) {
+            m_coverFailures.insert(key, new QDeadlineTimer(5000));
+            return;
+        }
+        m_coverFailures.remove(key);
+        m_originals.insert(key, new QPixmap(image));
+        for (int row = 0; row < m_list->count(); ++row) {
+            auto* item = m_list->item(row);
+            auto* installed = m_instances->getInstanceById(item->data(Qt::UserRole).toString());
+            if (installed && installed->getManagedPackType() + '/' + installed->getManagedPackID() == key)
+                item->setIcon(QIcon(cover(installed)));
+        }
+        if (auto* installed = selected(); installed && installed->getManagedPackType() + '/' + installed->getManagedPackID() == key)
+            refreshDetails();
+    };
+    m_loadCover(type, id, [library = QPointer<PhantomLibrary>(this), complete](QPixmap image) {
+        if (library)
+            QTimer::singleShot(0, library.data(), [complete, image = std::move(image)] { complete(image); });
     });
-    job->start();
 }
 
 QPixmap PhantomLibrary::cover(MinecraftInstance* instance)
@@ -249,16 +255,30 @@ QPixmap PhantomLibrary::cover(MinecraftInstance* instance)
     if (APPLICATION_DYN && key != "default" && key != "grass" && key != "modrinth" && key != "flame" && APPLICATION->icons()->getIconIndex(key) >= 0)
         return APPLICATION->icons()->getIcon(key).pixmap(96,96);
     requestCover(instance);
-    const auto original = m_originals.value(instance->getManagedPackType() + '/' + instance->getManagedPackID());
-    if (!original.isNull())
-        return original;
+    if (const auto* original = m_originals.object(instance->getManagedPackType() + '/' + instance->getManagedPackID()))
+        return *original;
     const auto logo = QIcon(":/phantom.svg").pixmap(48,48);
     return logo.isNull() ? PhantomVisuals::icon(PhantomVisuals::Icon::Library).pixmap(48,48) : logo;
 }
 
-PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent)
-    : QWidget(parent), m_instances(instances), m_settings(settings)
+PhantomLibrary::PhantomLibrary(InstanceList* instances, SettingsObject* settings, QWidget* parent, CoverLoader coverLoader)
+    : QWidget(parent), m_loadCover(std::move(coverLoader)), m_instances(instances), m_settings(settings)
 {
+    if (!m_loadCover && APPLICATION_DYN) {
+        m_loadCover = [this](const QString& type, const QString& id, const std::function<void(QPixmap)>& complete) {
+            auto [job, project] = type == "flame" ? FlameAPI::get().getProjectTask(id, false, false)
+                                                  : ModrinthAPI::get().getProjectTask(id, false, false);
+            auto* lifetime = new QObject(this);
+            connect(job.get(), &Task::finished, lifetime, [this, lifetime, job, project, complete] {
+                lifetime->deleteLater();
+                if (job->wasSuccessful())
+                    PhantomPackCatalog::loadCover(*project, this, complete);
+                else
+                    complete({});
+            });
+            job->start();
+        };
+    }
     setObjectName("phantomLibrary");
     m_favorites = readIds(settings->get("PhantomLibraryFavorites"));
     m_order = readIds(settings->get("PhantomLibraryOrder"));
@@ -538,6 +558,8 @@ void PhantomLibrary::showEvent(QShowEvent* event)
     if (m_libraryDirty) {
         refresh();
         scanSizes();
+    } else if (!m_coverFailures.isEmpty()) {
+        refresh();
     } else {
         refreshLaunch();
     }
@@ -749,7 +771,6 @@ void PhantomLibrary::startInstallation(Task* task, const QString& name, const QS
     }
     connect(task, &Task::finished, this, [this, task] {
         const bool installed = task->wasSuccessful();
-        const auto completedName = m_installName;
         if (installed) {
             m_launchMessage.clear();
         } else if (task->getState() == Task::State::AbortedByUser) {
@@ -764,16 +785,9 @@ void PhantomLibrary::startInstallation(Task* task, const QString& name, const QS
         m_installGame.clear();
         m_installLoader.clear();
         if (m_selectedId == QString::fromLatin1(InstallSelectionId)) {
-            m_selectedId.clear();
-            if (installed) {
-                for (int i = 0; i < m_instances->count(); ++i) {
-                    auto* instance = m_instances->at(i);
-                    if (instance->name() == completedName) {
-                        m_selectedId = instance->id();
-                        break;
-                    }
-                }
-            }
+            m_selectedId = InstanceList::committedInstanceId(task);
+            if (!m_selectedId.isEmpty())
+                emit instanceSelected(m_selectedId);
         }
         setProgressTask(nullptr);
         task->deleteLater();

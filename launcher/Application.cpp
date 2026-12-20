@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-FileCopyrightText: 2022 Sefa Eyeoglu <contact@scrumplex.net>
@@ -821,6 +822,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("InstRenamingMode", "AskEverytime");
         m_settings->registerSetting("EditInstanceOnDoubleClick", false);
         m_settings->registerSetting("SelectedInstance", QString());
+        m_settings->registerSetting("PhantomVanillaInstances", QString());
 
         // Window state and geometry
         m_settings->registerSetting("MainWindowState", "");
@@ -1013,8 +1015,14 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_accounts.reset(new AccountList(this));
         qInfo() << "Loading accounts...";
         m_accounts->setListFilePath("accounts.json", true);
-        m_accounts->loadList();
-        m_accounts->fillQueue();
+        connect(m_accounts.get(), &AccountList::storageError, this, [this](const QString& reason, const QString& path) {
+            QMessageBox::warning(m_mainWindow, tr("Account storage"),
+                                 tr("%1\n\nAccount changes cannot be saved in this session. Close Phantom Launcher, keep a copy of "
+                                    "the original file, and restore a known-good accounts.json from accounts.json.bak or another backup. "
+                                    "If the issue is permissions, correct them and restart.\n\n%2").arg(reason, QDir::toNativeSeparators(path)));
+        }, Qt::QueuedConnection);
+        if (m_accounts->loadList())
+            m_accounts->fillQueue();
         qInfo() << "<> Accounts loaded.";
     }
 
@@ -1239,6 +1247,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
 bool Application::updaterEnabled()
 {
+#if defined(Q_OS_WIN)
+    if (!PhantomDataPaths::portableDirectory(m_rootPath).isEmpty())
+        return false;
+#endif
 #if defined(Q_OS_MACOS)
     return BuildConfig.UPDATER_ENABLED;
 #else

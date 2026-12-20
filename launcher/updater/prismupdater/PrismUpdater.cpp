@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-FileCopyrightText: 2022 Rachel Powers <508861+Ryex@users.noreply.github.com>
 // Modified by Phantom Launcher on 2026-12-10.
 //
@@ -126,6 +127,13 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
         FS::updateTimestamp(m_rootPath);
 #endif
     }
+
+#ifdef Q_OS_WIN
+    if (!PhantomDataPaths::portableDirectory(m_rootPath).isEmpty()) {
+        showFatalErrorMessage(tr("Portable updates"), tr("Update this portable installation manually. See UPDATE-PORTABLE.md."));
+        return;
+    }
+#endif
 
     QString adjustedBy;
     // change folder

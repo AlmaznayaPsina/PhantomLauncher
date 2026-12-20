@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
@@ -139,6 +140,27 @@ class InstallationCardProbe final : public Task {
         setAbortButtonText(QStringLiteral("Cancel"));
         emit progress(97, 100);
     }
+};
+
+class StagedInstallationProbe final : public InstanceTask {
+   public:
+    void finish()
+    {
+        QFile config(QDir(m_stagingPath).filePath("instance.cfg"));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        QVERIFY(config.write("name=Duplicate\n") > 0);
+        config.close();
+        emitSucceeded();
+    }
+
+    bool abort() override
+    {
+        emitAborted();
+        return true;
+    }
+
+   private:
+    void executeTask() override { setAbortable(true); }
 };
 
 class PreparationProbe final : public InstanceTask {
@@ -698,6 +720,111 @@ class PhantomHomeTest : public QObject {
         QTRY_VERIFY(emptyBanner->isVisible());
     }
 
+    void installationUsesCommittedId_data()
+    {
+        QTest::addColumn<bool>("changeSelection");
+        QTest::addColumn<bool>("cancel");
+        QTest::newRow("duplicate display name") << false << false;
+        QTest::newRow("selection changes during install") << true << false;
+        QTest::newRow("cancel") << true << true;
+    }
+
+    void installationUsesCommittedId()
+    {
+        QFETCH(bool, changeSelection);
+        QFETCH(bool, cancel);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        for (const auto& id : { QStringLiteral("Duplicate"), QStringLiteral("other") }) {
+            QVERIFY(QDir(root.path()).mkdir(id));
+            QFile config(root.filePath(id + "/instance.cfg"));
+            QVERIFY(config.open(QIODevice::WriteOnly));
+            QVERIFY(config.write("name=Duplicate\n") > 0);
+        }
+        INISettingsObject settings(root.filePath("launcher.cfg"));
+        settings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
+        settings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
+        settings.registerSetting("PhantomLibraryManualSort", false);
+        InstanceList instances(&settings, { root.path() });
+        QCOMPARE(instances.loadList(), InstanceList::NoError);
+        QCOMPARE(instances.count(), 2);
+
+        PhantomLibrary library(&instances, &settings);
+        library.show();
+        auto* creation = new StagedInstallationProbe;
+        creation->setName("Duplicate");
+        auto* task = instances.wrapInstanceTask(creation);
+        QString committedId;
+        connect(task, &Task::succeeded, &library, [&] { committedId = InstanceList::committedInstanceId(task); });
+        library.startInstallation(task, "Duplicate");
+        QTRY_VERIFY(creation->isRunning());
+        if (changeSelection)
+            library.setSelectedInstance("other");
+        if (cancel)
+            QVERIFY(task->abort());
+        else
+            creation->finish();
+        QTRY_VERIFY(!library.installationActive());
+        if (cancel) {
+            QVERIFY(committedId.isEmpty());
+            QCOMPARE(instances.count(), 2);
+        } else {
+            QCOMPARE(committedId, QStringLiteral("Duplicate(1)"));
+            QCOMPARE(instances.count(), 3);
+            QVERIFY(instances.getInstanceById(committedId));
+        }
+        auto* list = library.findChild<QListWidget*>("phantomLibraryList");
+        QVERIFY(list && list->currentItem());
+        QCOMPARE(list->currentItem()->data(Qt::UserRole).toString(), changeSelection ? QStringLiteral("other") : committedId);
+    }
+
+    void libraryCoverRecovers()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkdir("pack"));
+        QFile config(root.filePath("pack/instance.cfg"));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        QVERIFY(config.write("name=Pack\nManagedPack=true\nManagedPackType=modrinth\nManagedPackID=pack-id\n") > 0);
+        config.close();
+        INISettingsObject settings(root.filePath("launcher.cfg"));
+        settings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
+        settings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
+        settings.registerSetting("PhantomLibraryManualSort", false);
+        InstanceList instances(&settings, { root.path() });
+        QCOMPARE(instances.loadList(), InstanceList::NoError);
+        int requests = 0;
+        PhantomLibrary library(&instances, &settings, nullptr,
+                               [&](const QString& provider, const QString& id, const std::function<void(QPixmap)>& done) {
+            QCOMPARE(provider, QStringLiteral("modrinth"));
+            QCOMPARE(id, QStringLiteral("pack-id"));
+            ++requests;
+            QPixmap image;
+            if (requests > 1) {
+                image = QPixmap(24, 24);
+                image.fill(Qt::red);
+            }
+            done(image);
+        });
+        library.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(requests, 1);
+        library.hide();
+        library.show();
+        QCOMPARE(requests, 1);
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            library.hide();
+            library.show();
+            return requests == 2;
+        })(), 7000);
+        auto* list = library.findChild<QListWidget*>("phantomLibraryList");
+        QVERIFY(list && list->item(0));
+        QTRY_COMPARE(list->item(0)->icon().pixmap(24, 24).toImage().pixelColor(12, 12), QColor(Qt::red));
+        library.hide();
+        library.show();
+        QCOMPARE(requests, 2);
+    }
+
     void worldSafety()
     {
         QTemporaryDir root;
@@ -1207,8 +1334,9 @@ class PhantomHomeTest : public QObject {
             QApplication::setPalette(DarkTheme().colorScheme());
         }
         QJsonObject snapshot;
-        if (!captureDir.isEmpty()) {
-            QFile snapshotFile(qEnvironmentVariable("PHANTOM_MODRINTH_SNAPSHOT"));
+        const auto snapshotPath = qEnvironmentVariable("PHANTOM_MODRINTH_SNAPSHOT");
+        if (!captureDir.isEmpty() && !snapshotPath.isEmpty()) {
+            QFile snapshotFile(snapshotPath);
             QVERIFY2(snapshotFile.open(QIODevice::ReadOnly), qPrintable(snapshotFile.errorString()));
             snapshot = QJsonDocument::fromJson(snapshotFile.readAll()).object();
             QVERIFY(!snapshot.isEmpty());
