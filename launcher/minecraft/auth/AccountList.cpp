@@ -38,6 +38,7 @@
 #include "AccountData.h"
 #include "tasks/Task.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QFile>
 #include <QIODevice>
@@ -432,8 +433,14 @@ bool readAccountFile(const QString& path, QByteArray& contents, bool& missing)
     canReadDirectory = canReadDirectory && directory.isExecutable();
 #endif
     missing = canReadDirectory && !info.exists() && !info.isSymLink();
-    if (missing)
-        return true;
+    if (missing) {
+        const auto entries = QDir(directory.absoluteFilePath()).entryList(QDir::AllEntries | QDir::Hidden | QDir::System);
+#ifdef Q_OS_WIN
+        return !entries.contains(info.fileName(), Qt::CaseInsensitive);
+#else
+        return !entries.contains(info.fileName());
+#endif
+    }
     if (!info.isFile() || !info.isReadable())
         return false;
     QFile file(path);

@@ -151,8 +151,8 @@ jobs:
           cmake --install build --config $env:BUILD_TYPE --prefix $destination --component portable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item LICENSE,COPYING.md,ASSET_CREDITS.md,UPDATE-PORTABLE.md $destination
-          $updater = Join-Path $destination 'PhantomLauncher_updater.exe'
-          if (Test-Path -LiteralPath $updater) { Remove-Item -LiteralPath $updater -ErrorAction Stop }
+          Get-ChildItem -LiteralPath $destination -File -Filter '*_updater.*' |
+            Remove-Item -ErrorAction Stop
           Copy-Item -Recurse program_info/phantom-banners (Join-Path $destination 'banners-example')
           foreach ($file in 'PhantomLauncher.exe','portable.txt','platforms/qwindows.dll') {
             if (!(Test-Path -LiteralPath (Join-Path $destination $file) -PathType Leaf)) {

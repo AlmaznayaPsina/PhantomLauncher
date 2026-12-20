@@ -397,7 +397,7 @@ void PhantomServersPage::refreshCatalog(bool force)
     delete std::exchange(m_publicJob, nullptr);
     m_loaded = true;
     if (publicCatalog()) {
-        requestPublicPage(force ? m_page : 1, force);
+        requestPublicPage(force && !m_searchDelay->isActive() ? m_page : 1, force);
         return;
     }
     if (m_reply) {
@@ -479,7 +479,7 @@ void PhantomServersPage::refreshCatalog(bool force)
 
 void PhantomServersPage::requestPublicPage(int page, bool force)
 {
-    if (force && (m_publicJob || m_searchDelay->isActive()))
+    if (force && m_publicJob)
         return;
     m_searchDelay->stop();
     if (m_reply) {
