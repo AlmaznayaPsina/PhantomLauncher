@@ -40,6 +40,8 @@ private:
     QList<QPushButton*> m_tags;
     QComboBox *m_band, *m_theme, *m_priority, *m_version;
     QBoxLayout* m_fields;
+    QBoxLayout* m_formActions;
+    QBoxLayout* m_resultActions;
     QGridLayout* m_resultCards;
     QWidget *m_form, *m_results;
     QLabel* m_versionHint;

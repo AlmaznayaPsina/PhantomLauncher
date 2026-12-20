@@ -98,13 +98,14 @@ ServerDiscoverPage::ServerDiscoverPage(PhantomServersPage* catalog) : m_catalog(
     auto* results = new QVBoxLayout(m_results);
     results->setContentsMargins(16, 16, 16, 16);
     results->setSpacing(10);
-    auto* toolbar = new QHBoxLayout;
-    toolbar->addWidget(PhantomVisuals::label(tr("Результаты"), "phantomTitle"), 1);
+    m_resultActions = new QHBoxLayout;
+    m_resultActions->setSpacing(PhantomVisuals::resultGap);
+    m_resultActions->addWidget(PhantomVisuals::label(tr("Результаты"), "phantomTitle"), 1);
     m_back = new PhantomMotion::Button(tr("Изменить фильтры"));
     m_back->setObjectName("phantomSecondary");
     m_back->setFixedHeight(PhantomVisuals::resultButtonHeight);
-    toolbar->addWidget(m_back);
-    results->addLayout(toolbar);
+    m_resultActions->addWidget(m_back);
+    results->addLayout(m_resultActions);
     m_resultCards = new QGridLayout;
     m_resultCards->setSpacing(PhantomVisuals::resultGap);
     results->addLayout(m_resultCards);
@@ -113,14 +114,14 @@ ServerDiscoverPage::ServerDiscoverPage(PhantomServersPage* catalog) : m_catalog(
     m_summary = PhantomVisuals::label({}, "serverDiscoverStatus");
     body->insertWidget(0, m_summary);
     m_summary->hide();
-    auto* actions = new QHBoxLayout;
-    actions->setContentsMargins(24, 6, 24, 10);
-    actions->addStretch();
+    auto* footer = new QWidget;
+    m_formActions = new QHBoxLayout(footer);
+    m_formActions->setContentsMargins(24, 6, 24, 10);
+    m_formActions->addStretch();
     m_search = new PhantomMotion::Button(tr("Подобрать серверы"));
     m_search->setObjectName("phantomPrimary");
-    m_search->setMinimumWidth(184);
-    actions->addWidget(m_search);
-    layout->addLayout(actions);
+    m_formActions->addWidget(m_search);
+    layout->addWidget(footer);
     connect(m_back, &QPushButton::clicked, this, [this] { showForm(true); });
     connect(m_search, &QPushButton::clicked, this, [this] { if (m_job) cancel(); else start(); });
     restore({});
@@ -202,9 +203,15 @@ Preferences ServerDiscoverPage::preferences() const
 
 void ServerDiscoverPage::showForm(bool form)
 {
+    auto* actions = form ? m_formActions : m_resultActions;
+    if (actions->indexOf(m_search) == -1)
+        actions->addWidget(m_search);
+    m_search->setMinimumWidth(form ? 184 : 0);
+    m_search->setFixedHeight(form ? m_search->sizeHint().height() : PhantomVisuals::resultButtonHeight);
+    m_search->show();
     m_form->setVisible(form);
     m_results->setVisible(!form);
-    m_back->setVisible(!form);
+    m_formActions->parentWidget()->setVisible(form);
     m_scroll->verticalScrollBar()->setValue(0);
     m_summary->hide();
 }
@@ -279,7 +286,7 @@ void ServerDiscoverPage::finish()
 
 void ServerDiscoverPage::layoutResults()
 {
-    m_columns = width() >= 1230 ? 2 : 1;
+    m_columns = width() >= 1230 && m_cards.size() > 1 ? 2 : 1;
     m_resultCards->setColumnStretch(0, 1);
     m_resultCards->setColumnStretch(1, m_columns == 2 ? 1 : 0);
     for (auto* card : m_cards)
@@ -292,6 +299,6 @@ void ServerDiscoverPage::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
     m_fields->setDirection(width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-    if ((width() >= 1230 ? 2 : 1) != m_columns)
+    if ((width() >= 1230 && m_cards.size() > 1 ? 2 : 1) != m_columns)
         layoutResults();
 }

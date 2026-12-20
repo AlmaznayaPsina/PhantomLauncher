@@ -855,7 +855,7 @@ QString styleSheet(bool light)
         QListView#phantomComboList::item { min-height: 26px; padding: 4px 8px; border-radius: 6px; }
         QListView#phantomComboList::item:hover:!selected { color: @text@; background: #2C2C38; }
         QListView#phantomComboList::item:selected { background: #30243F; color: #F1E8FF; }
-        QFrame#discoverCard, QFrame[discoverServerCard="true"] { background: #24242E; border: 1px solid #33333E; border-radius: %1px; }
+        QFrame#discoverCard, QFrame#phantomPanel[discoverServerCard="true"] { background: #24242E; border: 1px solid #33333E; border-radius: %1px; }
         QLabel#discoverImage { background: #18181F; color: @muted@; border-radius: 8px; }
         QLabel#discoverMatch { color: #E5CCFF; background: #352842; border-radius: 6px; padding: 4px 8px; }
         QPushButton#discoverViewMode { color: @text@; background: #252531; border: 1px solid transparent;
