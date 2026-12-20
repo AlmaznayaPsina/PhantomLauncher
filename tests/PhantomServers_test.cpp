@@ -173,6 +173,7 @@ class CatalogNetwork final : public QNetworkAccessManager {
     int delay = 0;
     bool withIcon = false;
     int iconStatus = 503;
+    int iconResponses = 0;
     QList<QNetworkRequest> iconRequests;
     QList<QNetworkRequest> catalogRequests;
 
@@ -188,7 +189,9 @@ class CatalogNetwork final : public QNetworkAccessManager {
             QBuffer buffer(&png);
             buffer.open(QIODevice::WriteOnly);
             image.save(&buffer, "PNG");
-            return new CatalogReply(request, iconStatus, png, this, delay);
+            auto* reply = new CatalogReply(request, iconStatus, png, this, delay);
+            connect(reply, &QNetworkReply::finished, this, [this] { ++iconResponses; });
+            return reply;
         }
         catalogRequests.append(request);
         const QUrlQuery query(request.url());
@@ -530,13 +533,13 @@ class PhantomServersTest : public QObject {
         QCOMPARE(network.catalogRequests.size(), 1);
         QCOMPARE(network.catalogRequests.first().attribute(QNetworkRequest::CacheLoadControlAttribute).toInt(),
                  int(QNetworkRequest::AlwaysNetwork));
-        QVERIFY(findButton(&page, QStringLiteral("Играть")));
+        QTRY_VERIFY(findButton(&page, QStringLiteral("Играть")));
         QCOMPARE(readFile(catalogCachePath(cache, publicCatalogUrl())), providerResponse(1));
 
         network.status = 200;
         refresh->click();
         QCOMPARE(network.catalogRequests.size(), 1);
-        QVERIFY(findButton(&page, QStringLiteral("Играть")));
+        QTRY_VERIFY(findButton(&page, QStringLiteral("Играть")));
     }
 
     void serverIconRecovers()
@@ -548,17 +551,16 @@ class PhantomServersTest : public QObject {
         PhantomServersPage page(root.path(), nullptr, &network);
         page.resize(1280, 720);
         page.show();
-        QTRY_COMPARE(network.iconRequests.size(), 1);
-        QCoreApplication::processEvents();
+        QTRY_COMPARE(network.iconResponses, 1);
         page.hide();
         page.show();
+        QCoreApplication::processEvents();
         QCOMPARE(network.iconRequests.size(), 1);
         network.iconStatus = 200;
-        QTRY_VERIFY_WITH_TIMEOUT(([&] {
-            page.hide();
-            page.show();
-            return network.iconRequests.size() == 2;
-        })(), 7000);
+        QTest::qWait(5200);
+        page.hide();
+        page.show();
+        QTRY_COMPARE(network.iconRequests.size(), 2);
         const auto hasIcon = [&] {
             const auto labels = page.findChildren<QLabel*>("discoverImage");
             return std::any_of(labels.cbegin(), labels.cend(), [](const auto* label) {

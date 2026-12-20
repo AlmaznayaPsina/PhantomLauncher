@@ -320,7 +320,6 @@ void PhantomServersPage::showEvent(QShowEvent* event)
         rebuild();
     if (m_tabs->currentIndex() == Catalog && (m_reply || m_localJob))
         showLoading();
-    fetchIcons();
 }
 
 void PhantomServersPage::hideEvent(QHideEvent* event)
