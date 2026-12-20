@@ -142,6 +142,20 @@ class InstallationCardProbe final : public Task {
     }
 };
 
+void registerInstanceSettings(INISettingsObject& settings)
+{
+    for (const auto* setting : { "ShowGameTime", "RecordGameTime", "PreLoadCommand", "PreLaunchCommand", "WrapperCommand",
+                                 "PostExitCommand", "ShowConsole", "AutoCloseConsole", "ShowConsoleOnError", "LogPrePostOutput",
+                                 "ConsoleMaxLines", "ConsoleOverflowStop", "JavaPath", "JvmArgs", "IgnoreJavaCompatibility",
+                                 "JavaSignature", "JavaArchitecture", "JavaRealArchitecture", "JavaVersion", "JavaVendor",
+                                 "LaunchMaximized", "MinecraftWinWidth", "MinecraftWinHeight", "MinMemAlloc", "PermGen",
+                                 "LowMemWarning", "UseNativeOpenAL", "CustomOpenALPath", "UseNativeGLFW", "CustomGLFWPath",
+                                 "UseNativeSDL", "CustomSDLPath", "EnableFeralGamemode", "EnableMangoHud", "UseDiscreteGpu",
+                                 "UseZink", "CloseAfterLaunch", "QuitAfterGameStop", "OnlineFixes", "Env" })
+        settings.registerSetting(setting);
+    settings.registerSetting("MaxMemAlloc", 4096);
+}
+
 class StagedInstallationProbe final : public InstanceTask {
    public:
     void finish()
@@ -745,6 +759,7 @@ class PhantomHomeTest : public QObject {
         settings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
         settings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
         settings.registerSetting("PhantomLibraryManualSort", false);
+        registerInstanceSettings(settings);
         InstanceList instances(&settings, { root.path() });
         QCOMPARE(instances.loadList(), InstanceList::NoError);
         QCOMPARE(instances.count(), 2);
@@ -791,6 +806,7 @@ class PhantomHomeTest : public QObject {
         settings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
         settings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
         settings.registerSetting("PhantomLibraryManualSort", false);
+        registerInstanceSettings(settings);
         InstanceList instances(&settings, { root.path() });
         QCOMPARE(instances.loadList(), InstanceList::NoError);
         int requests = 0;
@@ -1348,16 +1364,7 @@ class PhantomHomeTest : public QObject {
         librarySettings.registerSetting("PhantomLibraryFavorites", QStringLiteral("[]"));
         librarySettings.registerSetting("PhantomLibraryOrder", QStringLiteral("[]"));
         librarySettings.registerSetting("PhantomLibraryManualSort", false);
-        for (const auto* setting : { "ShowGameTime", "RecordGameTime", "PreLoadCommand", "PreLaunchCommand", "WrapperCommand",
-                                     "PostExitCommand", "ShowConsole", "AutoCloseConsole", "ShowConsoleOnError", "LogPrePostOutput",
-                                     "ConsoleMaxLines", "ConsoleOverflowStop", "JavaPath", "JvmArgs", "IgnoreJavaCompatibility",
-                                     "JavaSignature", "JavaArchitecture", "JavaRealArchitecture", "JavaVersion", "JavaVendor",
-                                     "LaunchMaximized", "MinecraftWinWidth", "MinecraftWinHeight", "MinMemAlloc", "PermGen",
-                                     "LowMemWarning", "UseNativeOpenAL", "CustomOpenALPath", "UseNativeGLFW", "CustomGLFWPath",
-                                     "UseNativeSDL", "CustomSDLPath", "EnableFeralGamemode", "EnableMangoHud", "UseDiscreteGpu",
-                                     "UseZink", "CloseAfterLaunch", "QuitAfterGameStop", "OnlineFixes", "Env" })
-            librarySettings.registerSetting(setting);
-        librarySettings.registerSetting("MaxMemAlloc", 4096);
+        registerInstanceSettings(librarySettings);
         librarySettings.set("JavaPath",QStringLiteral("C:/private/javaw.exe"));
         librarySettings.set("JavaVersion",QStringLiteral("21.0.5"));
         librarySettings.set("MinecraftWinWidth",854);
