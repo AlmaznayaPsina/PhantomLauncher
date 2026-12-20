@@ -17,12 +17,27 @@
 
 namespace PhantomMotion {
 namespace {
+QPixmap pageFrame(QWidget* widget)
+{
+    const auto ratio = widget->devicePixelRatioF();
+    QPixmap pixels(widget->size() * ratio);
+    if (pixels.isNull())
+        return {};
+    pixels.setDevicePixelRatio(ratio);
+    pixels.fill(QColor(PhantomVisuals::tone(PhantomVisuals::canvas)));
+    // QWidget::grab forces a palette window background, even for an
+    // unstyled page that normally shows the dark stack underneath it.
+    widget->render(&pixels, QPoint(), QRegion(), QWidget::DrawChildren);
+    return pixels;
+}
+
 class Veil final : public QWidget {
    public:
     explicit Veil(QWidget* parent) : QWidget(parent)
     {
         setObjectName("phantomPageVeil");
         setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_OpaquePaintEvent);
         setFocusPolicy(Qt::NoFocus);
         hide();
     }
@@ -35,7 +50,8 @@ class Veil final : public QWidget {
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        painter.fillRect(rect(), QColor(PhantomVisuals::tone(PhantomVisuals::canvas)));
+        if (outgoing.deviceIndependentSize().toSize() != size())
+            painter.fillRect(rect(), QColor(PhantomVisuals::tone(PhantomVisuals::canvas)));
         painter.drawPixmap(QPoint(), outgoing);
         painter.setOpacity(progress);
         painter.drawPixmap(QPoint(), incoming);
@@ -136,7 +152,7 @@ void Stack::showPage(QWidget* widget, const std::function<void()>& prepare)
     QPixmap outgoing;
     if (isVisible() && duration(page) && currentWidget()) {
         // A rapid switch starts from the frame already being displayed.
-        outgoing = overlay->isVisible() ? overlay->grab() : currentWidget()->grab();
+        outgoing = pageFrame(overlay->isVisible() ? overlay : currentWidget());
     }
     m_transition->settle();
     for (auto* parent = parentWidget(); parent; parent = parent->parentWidget()) {
@@ -156,7 +172,7 @@ void Stack::showPage(QWidget* widget, const std::function<void()>& prepare)
         return;
 
     // Blend two fixed frames while the new page keeps its final layout and focus.
-    overlay->incoming = widget->grab();
+    overlay->incoming = pageFrame(widget);
     if (overlay->incoming.isNull())
         return;
     overlay->outgoing = std::move(outgoing);

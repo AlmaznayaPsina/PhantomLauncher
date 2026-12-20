@@ -288,17 +288,31 @@ class ClosingPopup final : public QWidget {
             setWindowOpacity(value.toReal());
         });
         connect(m_motion, &QVariantAnimation::finished, this, &ClosingPopup::dismiss);
-        // Allocate the native surface before it is needed for the hand-off.
+        connect(m_motion, &PhantomMotion::Tween::modeChanged, this, [this] {
+            if (PhantomMotion::mode() == PhantomMotion::Off)
+                dismiss();
+        });
         winId();
     }
 
-    void start(const QRect& bounds, const QRegion& region, QPixmap pixels, qreal opacity)
+    void arm(const QRect& bounds, const QRegion& region)
     {
-        m_pixels = std::move(pixels);
+        m_motion->stop();
+        setWindowOpacity(0);
         setGeometry(bounds);
         windowHandle()->setMask(region);
-        setWindowOpacity(opacity);
+        m_pixels = {};
+        // Keep a mapped, transparent surface ready while the real popup is
+        // open. Showing it for the first time on close would wait for expose.
         show();
+        repaint();
+    }
+
+    bool isFading() const { return m_motion->state() == QAbstractAnimation::Running; }
+
+    void start(QPixmap pixels, qreal opacity)
+    {
+        m_pixels = std::move(pixels);
         repaint();
         m_motion->run(opacity, 0.0, PhantomMotion::popup, false, QEasingCurve::OutQuad);
     }
@@ -315,7 +329,10 @@ class ClosingPopup final : public QWidget {
     {
         QPainter painter(this);
         painter.setCompositionMode(QPainter::CompositionMode_Source);
-        painter.drawPixmap(QPoint(), m_pixels);
+        if (m_pixels.isNull())
+            painter.fillRect(rect(), Qt::transparent);
+        else
+            painter.drawPixmap(QPoint(), m_pixels);
     }
 
    private:
@@ -363,11 +380,8 @@ class Popup final : public QObject {
         if (!supportsPopupOpacity())
             return;
 
-        if (activeClosingPopup && activeClosingPopup != m_closing)
+        if (activeClosingPopup && activeClosingPopup != m_closing && activeClosingPopup->isFading())
             activeClosingPopup->dismiss();
-        auto* owner = m_window->parentWidget();
-        if (!m_closing && owner && PhantomMotion::duration(PhantomMotion::popup))
-            m_closing = new ClosingPopup(owner->window());
         // Hide the native pixels until Qt finishes sizing and painting the popup.
         m_window->setWindowOpacity(0);
     }
@@ -396,11 +410,10 @@ class Popup final : public QObject {
         }
 
         m_window->repaint();
-        const bool reversing = m_closing && m_closing->isVisible();
+        const bool reversing = m_closing && m_closing->isFading();
         const qreal opacity = reversing ? m_closing->windowOpacity() : 0.26;
         m_motion->run(opacity, 1.0, PhantomMotion::popup, false, QEasingCurve::OutQuad);
-        if (reversing)
-            m_closing->dismiss();
+        armClosingSurface();
     }
 
    protected:
@@ -431,36 +444,56 @@ class Popup final : public QObject {
             m_presented = false;
             m_prepared = false;
             m_motion->stop();
-        } else if (event->type() == QEvent::Resize && m_presented) {
+        } else if (m_presented && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
             applyMask();
+            armClosingSurface();
         }
         return false;
     }
 
    private:
+    void armClosingSurface()
+    {
+        auto* owner = m_window->parentWidget();
+        if (!supportsPopupOpacity() || !owner || !PhantomMotion::duration(PhantomMotion::popup))
+            return;
+        if (!m_closing)
+            m_closing = new ClosingPopup(owner->window());
+        if (m_closing->screen() != m_window->screen())
+            m_closing->windowHandle()->setScreen(m_window->screen());
+        if (activeClosingPopup == m_closing)
+            activeClosingPopup.clear();
+        const auto size = m_window->size();
+        m_closing->arm(QRect(m_window->mapToGlobal(QPoint()), size), popupRegion(size, m_radius));
+    }
+
     void startClosing()
     {
         const auto opacity = m_window->windowOpacity();
         m_motion->stop();
-        auto* owner = m_window->parentWidget();
-        if (!m_presented || !m_closing || opacity <= 0 || !PhantomMotion::duration(PhantomMotion::popup)
-            || !owner || !owner->window()->isVisible() || QApplication::applicationState() != Qt::ApplicationActive)
+        if (!m_closing)
             return;
+        auto* owner = m_window->parentWidget();
+        if (!m_presented || !m_closing->isVisible() || opacity <= 0 || !PhantomMotion::duration(PhantomMotion::popup)
+            || !owner || !owner->window()->isVisible() || QApplication::applicationState() != Qt::ApplicationActive) {
+            m_closing->dismiss();
+            return;
+        }
 
         // visibleChanged(false) is emitted before QWindow unmaps the platform window.
-        // Copy the last raster frame while the popup still owns its backing store.
+        // Transfer its last raster frame while the ready surface is still transparent.
         auto* store = m_window->backingStore();
         const auto* image = store ? dynamic_cast<const QImage*>(store->paintDevice()) : nullptr;
-        if (!image || image->isNull())
+        if (!image || image->isNull()) {
+            m_closing->dismiss();
             return;
-        const QSize size = m_window->size();
-        const QRect bounds(m_window->mapToGlobal(QPoint()), size);
-        const auto region = popupRegion(size, m_radius);
-        auto pixels = QPixmap::fromImage(image->copy(QRect(QPoint(), size * image->devicePixelRatio())));
-        if (activeClosingPopup && activeClosingPopup != m_closing)
+        }
+        const auto extent = m_window->size() * image->devicePixelRatio();
+        auto pixels = QPixmap::fromImage(image->copy(QRect(QPoint(), extent)));
+        if (activeClosingPopup && activeClosingPopup != m_closing && activeClosingPopup->isFading())
             activeClosingPopup->dismiss();
         activeClosingPopup = m_closing;
-        m_closing->start(bounds, region, std::move(pixels), opacity);
+        m_closing->start(std::move(pixels), opacity);
     }
 
     void applyMask()

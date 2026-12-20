@@ -959,6 +959,8 @@ class PhantomHomeTest : public QObject {
         PhantomMotion::setMode(PhantomMotion::Standard);
         PhantomMotion::Stack stack;
         stack.resize(430, 250);
+        stack.setPalette(DarkTheme().colorScheme());
+        stack.setAutoFillBackground(true);
         auto* first = new QWidget;
         first->setStyleSheet("background: #101014;");
         stack.addWidget(first);
@@ -993,6 +995,17 @@ class PhantomHomeTest : public QObject {
         stack.showPage(page);
         QCOMPARE(sample(stack.grab().toImage(), 50), sample(beforeReverse, 50));
         tween->setCurrentTime(PhantomMotion::page);
+
+        auto* transparent = new QWidget;
+        auto light = transparent->palette();
+        light.setColor(QPalette::Window, Qt::white);
+        transparent->setPalette(light);
+        stack.addWidget(transparent);
+        stack.showPage(transparent);
+        tween->setCurrentTime(PhantomMotion::page - 1);
+        const auto transparentTransition = stack.grab().toImage();
+        tween->setCurrentTime(PhantomMotion::page);
+        QCOMPARE(sample(transparentTransition, 110), sample(stack.grab().toImage(), 110));
         QCOMPARE(tween->state(), QAbstractAnimation::Stopped);
 
         const auto path = qEnvironmentVariable("PHANTOM_NATIVE_CAPTURES");
@@ -1104,7 +1117,7 @@ class PhantomHomeTest : public QObject {
         const qreal reversingOpacity = (*closing)->windowOpacity();
         priority->showPopup();
         QCOMPARE(container->windowOpacity(), reversingOpacity);
-        QVERIFY(!(*closing)->isVisible());
+        QCOMPARE((*closing)->windowOpacity(), 0.0);
         opening->setCurrentTime(PhantomMotion::popup);
         QTest::keyClick(priority->view(), Qt::Key_Escape);
         QTRY_VERIFY(!container->isVisible());
@@ -1148,17 +1161,23 @@ class PhantomHomeTest : public QObject {
         qInfo() << "Native Windows window/screen/DPR" << home.size() << home.screen()->geometry().size() << home.devicePixelRatioF();
 
         using Frames = QList<std::pair<qint64, QPixmap>>;
-        const auto capture = [&](int count, Frames& frames) {
-            if (rootPath.isEmpty())
+        const auto capture = [&](int count, Frames& frames, const std::function<void()>& action) {
+            if (rootPath.isEmpty()) {
+                action();
                 return;
+            }
             QElapsedTimer clock;
             clock.start();
             auto* screen = home.screen();
             const auto area = QRect(home.mapToGlobal(QPoint()), home.size()).intersected(screen->geometry());
             const auto offset = area.topLeft() - screen->geometry().topLeft();
+            frames.append({ 0, screen->grabWindow(0, offset.x(), offset.y(), area.width(), area.height()) });
+            clock.restart();
+            action();
+            // The first post-input sample should come from the compositor,
+            // rather than the desktop buffer from before input was processed.
             for (int i = 0; i < count; ++i) {
-                if (i > 0)
-                    QTest::qWait(16);
+                QTest::qWait(i == 0 ? 8 : 16);
                 frames.append({ clock.elapsed(), screen->grabWindow(0, offset.x(), offset.y(), area.width(), area.height()) });
             }
         };
@@ -1174,15 +1193,14 @@ class PhantomHomeTest : public QObject {
         QVERIFY(vanilla && vanilla->menu());
         auto* menu = vanilla->menu();
         const auto point = vanilla->mapToGlobal(QPoint(0, vanilla->height()));
-        menu->popup(point);
+        QTest::qWait(100);
         Frames openingMenu;
-        capture(13, openingMenu);
+        capture(12, openingMenu, [&] { menu->popup(point); });
         QTRY_VERIFY(roundedPopupRegion(menu));
         QTRY_COMPARE(menu->windowOpacity(), 1.0);
         const QRect menuBounds = menu->geometry();
-        QTest::keyClick(menu, Qt::Key_Escape);
         Frames closingMenu;
-        capture(13, closingMenu);
+        capture(12, closingMenu, [&] { QTest::keyClick(menu, Qt::Key_Escape); });
         QVERIFY(!menu->isVisible());
         menu->popup(point);
         QCoreApplication::processEvents();
@@ -1209,17 +1227,16 @@ class PhantomHomeTest : public QObject {
             }
         }
         QVERIFY(priority && priority->isVisible() && packs);
+        QTest::qWait(PhantomMotion::page + 32);
         priority->setFocus();
-        QTest::keyClick(priority, Qt::Key_F4);
+        Frames openingCombo;
+        capture(12, openingCombo, [&] { QTest::keyClick(priority, Qt::Key_F4); });
         auto* popup = priority->view()->window();
         QVERIFY(popup->isVisible());
-        Frames openingCombo;
-        capture(13, openingCombo);
         QTRY_COMPARE(popup->windowOpacity(), 1.0);
         const auto bounds = popup->geometry();
-        QTest::keyClick(priority->view(), Qt::Key_Escape);
         Frames closingCombo;
-        capture(13, closingCombo);
+        capture(12, closingCombo, [&] { QTest::keyClick(priority->view(), Qt::Key_Escape); });
         QVERIFY(!popup->isVisible());
         QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(priority));
         priority->showPopup();
@@ -1233,25 +1250,30 @@ class PhantomHomeTest : public QObject {
         auto* disclosure = home.discover()->findChild<PhantomMotion::Disclosure*>();
         QVERIFY(toggle && disclosure && disclosure->isHidden());
         auto* motion = disclosure->findChild<PhantomMotion::Tween*>();
-        QVERIFY(motion);
-        toggle->click();
+        auto* filterScroll = home.discover()->findChild<QScrollArea*>("discoverScroll");
+        QVERIFY(motion && filterScroll);
+        filterScroll->ensureWidgetVisible(toggle, 0, 170);
+        QTest::qWait(PhantomMotion::page + 32);
+
         Frames expanding;
-        capture(13, expanding);
+        capture(12, expanding, [&] { toggle->click(); });
         QTRY_COMPARE(disclosure->maximumHeight(), QWIDGETSIZE_MAX);
+        Frames collapsing;
+        capture(12, collapsing, [&] { toggle->click(); });
+        QTRY_VERIFY(disclosure->isHidden());
+
         toggle->click();
         motion->setCurrentTime(75);
+        toggle->click();
         const int before = disclosure->maximumHeight();
         QVERIFY(before > 0 && !disclosure->isHidden());
         toggle->click();
         QCOMPARE(disclosure->maximumHeight(), before);
         toggle->click();
-        Frames collapsing;
-        capture(13, collapsing);
         QTRY_VERIFY(disclosure->isHidden());
 
-        home.showLibrary();
         Frames navigation;
-        capture(16, navigation);
+        capture(15, navigation, [&] { home.showLibrary(); });
         save("menu-open", openingMenu);
         save("menu-close", closingMenu);
         save("combo-open", openingCombo);
