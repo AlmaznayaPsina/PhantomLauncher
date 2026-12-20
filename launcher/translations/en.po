@@ -1,0 +1,1174 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Phantom Launcher interface translations.
+
+msgctxt "DiscoverPage"
+msgid " Попробуйте поиск на CurseForge в браузере."
+msgstr " Try searching CurseForge in your browser."
+
+msgctxt "DiscoverPage"
+msgid "%1 обязательных · %2 необязательных"
+msgstr "%1 required · %2 optional"
+
+msgctxt "DiscoverPage"
+msgid "%1–%2 МиБ"
+msgstr "%1–%2 MiB"
+
+msgctxt "DiscoverPage"
+msgid "Modrinth недоступен или вернул неполные данные. Повторите поиск позже."
+msgstr "Modrinth is unavailable or returned incomplete data. Try again later."
+
+msgctxt "DiscoverPage"
+msgid "Автор не добавил скриншоты в галерею Modrinth."
+msgstr "The author has not added screenshots to the Modrinth gallery."
+
+msgctxt "DiscoverPage"
+msgid "Атмосфера"
+msgstr "Setting"
+
+msgctxt "DiscoverPage"
+msgid "Близкая тема: %1"
+msgstr "Related theme: %1"
+
+msgctxt "DiscoverPage"
+msgid "Больше предпочтений  ▾"
+msgstr "More preferences  ▾"
+
+msgctxt "DiscoverPage"
+msgid "Больше предпочтений · выбрано %1  ▾"
+msgstr "More preferences · %1 selected  ▾"
+
+msgctxt "DiscoverPage"
+msgid "В браузере"
+msgstr "In browser"
+
+msgctxt "DiscoverPage"
+msgid "В каталоге нет сведений по %1 из выбранных критериев."
+msgstr "Catalog data is missing for %1 of your criteria."
+
+msgctxt "DiscoverPage"
+msgid "В проверенных результатах совпадений пока нет. Можно продолжить поиск."
+msgstr "No matches in the results checked so far. You can keep searching."
+
+msgctxt "DiscoverPage"
+msgid "Версии"
+msgstr "Versions"
+
+msgctxt "DiscoverPage"
+msgid "Версия Minecraft"
+msgstr "Minecraft version"
+
+msgctxt "DiscoverPage"
+msgid "Версия сборки"
+msgstr "Modpack version"
+
+msgctxt "DiscoverPage"
+msgid "Все версии"
+msgstr "All versions"
+
+msgctxt "DiscoverPage"
+msgid "Все загрузчики"
+msgstr "All loaders"
+
+msgctxt "DiscoverPage"
+msgid "Все сборки · без фильтров"
+msgstr "All packs · No filters"
+
+msgctxt "DiscoverPage"
+msgid "Галерея Modrinth сейчас недоступна. Повторите поиск позже."
+msgstr "The Modrinth gallery is unavailable. Try again later."
+
+msgctxt "DiscoverPage"
+msgid "Гринд"
+msgstr "Grind"
+
+msgctxt "DiscoverPage"
+msgid "Если в каталоге мало результатов, искать сборки CurseForge через Google"
+msgstr "Search CurseForge modpacks through Google if the catalog has few results"
+
+msgctxt "DiscoverPage"
+msgid "Жанр"
+msgstr "Genre"
+
+msgctxt "DiscoverPage"
+msgid "Загружаем скриншот…"
+msgstr "Loading screenshot…"
+
+msgctxt "DiscoverPage"
+msgid "Загружаем…"
+msgstr "Loading…"
+
+msgctxt "DiscoverPage"
+msgid "Загрузчик"
+msgstr "Loader"
+
+msgctxt "DiscoverPage"
+msgid "Закрыть"
+msgstr "Close"
+
+msgctxt "DiscoverPage"
+msgid "Игровой опыт"
+msgstr "Play style"
+
+msgctxt "DiscoverPage"
+msgid "Изменить фильтры"
+msgstr "Edit filters"
+
+msgctxt "DiscoverPage"
+msgid "Изображение недоступно"
+msgstr "Image unavailable"
+
+msgctxt "DiscoverPage"
+msgid "Изображения Modrinth"
+msgstr "Modrinth images"
+
+msgctxt "DiscoverPage"
+msgid "Количество обязательных модов"
+msgstr "Required mod count"
+
+msgctxt "DiscoverPage"
+msgid "Любая"
+msgstr "Any"
+
+msgctxt "DiscoverPage"
+msgid "Любой"
+msgstr "Any"
+
+msgctxt "DiscoverPage"
+msgid "Меньше предпочтений  ▴"
+msgstr "Fewer preferences  ▴"
+
+msgctxt "DiscoverPage"
+msgid "Механики"
+msgstr "Mechanics"
+
+msgctxt "DiscoverPage"
+msgid "Мир"
+msgstr "World"
+
+msgctxt "DiscoverPage"
+msgid "Название, описание или тема сборки"
+msgstr "Modpack name, description or theme"
+
+msgctxt "DiscoverPage"
+msgid "Найти"
+msgstr "Search"
+
+msgctxt "DiscoverPage"
+msgid "Найти ещё сборки"
+msgstr "Find more packs"
+
+msgctxt "DiscoverPage"
+msgid "Не совпадает · %1"
+msgstr "Does not match · %1"
+
+msgctxt "DiscoverPage"
+msgid "Не совпало критериев: %1."
+msgstr "Criteria that did not match: %1."
+
+msgctxt "DiscoverPage"
+msgid "Недавние запросы"
+msgstr "Recent searches"
+
+msgctxt "DiscoverPage"
+msgid "Недостаточно данных · %1"
+msgstr "Missing catalog data · %1"
+
+msgctxt "DiscoverPage"
+msgid "Нет изображения"
+msgstr "No image"
+
+msgctxt "DiscoverPage"
+msgid "Ни одно из выбранных предпочтений не подтверждено."
+msgstr "None of your selected preferences could be confirmed."
+
+msgctxt "DiscoverPage"
+msgid "О сборке"
+msgstr "About this modpack"
+
+msgctxt "DiscoverPage"
+msgid "ОЗУ для игры · оценка Phantom"
+msgstr "Game memory · Phantom estimate"
+
+msgctxt "DiscoverPage"
+msgid "ОЗУ для игры · совет автора"
+msgstr "Game memory · Author's recommendation"
+
+msgctxt "DiscoverPage"
+msgid "Обзор"
+msgstr "Overview"
+
+msgctxt "DiscoverPage"
+msgid "Обычный поиск"
+msgstr "Search"
+
+msgctxt "DiscoverPage"
+msgid "Оригинальное описание автора"
+msgstr "Author's description"
+
+msgctxt "DiscoverPage"
+msgid "Открыть каталог сборок CurseForge во внешнем браузере"
+msgstr "Open the CurseForge modpack catalog in the browser"
+
+msgctxt "DiscoverPage"
+msgid "Отменить поиск"
+msgstr "Cancel search"
+
+msgctxt "DiscoverPage"
+msgid "Очистить историю"
+msgstr "Clear history"
+
+msgctxt "DiscoverPage"
+msgid "Персональный подбор"
+msgstr "Recommendations"
+
+msgctxt "DiscoverPage"
+msgid "По обновлению"
+msgstr "Last updated"
+
+msgctxt "DiscoverPage"
+msgid "По популярности"
+msgstr "Popularity"
+
+msgctxt "DiscoverPage"
+msgid "По релевантности"
+msgstr "Relevance"
+
+msgctxt "DiscoverPage"
+msgid "По требованиям, которые указал автор сборки."
+msgstr "Uses requirements listed by the pack author."
+
+msgctxt "DiscoverPage"
+msgid "Подбираем сборки и проверяем файлы…"
+msgstr "Finding modpacks and checking files…"
+
+msgctxt "DiscoverPage"
+msgid "Подбор использует данные Modrinth. Версия и загрузчик ограничивают выдачу, если их указать."
+msgstr "Recommendations use Modrinth data. Selecting a version or loader narrows the results."
+
+msgctxt "DiscoverPage"
+msgid "Подбор сборок"
+msgstr "Modpack recommendations"
+
+msgctxt "DiscoverPage"
+msgid "Подобрать сборки"
+msgstr "Find modpacks"
+
+msgctxt "DiscoverPage"
+msgid "Подробнее"
+msgstr "Details"
+
+msgctxt "DiscoverPage"
+msgid "Подробнее о сборке «%1»"
+msgstr "Details for “%1”"
+
+msgctxt "DiscoverPage"
+msgid "Подходящие сборки не найдены. Попробуйте изменить фильтры."
+msgstr "No matching packs. Try changing the filters."
+
+msgctxt "DiscoverPage"
+msgid "Поиск и проверка файлов сборок"
+msgstr "Finding packs and checking files"
+
+msgctxt "DiscoverPage"
+msgid "Поиск отменён."
+msgstr "Search canceled."
+
+msgctxt "DiscoverPage"
+msgid "Поиск сборок"
+msgstr "Find modpacks"
+
+msgctxt "DiscoverPage"
+msgid "Полных совпадений не найдено. Ниже сборки с частью совпадений или близкими темами."
+msgstr "No full matches. These packs match some criteria or explore related themes."
+
+msgctxt "DiscoverPage"
+msgid "Почему тебе подходит"
+msgstr "Why this matches"
+
+msgctxt "DiscoverPage"
+msgid "Предположительно подходит · %1"
+msgstr "Possible matches · %1"
+
+msgctxt "DiscoverPage"
+msgid "Прогрессия"
+msgstr "Progression"
+
+msgctxt "DiscoverPage"
+msgid "Проект на Modrinth"
+msgstr "View on Modrinth"
+
+msgctxt "DiscoverPage"
+msgid "Производительность"
+msgstr "Performance"
+
+msgctxt "DiscoverPage"
+msgid "Результаты"
+msgstr "Results"
+
+msgctxt "DiscoverPage"
+msgid "Рекомендации"
+msgstr "Recommendations"
+
+msgctxt "DiscoverPage"
+msgid "Сборки"
+msgstr "Modpacks"
+
+msgctxt "DiscoverPage"
+msgid "Серверы"
+msgstr "Servers"
+
+msgctxt "DiscoverPage"
+msgid "Сетка"
+msgstr "Grid"
+
+msgctxt "DiscoverPage"
+msgid "Скриншот Modrinth"
+msgstr "Modrinth screenshot"
+
+msgctxt "DiscoverPage"
+msgid "Скриншот не удалось загрузить."
+msgstr "Could not load the screenshot."
+
+msgctxt "DiscoverPage"
+msgid "Скриншоты"
+msgstr "Screenshots"
+
+msgctxt "DiscoverPage"
+msgid "Сложность"
+msgstr "Difficulty"
+
+msgctxt "DiscoverPage"
+msgid "Совместимые версии сборки"
+msgstr "Compatible modpack versions"
+
+msgctxt "DiscoverPage"
+msgid "Совпала часть предпочтений или найдены близкие темы."
+msgstr "These packs match some criteria or explore related themes."
+
+msgctxt "DiscoverPage"
+msgid "Совпали с твоими предпочтениями · %1"
+msgstr "Matching preferences · %1"
+
+msgctxt "DiscoverPage"
+msgid "Сортировка"
+msgstr "Sort by"
+
+msgctxt "DiscoverPage"
+msgid "Список"
+msgstr "List"
+
+msgctxt "DiscoverPage"
+msgid "Увеличить скриншот"
+msgstr "Enlarge screenshot"
+
+msgctxt "DiscoverPage"
+msgid "Установить"
+msgstr "Install"
+
+msgctxt "DiscoverPage"
+msgid "Установить сборку"
+msgstr "Install modpack"
+
+msgctxt "DiscoverPage"
+msgid "Установить сборку «%1»"
+msgstr "Install “%1”"
+
+msgctxt "DiscoverPage"
+msgid "Установить эту версию"
+msgstr "Install this version"
+
+msgctxt "DiscoverPage"
+msgid "Учитывать возможности ПК"
+msgstr "Consider PC hardware"
+
+msgctxt "DiscoverPage"
+msgid "Файлы модов в проверенной версии"
+msgstr "Mod files in the checked version"
+
+msgctxt "DiscoverPage"
+msgid "Характеристики"
+msgstr "Specifications"
+
+msgctxt "DiscoverPage"
+msgid "Частичные совпадения"
+msgstr "Partial matches"
+
+msgctxt "DiscoverPage"
+msgid "Часть данных Modrinth недоступна."
+msgstr "Some Modrinth data is unavailable."
+
+msgctxt "DiscoverPage"
+msgid "Через Google ↗"
+msgstr "Via Google ↗"
+
+msgctxt "DiscoverPage"
+msgid "Язык квестов"
+msgstr "Quest language"
+
+msgctxt "DiscoverPage"
+msgid "← К результатам"
+msgstr "← Back to results"
+
+msgctxt "MainWindow"
+msgid "Выберите установку"
+msgstr "Choose an instance"
+
+msgctxt "MainWindow"
+msgid "Загрузка версий…"
+msgstr "Loading versions…"
+
+msgctxt "MainWindow"
+msgid "Закрыть"
+msgstr "Close"
+
+msgctxt "MainWindow"
+msgid "Полноэкранный режим"
+msgstr "Full screen"
+
+msgctxt "MainWindow"
+msgid "Создайте или выберите установку Minecraft в библиотеке."
+msgstr "Create or select a Minecraft instance in the library."
+
+msgctxt "PhantomHome"
+msgid "Автоматизация, производство и механизмы."
+msgstr "Automation, production and machinery."
+
+msgctxt "PhantomHome"
+msgid "Аккаунт Minecraft"
+msgstr "Minecraft account"
+
+msgctxt "PhantomHome"
+msgid "Библиотека"
+msgstr "Library"
+
+msgctxt "PhantomHome"
+msgid "Версия Minecraft"
+msgstr "Minecraft version"
+
+msgctxt "PhantomHome"
+msgid "Вход не выполнен"
+msgstr "Signed out"
+
+msgctxt "PhantomHome"
+msgid "Выберите версию и запустите чистую установку Minecraft."
+msgstr "Choose a version and launch an unmodified Minecraft instance."
+
+msgctxt "PhantomHome"
+msgid "Выбрана установка: %1"
+msgstr "Selected instance: %1"
+
+msgctxt "PhantomHome"
+msgid "Выживание"
+msgstr "Survival"
+
+msgctxt "PhantomHome"
+msgid "Головоломки"
+msgstr "Puzzles"
+
+msgctxt "PhantomHome"
+msgid "Гость"
+msgstr "Guest"
+
+msgctxt "PhantomHome"
+msgid "Готовые сборки"
+msgstr "Modpacks"
+
+msgctxt "PhantomHome"
+msgid "Загрузка версий…"
+msgstr "Loading versions…"
+
+msgctxt "PhantomHome"
+msgid "Загрузки"
+msgstr "Downloads"
+
+msgctxt "PhantomHome"
+msgid "Заклинания, ритуалы и магические предметы."
+msgstr "Spells, rituals and magical items."
+
+msgctxt "PhantomHome"
+msgid "Играть"
+msgstr "Play"
+
+msgctxt "PhantomHome"
+msgid "Инструменты лаунчера"
+msgstr "Launcher tools"
+
+msgctxt "PhantomHome"
+msgid "Исследование мира, строительство и новые способы выжить."
+msgstr "Explore, build and find new ways to survive."
+
+msgctxt "PhantomHome"
+msgid "Источник сборок"
+msgstr "Modpack source"
+
+msgctxt "PhantomHome"
+msgid "Карты"
+msgstr "Maps"
+
+msgctxt "PhantomHome"
+msgid "Карты с мрачной атмосферой."
+msgstr "Maps with a dark atmosphere."
+
+msgctxt "PhantomHome"
+msgid "Карты с условиями для выживания."
+msgstr "Maps with survival challenges."
+
+msgctxt "PhantomHome"
+msgid "Каталог использует тематический поиск Modrinth и CurseForge."
+msgstr "Browse Modrinth and CurseForge by theme."
+
+msgctxt "PhantomHome"
+msgid "Личный профиль"
+msgstr "Profile"
+
+msgctxt "PhantomHome"
+msgid "Локальные карты с парящими островами."
+msgstr "Local maps with floating islands."
+
+msgctxt "PhantomHome"
+msgid "Магия"
+msgstr "Magic"
+
+msgctxt "PhantomHome"
+msgid "Миры с задачами и загадками."
+msgstr "Worlds with puzzles and riddles."
+
+msgctxt "PhantomHome"
+msgid "Миры, в которых всё начинается с одного блока."
+msgstr "Worlds that start with a single block."
+
+msgctxt "PhantomHome"
+msgid "Моды"
+msgstr "Mods"
+
+msgctxt "PhantomHome"
+msgid "Моды и сборки для плавной работы Minecraft."
+msgstr "Mods and packs for smoother Minecraft performance."
+
+msgctxt "PhantomHome"
+msgid "Настройки"
+msgstr "Settings"
+
+msgctxt "PhantomHome"
+msgid "Новая установка"
+msgstr "New instance"
+
+msgctxt "PhantomHome"
+msgid "Новые миры, задания и развитие персонажа."
+msgstr "New worlds, quests and character progression."
+
+msgctxt "PhantomHome"
+msgid "Оконный режим"
+msgstr "Windowed mode"
+
+msgctxt "PhantomHome"
+msgid "Опасные противники и более сложные правила выживания."
+msgstr "Dangerous enemies and more demanding survival rules."
+
+msgctxt "PhantomHome"
+msgid "Оптимизация"
+msgstr "Optimization"
+
+msgctxt "PhantomHome"
+msgid "Отдельные моды"
+msgstr "Individual mods"
+
+msgctxt "PhantomHome"
+msgid "Откройте миры выбранной установки, чтобы добавить скачанную карту. Онлайн-каталог в разработке."
+msgstr "Open the selected instance's worlds to add a downloaded map. The online catalog is under development."
+
+msgctxt "PhantomHome"
+msgid "Открыть каталог"
+msgstr "Open catalog"
+
+msgctxt "PhantomHome"
+msgid "Открыть миры установки"
+msgstr "Open instance worlds"
+
+msgctxt "PhantomHome"
+msgid "Оформление"
+msgstr "Appearance"
+
+msgctxt "PhantomHome"
+msgid "Паркур"
+msgstr "Parkour"
+
+msgctxt "PhantomHome"
+msgid "Повторить"
+msgstr "Retry"
+
+msgctxt "PhantomHome"
+msgid "Полноэкранный режим"
+msgstr "Full screen"
+
+msgctxt "PhantomHome"
+msgid "Предпочтения Discover"
+msgstr "Discover preferences"
+
+msgctxt "PhantomHome"
+msgid "Приключения"
+msgstr "Adventure"
+
+msgctxt "PhantomHome"
+msgid "Прыжки и трассы на время."
+msgstr "Jumps and timed courses."
+
+msgctxt "PhantomHome"
+msgid "Релизы"
+msgstr "Releases"
+
+msgctxt "PhantomHome"
+msgid "Серверы"
+msgstr "Servers"
+
+msgctxt "PhantomHome"
+msgid "Скины"
+msgstr "Skins"
+
+msgctxt "PhantomHome"
+msgid "Снимки и эксперименты"
+msgstr "Snapshots and experiments"
+
+msgctxt "PhantomHome"
+msgid "Старые версии"
+msgstr "Historical versions"
+
+msgctxt "PhantomHome"
+msgid "Сюжетные карты и путешествия."
+msgstr "Story maps and journeys."
+
+msgctxt "PhantomHome"
+msgid "Технологии"
+msgstr "Technology"
+
+msgctxt "PhantomHome"
+msgid "Тип версии"
+msgstr "Version type"
+
+msgctxt "PhantomHome"
+msgid "Тип содержимого"
+msgstr "Content type"
+
+msgctxt "PhantomHome"
+msgid "Улучшения знакомых механик и деталей оригинальной игры."
+msgstr "Changes that build on the original game's mechanics and details."
+
+msgctxt "PhantomHome"
+msgid "Управление аккаунтами"
+msgstr "Manage accounts"
+
+msgctxt "PhantomHome"
+msgid "Установка не выбрана"
+msgstr "No instance selected"
+
+msgctxt "PhantomHome"
+msgid "Хардкор"
+msgstr "Hardcore"
+
+msgctxt "PhantomHome"
+msgid "Хоррор"
+msgstr "Horror"
+
+msgctxt "PhantomServersPage"
+msgid "Анархия"
+msgstr "Anarchy"
+
+msgctxt "PhantomServersPage"
+msgid "В избранное"
+msgstr "Add to favorites"
+
+msgctxt "PhantomServersPage"
+msgid "В избранном"
+msgstr "Favorited"
+
+msgctxt "PhantomServersPage"
+msgid "Версии неизвестны"
+msgstr "Versions unknown"
+
+msgctxt "PhantomServersPage"
+msgid "Версия Minecraft"
+msgstr "Minecraft version"
+
+msgctxt "PhantomServersPage"
+msgid "Все версии"
+msgstr "All versions"
+
+msgctxt "PhantomServersPage"
+msgid "Выживание"
+msgstr "Survival"
+
+msgctxt "PhantomServersPage"
+msgid "Закрыть"
+msgstr "Close"
+
+msgctxt "PhantomServersPage"
+msgid "Играть"
+msgstr "Play"
+
+msgctxt "PhantomServersPage"
+msgid "Категория неизвестна"
+msgstr "Unknown category"
+
+msgctxt "PhantomServersPage"
+msgid "Мини-игры"
+msgstr "Minigames"
+
+msgctxt "PhantomServersPage"
+msgid "Онлайн в каталоге неизвестен"
+msgstr "Player count unknown"
+
+msgctxt "PhantomServersPage"
+msgid "Онлайн по данным MinecraftServe.rs: %1"
+msgstr "Players listed by MinecraftServe.rs: %1"
+
+msgctxt "PhantomServersPage"
+msgid "Описание отсутствует"
+msgstr "No description"
+
+msgctxt "PhantomServersPage"
+msgid "Отмена"
+msgstr "Cancel"
+
+msgctxt "PhantomServersPage"
+msgid "По популярности"
+msgstr "Popularity"
+
+msgctxt "PhantomServersPage"
+msgid "Подробнее"
+msgstr "Details"
+
+msgctxt "PhantomServersPage"
+msgid "Сортировка"
+msgstr "Sort by"
+
+msgctxt "PhantomServersPage"
+msgid "Убрать из избранного"
+msgstr "Remove from favorites"
+
+msgctxt "PhantomSkinStore"
+msgid "Введите название скина."
+msgstr "Enter a skin name."
+
+msgctxt "PhantomSkinStore"
+msgid "Выберите другой путь."
+msgstr "Choose another path."
+
+msgctxt "PhantomSkinStore"
+msgid "Выберите путь вне коллекции."
+msgstr "Choose a path outside the collection."
+
+msgctxt "PhantomSkinStore"
+msgid "Выберите скин."
+msgstr "Select a skin."
+
+msgctxt "PhantomSkinStore"
+msgid "Не удалось открыть файл."
+msgstr "Could not open the file."
+
+msgctxt "PhantomSkinStore"
+msgid "Не удалось создать папку коллекции."
+msgstr "Could not create the collection folder."
+
+msgctxt "PhantomSkinStore"
+msgid "Ожидается исправный PNG размером 64×64 или 64×32."
+msgstr "A valid 64×64 or 64×32 PNG is required."
+
+msgctxt "PhantomSkinStore"
+msgid "Повреждён список скинов."
+msgstr "The skin list is damaged."
+
+msgctxt "PhantomSkinStore"
+msgid "Скин"
+msgstr "Skin"
+
+msgctxt "PhantomSkinStore"
+msgid "Файл больше 8 МБ."
+msgstr "The file is larger than 8 MB."
+
+msgctxt "PhantomSkins"
+msgid "Скины"
+msgstr "Skins"
+
+msgctxt "QObject"
+msgid "CurseForge ищет по словам и не гарантирует совпадения всех условий. "
+msgstr "CurseForge searches by keyword and may return packs that only match some criteria. "
+
+msgctxt "QObject"
+msgid "Автоматизация"
+msgstr "Automation"
+
+msgctxt "QObject"
+msgid "Авторская карта"
+msgstr "Custom map"
+
+msgctxt "QObject"
+msgid "Анархия"
+msgstr "Anarchy"
+
+msgctxt "QObject"
+msgid "Английский"
+msgstr "English"
+
+msgctxt "QObject"
+msgid "Боевая система"
+msgstr "Combat"
+
+msgctxt "QObject"
+msgid "Боссы"
+msgstr "Bosses"
+
+msgctxt "QObject"
+msgid "В каталоге нет выбранных режимов"
+msgstr "The catalog lists none of the selected game modes"
+
+msgctxt "QObject"
+msgid "В каталоге нет данных о режиме"
+msgstr "No game mode data in the catalog"
+
+msgctxt "QObject"
+msgid "Ваниль"
+msgstr "Vanilla"
+
+msgctxt "QObject"
+msgid "Введите запрос или оставьте поле пустым для просмотра каталога"
+msgstr "Enter a query or leave it blank to browse the catalog"
+
+msgctxt "QObject"
+msgid "Версия и загрузчик · %1"
+msgstr "Version and loader · %1"
+
+msgctxt "QObject"
+msgid "Выживание"
+msgstr "Survival"
+
+msgctxt "QObject"
+msgid "Высокая сложность"
+msgstr "High difficulty"
+
+msgctxt "QObject"
+msgid "Главы квестов"
+msgstr "Quest chapters"
+
+msgctxt "QObject"
+msgid "Гринд · %1"
+msgstr "Grind · %1"
+
+msgctxt "QObject"
+msgid "До 50"
+msgstr "Under 50"
+
+msgctxt "QObject"
+msgid "Долгая прогрессия"
+msgstr "Long progression"
+
+msgctxt "QObject"
+msgid "Загрузчик не указан"
+msgstr "Loader unspecified"
+
+msgctxt "QObject"
+msgid "Запрос CurseForge"
+msgstr "CurseForge query"
+
+msgctxt "QObject"
+msgid "Запрос можно изменить. Выбранные категории сужают выдачу."
+msgstr "You can edit the query. Selected categories narrow the results."
+
+msgctxt "QObject"
+msgid "Исследование"
+msgstr "Exploration"
+
+msgctxt "QObject"
+msgid "Категории CurseForge · нажмите для переключения"
+msgstr "CurseForge categories · click to toggle"
+
+msgctxt "QObject"
+msgid "Квесты"
+msgstr "Quests"
+
+msgctxt "QObject"
+msgid "Конечная цель"
+msgstr "End goal"
+
+msgctxt "QObject"
+msgid "Короткий запрос без фильтров каталога. Текст можно изменить."
+msgstr "An editable keyword query without catalog filters."
+
+msgctxt "QObject"
+msgid "Краткое описание отсутствует."
+msgstr "No summary available."
+
+msgctxt "QObject"
+msgid "Магия"
+msgstr "Magic"
+
+msgctxt "QObject"
+msgid "Мини-игры"
+msgstr "Minigames"
+
+msgctxt "QObject"
+msgid "Минимальный"
+msgstr "Low grind"
+
+msgctxt "QObject"
+msgid "Навыки"
+msgstr "Skills"
+
+msgctxt "QObject"
+msgid "Не передаются отдельно · %1"
+msgstr "Criteria omitted from the query · %1"
+
+msgctxt "QObject"
+msgid "Нет обложки"
+msgstr "No cover"
+
+msgctxt "QObject"
+msgid "Новая генерация"
+msgstr "New world generation"
+
+msgctxt "QObject"
+msgid "Новый бой"
+msgstr "New combat"
+
+msgctxt "QObject"
+msgid "Онлайн в каталоге выше предпочтительного"
+msgstr "Player count is above your preference"
+
+msgctxt "QObject"
+msgid "Онлайн в каталоге неизвестен"
+msgstr "Player count unknown"
+
+msgctxt "QObject"
+msgid "Онлайн в каталоге ниже предпочтительного"
+msgstr "Player count is below your preference"
+
+msgctxt "QObject"
+msgid "Онлайн в каталоге подходит"
+msgstr "Player count matches your preference"
+
+msgctxt "QObject"
+msgid "Открытый"
+msgstr "Open world"
+
+msgctxt "QObject"
+msgid "Открытый мир"
+msgstr "Open world"
+
+msgctxt "QObject"
+msgid "Открыть в браузере ↗"
+msgstr "Open in browser ↗"
+
+msgctxt "QObject"
+msgid "Отмена"
+msgstr "Cancel"
+
+msgctxt "QObject"
+msgid "Подземелья"
+msgstr "Dungeons"
+
+msgctxt "QObject"
+msgid "Подходящая тематика: %1"
+msgstr "Matching theme: %1"
+
+msgctxt "QObject"
+msgid "Подходящий режим: %1"
+msgstr "Matching game mode: %1"
+
+msgctxt "QObject"
+msgid "Поиск сборок на CurseForge"
+msgstr "Find CurseForge modpacks"
+
+msgctxt "QObject"
+msgid "Полный сюжет"
+msgstr "Full story"
+
+msgctxt "QObject"
+msgid "Постапокалипсис"
+msgstr "Post-apocalyptic"
+
+msgctxt "QObject"
+msgid "Развитие персонажа"
+msgstr "Character progression"
+
+msgctxt "QObject"
+msgid "Реалистичное выживание"
+msgstr "Realistic survival"
+
+msgctxt "QObject"
+msgid "Русский"
+msgstr "Russian"
+
+msgctxt "QObject"
+msgid "С модами"
+msgstr "Modded"
+
+msgctxt "QObject"
+msgid "Свободная"
+msgstr "Open progression"
+
+msgctxt "QObject"
+msgid "Свободная игра"
+msgstr "Sandbox"
+
+msgctxt "QObject"
+msgid "Свободная прогрессия"
+msgstr "Open progression"
+
+msgctxt "QObject"
+msgid "Сервер Java из каталога MinecraftServe.rs"
+msgstr "Java server listed on MinecraftServe.rs"
+
+msgctxt "QObject"
+msgid "Сложность · %1"
+msgstr "Difficulty · %1"
+
+msgctxt "QObject"
+msgid "Современность"
+msgstr "Modern"
+
+msgctxt "QObject"
+msgid "Спокойная"
+msgstr "Relaxed"
+
+msgctxt "QObject"
+msgid "Средневековье"
+msgstr "Medieval"
+
+msgctxt "QObject"
+msgid "Средняя"
+msgstr "Moderate"
+
+msgctxt "QObject"
+msgid "Строительство"
+msgstr "Building"
+
+msgctxt "QObject"
+msgid "Сюжет"
+msgstr "Story"
+
+msgctxt "QObject"
+msgid "Тематика %1 не указана в каталоге"
+msgstr "The catalog does not list the %1 theme"
+
+msgctxt "QObject"
+msgid "Технологии"
+msgstr "Technology"
+
+msgctxt "QObject"
+msgid "Умеренный"
+msgstr "Moderate grind"
+
+msgctxt "QObject"
+msgid "Уточнённый поиск"
+msgstr "Filtered search"
+
+msgctxt "QObject"
+msgid "Файлы модов · %1"
+msgstr "Mod files · %1"
+
+msgctxt "QObject"
+msgid "Фэнтези"
+msgstr "Fantasy"
+
+msgctxt "QObject"
+msgid "Хардкор"
+msgstr "Hardcore"
+
+msgctxt "QObject"
+msgid "Хоррор"
+msgstr "Horror"
+
+msgctxt "QObject"
+msgid "Широкий поиск"
+msgstr "Broad search"
+
+msgctxt "QObject"
+msgid "Язык квестов · %1"
+msgstr "Quest language · %1"
+
+msgctxt "ServerDiscoverPage"
+msgid "100–1000 игроков"
+msgstr "100–1000 players"
+
+msgctxt "ServerDiscoverPage"
+msgid "Более 1000 игроков"
+msgstr "Over 1000 players"
+
+msgctxt "ServerDiscoverPage"
+msgid "Версия Minecraft"
+msgstr "Minecraft version"
+
+msgctxt "ServerDiscoverPage"
+msgid "Всё одинаково важно"
+msgstr "All preferences are equally important"
+
+msgctxt "ServerDiscoverPage"
+msgid "Выбранная версия обязательна. Сверяемся с данными каталога и заявленной версией сервера. Совместимость клиента нужно проверить отдельно."
+msgstr "We check the required version against the catalog and the reported server version. Check client compatibility separately."
+
+msgctxt "ServerDiscoverPage"
+msgid "До 100 игроков"
+msgstr "Under 100 players"
+
+msgctxt "ServerDiscoverPage"
+msgid "Изменить фильтры"
+msgstr "Edit filters"
+
+msgctxt "ServerDiscoverPage"
+msgid "Количество игроков"
+msgstr "Player count"
+
+msgctxt "ServerDiscoverPage"
+msgid "Любая"
+msgstr "Any"
+
+msgctxt "ServerDiscoverPage"
+msgid "Неважно"
+msgstr "Any"
+
+msgctxt "ServerDiscoverPage"
+msgid "Отменить"
+msgstr "Cancel"
+
+msgctxt "ServerDiscoverPage"
+msgid "Подбираем серверы…"
+msgstr "Finding servers…"
+
+msgctxt "ServerDiscoverPage"
+msgid "Подбор отменён."
+msgstr "Search canceled."
+
+msgctxt "ServerDiscoverPage"
+msgid "Подбор серверов"
+msgstr "Server recommendations"
+
+msgctxt "ServerDiscoverPage"
+msgid "Подобрать серверы"
+msgstr "Find servers"
+
+msgctxt "ServerDiscoverPage"
+msgid "Подходящий режим игры"
+msgstr "Matching game mode"
+
+msgctxt "ServerDiscoverPage"
+msgid "Предпочтительные режимы игры"
+msgstr "Preferred game modes"
+
+msgctxt "ServerDiscoverPage"
+msgid "Предпочтительный онлайн"
+msgstr "Preferred player count"
+
+msgctxt "ServerDiscoverPage"
+msgid "Результаты"
+msgstr "Results"
+
+msgctxt "ServerDiscoverPage"
+msgid "Серверы не найдены. Попробуйте изменить критерии."
+msgstr "No servers found. Try changing the filters."
+
+msgctxt "ServerDiscoverPage"
+msgid "Тематика"
+msgstr "Theme"
+
+msgctxt "ServerDiscoverPage"
+msgid "Что для тебя важнее всего?"
+msgstr "What matters most to you?"

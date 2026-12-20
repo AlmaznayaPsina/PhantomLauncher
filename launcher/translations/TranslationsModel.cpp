@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-11.
 // SPDX-License-Identifier: GPL-3.0-only
 /*
@@ -54,6 +55,7 @@
 #include "settings/SettingsObject.h"
 
 static constexpr QLatin1String g_defaultLangCode("en_US");
+static constexpr QLatin1String g_phantomRussian("ru");
 
 namespace {
 enum class FileType : std::uint8_t { None, Qm, Po };
@@ -159,12 +161,12 @@ struct Language {
 struct TranslationsModel::Private {
     QDir m_dir;
 
-    // initial state is just english
-    QList<Language> m_languages = { Language(g_defaultLangCode) };
+    QList<Language> m_languages = { Language(g_defaultLangCode), Language(g_phantomRussian) };
 
     QString m_selectedLanguage = g_defaultLangCode;
     std::unique_ptr<QTranslator> m_qtTranslator;
     std::unique_ptr<QTranslator> m_appTranslator;
+    std::unique_ptr<QTranslator> m_phantomTranslator;
 
     Net::Request* m_indexTask = nullptr;
     QString m_downloadingTranslation;
@@ -179,11 +181,13 @@ struct TranslationsModel::Private {
 
 TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAbstractListModel(parent)
 {
+    Q_INIT_RESOURCE(phantom);
     d = std::make_unique<Private>();
     d->m_dir.setPath(path);
-    d->m_selectedLanguage = APPLICATION->settings()->get("Language").toString();
+    const auto configured = APPLICATION->settings()->get("Language").toString();
     FS::ensureFolderPathExists(path);
     reloadLocalFiles();
+    selectLanguage(configured);
 
     d->watcher = new QFileSystemWatcher(this);
     connect(d->watcher, &QFileSystemWatcher::directoryChanged, this, &TranslationsModel::translationDirChanged);
@@ -265,7 +269,8 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
 
 void TranslationsModel::reloadLocalFiles()
 {
-    QMap<QString, Language> languages = { { g_defaultLangCode, Language(g_defaultLangCode) } };
+    QMap<QString, Language> languages = { { g_defaultLangCode, Language(g_defaultLangCode) },
+                                        { g_phantomRussian, Language(g_phantomRussian) } };
 
     const auto indexPath = d->m_dir.absoluteFilePath("index_v2.json");
     if (!QFileInfo::exists(indexPath)) {
@@ -456,6 +461,11 @@ bool TranslationsModel::selectLanguage(QString key) const
         langCode = langPtr->key;
     }
 
+    if (d->m_phantomTranslator) {
+        QCoreApplication::removeTranslator(d->m_phantomTranslator.get());
+        d->m_phantomTranslator.reset();
+    }
+
     // uninstall existing translators if there are any
     if (d->m_appTranslator) {
         QCoreApplication::removeTranslator(d->m_appTranslator.get());
@@ -474,10 +484,17 @@ bool TranslationsModel::selectLanguage(QString key) const
     const bool useSystemLocale = APPLICATION->settings()->get("UseSystemLocale").toBool();
     QLocale::setDefault(useSystemLocale ? QLocale::system() : QLocale(langCode));
 
-    // if it's the default UI language, finish
-    if (langCode == g_defaultLangCode) {
-        d->m_selectedLanguage = langCode;
-        return true;
+    // Phantom strings are bundled so the first window can use them offline.
+    // Install first so a downloaded upstream catalog can supply inherited strings.
+    bool bundled = false;
+    d->m_selectedLanguage = langCode;
+    if (langCode == g_defaultLangCode || langCode == g_phantomRussian) {
+        const auto file = langCode == g_phantomRussian ? QStringLiteral(":/phantom/i18n/ru.po")
+                                                       : QStringLiteral(":/phantom/i18n/en.po");
+        d->m_phantomTranslator = std::make_unique<POTranslator>(file);
+        bundled = QCoreApplication::installTranslator(d->m_phantomTranslator.get());
+        if (langCode == g_defaultLangCode)
+            return bundled;
     }
 
     // otherwise install new translations
@@ -526,8 +543,7 @@ bool TranslationsModel::selectLanguage(QString key) const
     } else {
         d->m_appTranslator.reset();
     }
-    d->m_selectedLanguage = langCode;
-    return successful;
+    return successful || bundled;
 }
 
 QModelIndex TranslationsModel::selectedIndex() const
@@ -573,7 +589,7 @@ void TranslationsModel::updateLanguage(const QString& key)
         qWarning() << "Cannot update invalid language" << key;
         return;
     }
-    if (!found->updated) {
+    if (!found->updated && !found->fileName.isEmpty()) {
         downloadTranslation(key);
     }
 }

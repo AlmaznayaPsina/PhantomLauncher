@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-18.
 // Modified by Phantom Launcher on 2026-12-13.
@@ -33,8 +34,8 @@ namespace {
 
 struct Category {
     QString id;
-    QString title;
-    QString description;
+    const char* title;
+    const char* description;
     QString search;
 };
 
@@ -64,7 +65,7 @@ const QList<QList<Category>> categories{
 };
 
 const QStringList sectionIds{ "vanilla", "mods", "servers", "maps" };
-const QStringList sectionTitles{ "Vanilla", "Моды", "Серверы", "Карты" };
+const char* const sectionTitles[]{ "Vanilla", "Моды", "Серверы", "Карты" };
 
 using PhantomVisuals::Banner;
 using PhantomVisuals::label;
@@ -153,7 +154,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     for (int section = Vanilla; section <= Maps; ++section) {
         const auto sectionId = static_cast<Section>(section);
         auto* button = new PhantomMotion::ToolButton;
-        button->setText(sectionTitles[section]);
+        button->setText(tr(sectionTitles[section]));
         button->setObjectName("phantomTab_" + sectionIds[section]);
         button->setProperty("phantomTab", true);
         button->setCheckable(true);
@@ -175,7 +176,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
             }
         } else {
             for (int i = 0; i < categories[section].size(); ++i)
-                menu->addAction(categories[section][i].title, this, [this, sectionId, i] { selectCategory(sectionId, i); });
+                menu->addAction(tr(categories[section][i].title), this, [this, sectionId, i] { selectCategory(sectionId, i); });
         }
         PhantomVisuals::prepareMenu(menu);
         button->setMenu(menu);
@@ -426,17 +427,19 @@ void PhantomHome::refreshVersions()
 void PhantomHome::selectCategory(Section section, int index)
 {
     const bool wasLibrary = libraryVisible();
-    const bool changed = m_section != section || m_category != index;
-    m_section = section;
-    m_category = index;
-    m_tabs[section]->setChecked(true);
-    m_libraryButton->setChecked(false);
-    m_controls->setCurrentIndex(section == Maps ? 2 : int(section));
-    const auto& category = categories[section][index];
-    refreshCategoryBanner();
-    m_title->setText(category.title);
-    m_description->setText(category.description);
-    m_pages->showPage(m_categoriesPage, changed);
+    if (!wasLibrary && m_pages->currentWidget() == m_categoriesPage && m_section == section && m_category == index && !m_title->text().isEmpty())
+        return;
+    m_pages->showPage(m_categoriesPage, [this, section, index] {
+        m_section = section;
+        m_category = index;
+        m_tabs[section]->setChecked(true);
+        m_libraryButton->setChecked(false);
+        m_controls->setCurrentIndex(section == Maps ? 2 : int(section));
+        const auto& category = categories[section][index];
+        refreshCategoryBanner();
+        m_title->setText(tr(category.title));
+        m_description->setText(tr(category.description));
+    });
     if (wasLibrary)
         emit libraryVisibilityChanged(false);
 }

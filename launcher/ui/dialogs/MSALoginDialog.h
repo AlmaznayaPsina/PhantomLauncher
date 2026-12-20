@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 /* Copyright 2013-2021 MultiMC Contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -52,4 +53,5 @@ class MSALoginDialog : public QDialog {
     shared_qobject_ptr<AuthFlow> m_authflow_task;
 
     QUrl m_url;
+    QTimer m_codeExpiry;
 };

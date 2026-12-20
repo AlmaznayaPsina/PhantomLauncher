@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Modified by Phantom Launcher on 2026-12-10. -->
+<!-- Modified by Phantom Launcher on 2026-12-20. -->
 <ui version="4.0">
  <class>MainWindow</class>
  <widget class="QMainWindow" name="MainWindow">
@@ -238,10 +239,10 @@
     <iconset theme="news"/>
    </property>
    <property name="text">
-    <string>More News...</string>
+    <string>Prism Launcher news</string>
    </property>
    <property name="toolTip">
-    <string>Open the development blog to read more news about %1.</string>
+    <string>Open the upstream Prism Launcher news page.</string>
    </property>
   </action>
   <action name="actionCAT">
@@ -617,10 +618,10 @@
     <iconset theme="discord"/>
    </property>
    <property name="text">
-    <string>&amp;Discord Guild</string>
+    <string>Prism Launcher on &amp;Discord</string>
    </property>
    <property name="toolTip">
-    <string>Open %1 Discord guild.</string>
+    <string>Open the upstream Prism Launcher Discord community.</string>
    </property>
   </action>
   <action name="actionMATRIX">
@@ -628,10 +629,10 @@
     <iconset theme="matrix"/>
    </property>
    <property name="text">
-    <string>&amp;Matrix Space</string>
+    <string>Prism Launcher on &amp;Matrix</string>
    </property>
    <property name="toolTip">
-    <string>Open %1 Matrix space.</string>
+    <string>Open the upstream Prism Launcher Matrix community.</string>
    </property>
   </action>
   <action name="actionREDDIT">
@@ -639,10 +640,10 @@
     <iconset theme="reddit-alien"/>
    </property>
    <property name="text">
-    <string>Sub&amp;reddit</string>
+    <string>Prism Launcher on &amp;Reddit</string>
    </property>
    <property name="toolTip">
-    <string>Open %1 subreddit.</string>
+    <string>Open the upstream Prism Launcher subreddit.</string>
    </property>
   </action>
   <action name="actionAbout">
@@ -727,10 +728,10 @@
     <iconset theme="help"/>
    </property>
    <property name="text">
-    <string>%1 &amp;Wiki</string>
+    <string>Prism Launcher &amp;Wiki</string>
    </property>
    <property name="toolTip">
-    <string>Open the %1 wiki</string>
+    <string>Open the upstream Prism Launcher wiki</string>
    </property>
   </action>
   <action name="actionViewWidgetThemeFolder">

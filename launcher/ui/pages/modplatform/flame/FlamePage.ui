@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Modified by Phantom Launcher on 2026-12-20. -->
 <ui version="4.0">
  <class>FlamePage</class>
  <widget class="QWidget" name="FlamePage">
@@ -19,7 +20,7 @@
       </font>
      </property>
      <property name="text">
-      <string>Note: CurseForge allows creators to block access to third-party tools like Prism Launcher. As such, you may need to manually download some mods to be able to install a modpack.</string>
+      <string>CurseForge creators can restrict downloads through third-party launchers. If a pack contains restricted mods, download those files manually to finish installing it.</string>
      </property>
      <property name="alignment">
       <set>Qt::AlignCenter</set>

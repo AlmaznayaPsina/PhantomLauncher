@@ -1,8 +1,10 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
 #include "PhantomVisuals.h"
 #include "PhantomMotion.h"
+#include <QBackingStore>
 #include <QCache>
 
 #include <QFutureWatcher>
@@ -37,6 +39,7 @@
 
 #include "Application.h"
 #include "settings/SettingsObject.h"
+#include "translations/TranslationsModel.h"
 
 namespace PhantomVisuals {
 
@@ -273,37 +276,46 @@ class MenuFeedback final : public QWidget {
 
 class ClosingPopup final : public QWidget {
    public:
-    ClosingPopup(QWidget* owner, const QRect& bounds, const QPixmap& pixels, const QRegion& region, qreal opacity)
+    explicit ClosingPopup(QWidget* owner)
         : QWidget(owner, Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint
                           | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus),
-          m_pixels(pixels),
           m_motion(new PhantomMotion::Tween(this))
     {
         setObjectName("phantomClosingPopup");
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
-        setGeometry(bounds);
-        setMask(region);
-        setWindowOpacity(opacity);
         connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
             setWindowOpacity(value.toReal());
         });
         connect(m_motion, &QVariantAnimation::finished, this, &ClosingPopup::dismiss);
+        // Allocate the native surface before it is needed for the hand-off.
+        winId();
+    }
+
+    void start(const QRect& bounds, const QRegion& region, QPixmap pixels, qreal opacity)
+    {
+        m_pixels = std::move(pixels);
+        setGeometry(bounds);
+        windowHandle()->setMask(region);
+        setWindowOpacity(opacity);
         show();
-        m_motion->run(opacity, 0.0, PhantomMotion::popup, false, QEasingCurve::InQuad);
+        repaint();
+        m_motion->run(opacity, 0.0, PhantomMotion::popup, false, QEasingCurve::OutQuad);
     }
 
     void dismiss()
     {
         m_motion->stop();
         hide();
-        deleteLater();
+        m_pixels = {};
     }
 
    protected:
     void paintEvent(QPaintEvent*) override
     {
-        QPainter(this).drawPixmap(QPoint(), m_pixels);
+        QPainter painter(this);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.drawPixmap(QPoint(), m_pixels);
     }
 
    private:
@@ -311,42 +323,53 @@ class ClosingPopup final : public QWidget {
     PhantomMotion::Tween* m_motion;
 };
 
-QPointer<ClosingPopup> closingPopup;
+QPointer<ClosingPopup> activeClosingPopup;
 
 }  // namespace
+
+void initializePopupEffects()
+{
+    // One application policy, including inherited menus and combo boxes.
+    QApplication::setEffectEnabled(Qt::UI_AnimateCombo, false);
+    QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
+    QApplication::setEffectEnabled(Qt::UI_FadeMenu, false);
+}
 
 class Popup final : public QObject {
    public:
     Popup(QWidget* window, int cornerRadius, bool menu)
         : QObject(window), m_window(window), m_motion(new PhantomMotion::Tween(window)), m_radius(cornerRadius), m_menu(menu)
     {
-        // Qt's own scroll/fade path maps another temporary window and can
-        // change the same HWND opacity. Phantom owns the popup transition.
-        QApplication::setEffectEnabled(Qt::UI_AnimateCombo, false);
-        QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
-        QApplication::setEffectEnabled(Qt::UI_FadeMenu, false);
         window->setWindowFlags(window->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
         window->setAttribute(Qt::WA_TranslucentBackground);
         window->setAutoFillBackground(false);
         connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
-            if (supportsPopupOpacity())
-                m_window->setWindowOpacity(value.toReal());
+            m_window->setWindowOpacity(value.toReal());
         });
         window->installEventFilter(this);
     }
 
+    ~Popup() override
+    {
+        delete m_closing.data();
+    }
+
     void prepare()
     {
-        if (closingPopup) {
-            closingPopup->dismiss();
-            closingPopup.clear();
-        }
+        if (m_prepared)
+            return;
         m_prepared = true;
         m_window->ensurePolished();
-        // Keep the native surface invisible while Qt maps it and finishes
-        // its layout. This also applies in Off mode, without a fade or delay.
-        if (supportsPopupOpacity())
-            m_window->setWindowOpacity(0);
+        if (!supportsPopupOpacity())
+            return;
+
+        if (activeClosingPopup && activeClosingPopup != m_closing)
+            activeClosingPopup->dismiss();
+        auto* owner = m_window->parentWidget();
+        if (!m_closing && owner && PhantomMotion::duration(PhantomMotion::popup))
+            m_closing = new ClosingPopup(owner->window());
+        // Hide the native pixels until Qt finishes sizing and painting the popup.
+        m_window->setWindowOpacity(0);
     }
 
     void present()
@@ -356,19 +379,34 @@ class Popup final : public QObject {
         if (auto* content = m_window->layout())
             content->activate();
         applyMask();
-        if (supportsPopupOpacity())
-            m_window->repaint();
         m_presented = true;
-        m_bounds = QRect(m_window->mapToGlobal(QPoint()), m_window->size());
-        m_motion->run(0.26, 1.0, PhantomMotion::popup, false, QEasingCurve::OutQuad);
+        if (!supportsPopupOpacity())
+            return;
+
+        if (m_handle != m_window->windowHandle()) {
+            if (m_handle)
+                disconnect(m_handle, nullptr, this, nullptr);
+            m_handle = m_window->windowHandle();
+            if (m_handle) {
+                connect(m_handle, &QWindow::visibleChanged, this, [this](bool visible) {
+                    if (!visible)
+                        startClosing();
+                });
+            }
+        }
+
+        m_window->repaint();
+        const bool reversing = m_closing && m_closing->isVisible();
+        const qreal opacity = reversing ? m_closing->windowOpacity() : 0.26;
+        m_motion->run(opacity, 1.0, PhantomMotion::popup, false, QEasingCurve::OutQuad);
+        if (reversing)
+            m_closing->dismiss();
     }
 
    protected:
     bool eventFilter(QObject*, QEvent* event) override
     {
         if (!m_menu && event->type() == QEvent::Paint) {
-            // The frameless private combo container may skip QFrame's
-            // styled background. Give the popup exactly one surface.
             QPainter painter(m_window);
             painter.setCompositionMode(QPainter::CompositionMode_Source);
             painter.fillRect(m_window->rect(), Qt::transparent);
@@ -379,52 +417,68 @@ class Popup final : public QObject {
             return true;
         }
         if (event->type() == QEvent::Show) {
-            if (!m_prepared)
-                prepare();
+            prepare();
             applyMask();
-            if (m_menu)
-                QMetaObject::invokeMethod(this, &Popup::present, Qt::QueuedConnection);
-        } else if (event->type() == QEvent::Hide) {
-            const bool wasPresented = std::exchange(m_presented, false);
-            m_prepared = false;
-            const auto opacity = m_window->windowOpacity();
-            m_motion->stop();
-            auto* owner = m_window->parentWidget();
-            if (wasPresented && supportsPopupOpacity() && opacity > 0 && PhantomMotion::duration(PhantomMotion::popup)
-                && owner && owner->window()->isVisible() && QApplication::applicationState() == Qt::ApplicationActive) {
-                if (closingPopup)
-                    closingPopup->dismiss();
-                const auto pixels = m_window->grab();
-                if (!pixels.isNull())
-                    closingPopup = new ClosingPopup(owner->window(), m_bounds, pixels, popupRegion(m_bounds.size(), m_radius), opacity);
+            if (m_menu) {
+                const auto generation = m_generation;
+                QMetaObject::invokeMethod(this, [this, generation] {
+                    if (generation == m_generation)
+                        present();
+                }, Qt::QueuedConnection);
             }
+        } else if (event->type() == QEvent::Hide) {
+            ++m_generation;
+            m_presented = false;
+            m_prepared = false;
+            m_motion->stop();
         } else if (event->type() == QEvent::Resize && m_presented) {
-            QMetaObject::invokeMethod(this, [this] {
-                if (m_presented) {
-                    applyMask();
-                    m_bounds = QRect(m_window->mapToGlobal(QPoint()), m_window->size());
-                }
-            }, Qt::QueuedConnection);
+            applyMask();
         }
         return false;
     }
 
    private:
+    void startClosing()
+    {
+        const auto opacity = m_window->windowOpacity();
+        m_motion->stop();
+        auto* owner = m_window->parentWidget();
+        if (!m_presented || !m_closing || opacity <= 0 || !PhantomMotion::duration(PhantomMotion::popup)
+            || !owner || !owner->window()->isVisible() || QApplication::applicationState() != Qt::ApplicationActive)
+            return;
+
+        // visibleChanged(false) is emitted before QWindow unmaps the platform window.
+        // Copy the last raster frame while the popup still owns its backing store.
+        auto* store = m_window->backingStore();
+        const auto* image = store ? dynamic_cast<const QImage*>(store->paintDevice()) : nullptr;
+        if (!image || image->isNull())
+            return;
+        const QSize size = m_window->size();
+        const QRect bounds(m_window->mapToGlobal(QPoint()), size);
+        const auto region = popupRegion(size, m_radius);
+        auto pixels = QPixmap::fromImage(image->copy(QRect(QPoint(), size * image->devicePixelRatio())));
+        if (activeClosingPopup && activeClosingPopup != m_closing)
+            activeClosingPopup->dismiss();
+        activeClosingPopup = m_closing;
+        m_closing->start(bounds, region, std::move(pixels), opacity);
+    }
+
     void applyMask()
     {
-        // QComboBoxPrivateContainer resets its QWidget mask on resize. Keep
-        // the rounded region on the QWindow, including the native HWND.
+        // Qt can rebuild the private combo container's own widget mask.
         if (auto* handle = m_window->windowHandle())
             handle->setMask(popupRegion(m_window->size(), m_radius));
     }
 
     QWidget* m_window;
     PhantomMotion::Tween* m_motion;
-    QRect m_bounds;
+    QPointer<ClosingPopup> m_closing;
+    QPointer<QWindow> m_handle;
     int m_radius;
     bool m_menu;
     bool m_prepared = false;
     bool m_presented = false;
+    unsigned m_generation = 0;
 };
 
 ComboBox::ComboBox(QWidget* parent) : QComboBox(parent)
@@ -460,14 +514,15 @@ void ComboBox::showPopup()
 
 bool russian()
 {
-    return APPLICATION_DYN ? APPLICATION->settings()->get("Language").toString().startsWith("ru")
-                           : QLocale().language() == QLocale::Russian;
+    if (APPLICATION_DYN && APPLICATION->translations())
+        return APPLICATION->translations()->selectedLanguage().startsWith("ru");
+    return QLocale().language() == QLocale::Russian;
 }
 
 QString cancelButtonText(const QString& text)
 {
     return text.compare(QStringLiteral("Cancel"), Qt::CaseInsensitive) == 0
-               ? (russian() ? QStringLiteral("Отменить") : QStringLiteral("Cancel"))
+               ? QCoreApplication::translate("PhantomVisuals", "Cancel")
                : text;
 }
 
@@ -767,7 +822,7 @@ QString styleSheet(bool light)
         QListView#phantomComboList::item { min-height: 26px; padding: 4px 8px; border-radius: 6px; }
         QListView#phantomComboList::item:hover:!selected { color: @text@; background: #2C2C38; }
         QListView#phantomComboList::item:selected { background: #30243F; color: #F1E8FF; }
-        QFrame#discoverCard { background: #24242E; border: 1px solid #33333E; border-radius: %1px; }
+        QFrame#discoverCard, QFrame[discoverServerCard="true"] { background: #24242E; border: 1px solid #33333E; border-radius: %1px; }
         QLabel#discoverImage { background: #18181F; color: @muted@; border-radius: 8px; }
         QLabel#discoverMatch { color: #E5CCFF; background: #352842; border-radius: 6px; padding: 4px 8px; }
         QPushButton#discoverViewMode { color: @text@; background: #252531; border: 1px solid transparent;

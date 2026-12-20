@@ -1,0 +1,7 @@
+<!-- Modified by Phantom Launcher on 2026-12-20. -->
+<RCC>
+    <qresource prefix="/phantom/i18n">
+        <file>en.po</file>
+        <file>ru.po</file>
+    </qresource>
+</RCC>

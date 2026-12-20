@@ -68,6 +68,7 @@
 #include "ui/pages/global/ExternalToolsPage.h"
 #include "ui/pages/global/JavaPage.h"
 #include "ui/pages/global/LanguagePage.h"
+#include "ui/PhantomVisuals.h"
 #include "ui/pages/global/LauncherPage.h"
 #include "ui/pages/global/MinecraftPage.h"
 #include "ui/pages/global/ProxyPage.h"
@@ -1234,6 +1235,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         installEventFilter(new ToolTipFilter);
     }
 
+    PhantomVisuals::initializePopupEffects();
     m_themeManager->applyCurrentlySelectedTheme(true);
     if (settings()->get("PhantomWelcomeState").toString() == "pending") {
         if (!showPhantomWelcome(*this)) {

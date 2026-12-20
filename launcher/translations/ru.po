@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Phantom Launcher interface translations.
+
+msgctxt "DiscoverPage"
+msgid "Vanilla+"
+msgstr "Ваниль+"
+
+msgctxt "FlamePage"
+msgid "CurseForge creators can restrict downloads through third-party launchers. If a pack contains restricted mods, download those files manually to finish installing it."
+msgstr "Авторы на CurseForge могут ограничить скачивание через сторонние лаунчеры. Если в сборке есть такие моды, скачайте их вручную для завершения установки."
+
+msgctxt "LanguageSelectionWidget"
+msgid "Help translate inherited screens through the <a href=\"%1\">Prism Launcher translation project</a>."
+msgstr "Переводы унаследованных экранов можно улучшить через <a href=\"%1\">проект переводов Prism Launcher</a>."
+
+msgctxt "MSALoginDialog"
+msgid "Cancel"
+msgstr "Отменить"
+
+msgctxt "MSALoginDialog"
+msgid "Code copied."
+msgstr "Код скопирован."
+
+msgctxt "MSALoginDialog"
+msgid "Code valid for %1 from issue."
+msgstr "Код действует %1 с момента получения."
+
+msgctxt "MSALoginDialog"
+msgid "Copy code"
+msgstr "Скопировать код"
+
+msgctxt "MSALoginDialog"
+msgid "Copy code to clipboard"
+msgstr "Скопировать код в буфер обмена"
+
+msgctxt "MSALoginDialog"
+msgid "Could not open the browser. The sign-in link was copied."
+msgstr "Браузер не открылся. Ссылка для входа скопирована."
+
+msgctxt "MSALoginDialog"
+msgid "Microsoft account · Phantom Launcher"
+msgstr "Вход Microsoft · Phantom Launcher"
+
+msgctxt "MSALoginDialog"
+msgid "Microsoft sign-in QR code"
+msgstr "QR-код для входа в Microsoft"
+
+msgctxt "MSALoginDialog"
+msgid "Open %1 or scan the QR code. Enter the code if prompted."
+msgstr "Откройте %1 или отсканируйте QR-код. Введите код, если его попросят."
+
+msgctxt "MSALoginDialog"
+msgid "Open browser to sign in"
+msgstr "Открыть браузер для входа"
+
+msgctxt "MSALoginDialog"
+msgid "Or"
+msgstr "или"
+
+msgctxt "MSALoginDialog"
+msgid "Please wait..."
+msgstr "Подождите…"
+
+msgctxt "MSALoginDialog"
+msgid "Sign in to Microsoft"
+msgstr "Вход в аккаунт Microsoft"
+
+msgctxt "MSALoginDialog"
+msgid "The code has expired. Close this window and start sign-in again."
+msgstr "Срок действия кода истёк. Закройте окно и начните вход заново."
+
+msgctxt "MainWindow"
+msgid "Open the upstream Prism Launcher Discord community."
+msgstr "Открыть сообщество исходного проекта Prism Launcher в Discord."
+
+msgctxt "MainWindow"
+msgid "Open the upstream Prism Launcher Matrix community."
+msgstr "Открыть сообщество исходного проекта Prism Launcher в Matrix."
+
+msgctxt "MainWindow"
+msgid "Open the upstream Prism Launcher news page."
+msgstr "Открыть страницу новостей исходного проекта Prism Launcher."
+
+msgctxt "MainWindow"
+msgid "Open the upstream Prism Launcher subreddit."
+msgstr "Открыть сабреддит исходного проекта Prism Launcher."
+
+msgctxt "MainWindow"
+msgid "Open the upstream Prism Launcher wiki"
+msgstr "Открыть вики исходного проекта Prism Launcher"
+
+msgctxt "MainWindow"
+msgid "Prism Launcher &Wiki"
+msgstr "&Вики Prism Launcher"
+
+msgctxt "MainWindow"
+msgid "Prism Launcher news"
+msgstr "Новости Prism Launcher"
+
+msgctxt "MainWindow"
+msgid "Prism Launcher on &Discord"
+msgstr "Prism Launcher в &Discord"
+
+msgctxt "MainWindow"
+msgid "Prism Launcher on &Matrix"
+msgstr "Prism Launcher в &Matrix"
+
+msgctxt "MainWindow"
+msgid "Prism Launcher on &Reddit"
+msgstr "Prism Launcher на &Reddit"
+
+msgctxt "PageDialog"
+msgid "&Cancel"
+msgstr "&Отмена"
+
+msgctxt "PageDialog"
+msgid "&OK"
+msgstr "&ОК"
+
+msgctxt "PageDialog"
+msgid "Prism documentation"
+msgstr "Документация Prism"
+
+msgctxt "PhantomHome"
+msgid "Discover"
+msgstr "Подбор"
+
+msgctxt "PhantomHome"
+msgid "Vanilla"
+msgstr "Ваниль"
+
+msgctxt "PhantomVisuals"
+msgid "Cancel"
+msgstr "Отменить"
+
+msgctxt "PhantomWorlds"
+msgid "Cancel"
+msgstr "Отменить"
+
+msgctxt "QObject"
+msgid "Vanilla+"
+msgstr "Ваниль+"
+
+msgctxt "ServerThemes"
+msgid "Creative"
+msgstr "Творчество"
+
+msgctxt "ServerThemes"
+msgid "Economy"
+msgstr "Экономика"
+
+msgctxt "ServerThemes"
+msgid "Factions"
+msgstr "Фракции"
+
+msgctxt "ServerThemes"
+msgid "Parkour"
+msgstr "Паркур"

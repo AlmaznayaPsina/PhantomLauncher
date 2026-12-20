@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomMotion.h"
@@ -26,7 +27,8 @@ class Veil final : public QWidget {
         hide();
     }
 
-    QPixmap frame;
+    QPixmap outgoing;
+    QPixmap incoming;
     qreal progress = 0;
 
    protected:
@@ -34,9 +36,9 @@ class Veil final : public QWidget {
     {
         QPainter painter(this);
         painter.fillRect(rect(), QColor(PhantomVisuals::tone(PhantomVisuals::canvas)));
-        const int offset = qRound(8 * (1 - progress));
-        painter.setOpacity(0.30 + 0.70 * progress);
-        painter.drawPixmap(QPoint(0, offset), frame);
+        painter.drawPixmap(QPoint(), outgoing);
+        painter.setOpacity(progress);
+        painter.drawPixmap(QPoint(), incoming);
     }
 };
 }  // namespace
@@ -125,10 +127,17 @@ Stack::Stack(QWidget* parent) : QStackedWidget(parent), m_veil(new Veil(this)), 
     connect(m_transition, &QVariantAnimation::finished, this, &Stack::finishTransition);
 }
 
-void Stack::showPage(QWidget* widget, bool contentChanged)
+void Stack::showPage(QWidget* widget, const std::function<void()>& prepare)
 {
-    if (!contentChanged && widget == currentWidget())
+    if (!prepare && widget == currentWidget())
         return;
+
+    auto* overlay = static_cast<Veil*>(m_veil);
+    QPixmap outgoing;
+    if (isVisible() && duration(page) && currentWidget()) {
+        // A rapid switch starts from the frame already being displayed.
+        outgoing = overlay->isVisible() ? overlay->grab() : currentWidget()->grab();
+    }
     m_transition->settle();
     for (auto* parent = parentWidget(); parent; parent = parent->parentWidget()) {
         if (auto* stack = dynamic_cast<Stack*>(parent)) {
@@ -136,20 +145,22 @@ void Stack::showPage(QWidget* widget, bool contentChanged)
             break;
         }
     }
+
     widget->ensurePolished();
     setCurrentWidget(widget);
+    if (prepare)
+        prepare();
     if (auto* content = widget->layout())
         content->activate();
-    if (!isVisible() || !duration(page))
+    if (outgoing.isNull())
         return;
 
-    // The live page already has its final geometry. Paint one temporary frame
-    // over it, so each animation tick avoids repainting the entire widget tree.
-    auto* overlay = static_cast<Veil*>(m_veil);
-    overlay->frame = widget->grab();
-    overlay->setGeometry(widget->geometry());
-    if (overlay->frame.isNull())
+    // Blend two fixed frames while the new page keeps its final layout and focus.
+    overlay->incoming = widget->grab();
+    if (overlay->incoming.isNull())
         return;
+    overlay->outgoing = std::move(outgoing);
+    overlay->setGeometry(widget->geometry());
     m_incoming = widget;
     qApp->installEventFilter(this);
     overlay->raise();
@@ -162,7 +173,9 @@ void Stack::finishTransition()
     qApp->removeEventFilter(this);
     m_incoming.clear();
     m_veil->hide();
-    static_cast<Veil*>(m_veil)->frame = {};
+    auto* overlay = static_cast<Veil*>(m_veil);
+    overlay->incoming = {};
+    overlay->outgoing = {};
 }
 
 void Stack::resizeEvent(QResizeEvent* event)
@@ -225,46 +238,64 @@ Disclosure::Disclosure(QWidget* content) : m_content(content), m_motion(new Twee
     auto policy = sizePolicy();
     policy.setHeightForWidth(true);
     setSizePolicy(policy);
+    setMaximumHeight(0);
     connect(m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
         m_fraction = value.toReal();
-        setMaximumHeight(qRound(m_fraction * heightForWidth(width())));
+        updateHeight();
     });
     connect(m_motion, &QVariantAnimation::finished, this, [this] {
-        setVisible(m_fraction > 0);
-        setMaximumHeight(QWIDGETSIZE_MAX);
+        if (m_fraction == 0)
+            hide();
+        else
+            setMaximumHeight(QWIDGETSIZE_MAX);
     });
     hide();
 }
 
 QSize Disclosure::sizeHint() const
 {
-    return m_content->sizeHint();
+    const auto hint = m_content->sizeHint();
+    return { hint.width(), qRound(m_fraction * hint.height()) };
 }
 
 int Disclosure::heightForWidth(int width) const
 {
+    return qRound(m_fraction * contentHeight(width));
+}
+
+int Disclosure::contentHeight(int width) const
+{
     auto* layout = m_content->layout();
-    return layout && layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : sizeHint().height();
+    return layout && layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : m_content->sizeHint().height();
+}
+
+void Disclosure::updateHeight()
+{
+    const int fullHeight = contentHeight(width());
+    const QSize contentSize(width(), fullHeight);
+    if (m_content->size() != contentSize)
+        m_content->resize(contentSize);
+    setMaximumHeight(qRound(m_fraction * fullHeight));
 }
 
 void Disclosure::setExpanded(bool expanded)
 {
     if (isHidden() && !expanded)
         return;
-    if (expanded && isHidden()) {
-        m_fraction = 0;
-        setMaximumHeight(0);
+    if (expanded && isHidden())
         show();
-    }
-    m_motion->run(m_fraction, expanded ? 1.0 : 0.0, reveal);
+    m_motion->run(m_fraction, expanded ? 1.0 : 0.0, reveal, false, QEasingCurve::InOutQuad);
 }
 
 void Disclosure::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
-    m_content->setGeometry(0, 0, width(), heightForWidth(width()));
-    if (event->oldSize().width() != width() && m_motion->state() == QAbstractAnimation::Running)
-        setMaximumHeight(qRound(m_fraction * heightForWidth(width())));
+    if (event->oldSize().width() != width()) {
+        if (m_motion->state() == QAbstractAnimation::Running)
+            updateHeight();
+        else
+            m_content->resize(width(), contentHeight(width()));
+    }
 }
 
 QWidget* skeleton(int count, int height, QWidget* parent)

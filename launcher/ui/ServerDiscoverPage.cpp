@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomMotion.h"
@@ -81,8 +82,9 @@ ServerDiscoverPage::ServerDiscoverPage(PhantomServersPage* catalog) : m_catalog(
                    { tr("Неважно"), tr("До 100 игроков"), tr("100–1000 игроков"), tr("Более 1000 игроков") });
     m_priority = combo(preferences, tr("Что для тебя важнее всего?"),
                        { tr("Всё одинаково важно"), tr("Подходящий режим игры"), tr("Количество игроков"), tr("Тематика") });
-    m_theme = combo(details, tr("Тематика"), { tr("Любая"), themeName("pvp"), themeName("towny"), themeName("economy"),
-                                              themeName("parkour"), themeName("factions"), themeName("creative") });
+    m_theme = combo(details, tr("Тематика"), { tr("Любая") });
+    for (const auto& theme : { "pvp", "towny", "economy", "parkour", "factions", "creative" })
+        m_theme->addItem(themeName(QString::fromLatin1(theme)), QString::fromLatin1(theme));
     m_version = combo(details, tr("Версия Minecraft"), { tr("Любая") });
     m_version->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_version->setMinimumContentsLength(12);
@@ -91,28 +93,32 @@ ServerDiscoverPage::ServerDiscoverPage(PhantomServersPage* catalog) : m_catalog(
     form->addWidget(m_versionHint);
     connect(m_version, &QComboBox::currentIndexChanged, this, [this](int index) { m_versionHint->setVisible(index > 0); });
     body->addWidget(m_form);
-    m_results = new QWidget;
-    auto* grid = new QGridLayout(m_results);
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setSpacing(10);
-    grid->addWidget(PhantomVisuals::label(tr("Результаты"), "phantomTitle"), 0, 0, 1, 2);
+    m_results = new QFrame;
+    m_results->setObjectName("phantomPanel");
+    auto* results = new QVBoxLayout(m_results);
+    results->setContentsMargins(16, 16, 16, 16);
+    results->setSpacing(10);
+    auto* toolbar = new QHBoxLayout;
+    toolbar->addWidget(PhantomVisuals::label(tr("Результаты"), "phantomTitle"), 1);
+    m_back = new PhantomMotion::Button(tr("Изменить фильтры"));
+    m_back->setObjectName("phantomSecondary");
+    m_back->setFixedHeight(PhantomVisuals::resultButtonHeight);
+    toolbar->addWidget(m_back);
+    results->addLayout(toolbar);
+    m_resultCards = new QGridLayout;
+    m_resultCards->setSpacing(PhantomVisuals::resultGap);
+    results->addLayout(m_resultCards);
     body->addWidget(m_results);
     body->addStretch();
-    m_summary = PhantomVisuals::label({}, "phantomMuted");
-    m_summary->setObjectName("serverDiscoverStatus");
-    m_summary->setWordWrap(true);
-    m_summary->setTextFormat(Qt::PlainText);
+    m_summary = PhantomVisuals::label({}, "serverDiscoverStatus");
     body->insertWidget(0, m_summary);
     m_summary->hide();
     auto* actions = new QHBoxLayout;
     actions->setContentsMargins(24, 6, 24, 10);
     actions->addStretch();
-    m_back = new PhantomMotion::Button(tr("Изменить критерии"));
-    m_back->setObjectName("phantomSecondary");
     m_search = new PhantomMotion::Button(tr("Подобрать серверы"));
     m_search->setObjectName("phantomPrimary");
     m_search->setMinimumWidth(184);
-    actions->addWidget(m_back);
     actions->addWidget(m_search);
     layout->addLayout(actions);
     connect(m_back, &QPushButton::clicked, this, [this] { showForm(true); });
@@ -186,8 +192,7 @@ Preferences ServerDiscoverPage::preferences() const
         if (chip->isChecked()) p.modes.append(chip->property("modeId").toString());
     p.version = m_version->currentData().toString();
     p.onlineBand = m_band->currentIndex();
-    if (m_theme->currentIndex())
-        p.theme = m_theme->currentText().toLower();
+    p.theme = m_theme->currentData().toString();
     const int priority = m_priority->currentIndex();
     p.modeWeight = priority == 1 ? Discover::primaryWeight : Discover::secondaryWeight;
     p.sizeWeight = priority == 2 ? Discover::primaryWeight : Discover::secondaryWeight;
@@ -274,14 +279,13 @@ void ServerDiscoverPage::finish()
 
 void ServerDiscoverPage::layoutResults()
 {
-    auto* grid = qobject_cast<QGridLayout*>(m_results->layout());
     m_columns = width() >= 1230 ? 2 : 1;
-    grid->setColumnStretch(0, 1);
-    grid->setColumnStretch(1, m_columns == 2 ? 1 : 0);
+    m_resultCards->setColumnStretch(0, 1);
+    m_resultCards->setColumnStretch(1, m_columns == 2 ? 1 : 0);
     for (auto* card : m_cards)
-        grid->removeWidget(card);
+        m_resultCards->removeWidget(card);
     for (int i = 0; i < m_cards.size(); ++i)
-        grid->addWidget(m_cards[i], 1 + i / m_columns, i % m_columns);
+        m_resultCards->addWidget(m_cards[i], i / m_columns, i % m_columns);
 }
 
 void ServerDiscoverPage::resizeEvent(QResizeEvent* event)

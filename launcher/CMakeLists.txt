@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-20.
 # Modified by Phantom Launcher on 2026-12-18.
 # Modified by Phantom Launcher on 2026-12-13.
 # Modified by Phantom Launcher on 2026-12-12.
@@ -1244,6 +1245,7 @@ qt_add_resources(LAUNCHER_RESOURCES
     resources/breeze_light/breeze_light.qrc
     resources/flat/flat.qrc
     resources/flat_white/flat_white.qrc
+    translations/phantom.qrc
     resources/documents/documents.qrc
     resources/shaders/shaders.qrc
     "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_LogoQRC}"

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
@@ -87,6 +88,7 @@ class DiscoverPage final : public QWidget {
     int m_resultsScroll = 0;
     QScrollArea* m_scroll;
     QBoxLayout* m_criteria;
+    QBoxLayout* m_advanced;
     QBoxLayout* m_compatibility;
     PhantomVisuals::Banner* m_banner;
     QFrame* m_filters;

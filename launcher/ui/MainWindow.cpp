@@ -2099,7 +2099,7 @@ void MainWindow::updatePhantomAccount()
         return;
 
     const auto account = APPLICATION->accounts()->defaultAccount();
-    const bool russian = APPLICATION->settings()->get("Language").toString().startsWith("ru");
+    const bool russian = PhantomVisuals::russian();
     const auto type = account && account->accountType() == AccountType::Offline
         ? (russian ? QStringLiteral("Локальный аккаунт") : QStringLiteral("Local account")) : QStringLiteral("Microsoft");
     m_phantomHome->setAccountMenu(ui->actionAccountsButton->menu(), account ? account->displayName() : QString(),

@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
@@ -24,6 +25,9 @@ inline constexpr int spacing = 12;
 inline constexpr int gutter = 20;
 inline constexpr int radius = 10;
 inline constexpr int controlHeight = 38;
+inline constexpr int resultPadding = 12;
+inline constexpr int resultGap = 8;
+inline constexpr int resultButtonHeight = 34;
 inline constexpr auto canvas = "#101014";
 inline constexpr auto surface = "#1B1B23";
 inline constexpr auto accent = "#9855ED";
@@ -35,6 +39,7 @@ inline constexpr auto focusColor = "#AD91CD";
 enum class Icon { Library, Skin, Download, Appearance, Settings, Profile, Menu, Fullscreen, Chevron, Check, Item };
 
 QIcon icon(Icon shape);
+void initializePopupEffects();
 void prepareMenu(QMenu* menu);
 class Popup;
 

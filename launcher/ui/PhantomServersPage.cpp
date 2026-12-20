@@ -940,21 +940,29 @@ QWidget* PhantomServersPage::card(const Entry& original, const QString& reason)
     auto* panel = new QFrame;
     panel->setObjectName("phantomPanel");
     panel->setProperty("serverCard", true);
+    panel->setProperty("discoverServerCard", !reason.isEmpty());
     panel->setSizePolicy(QSizePolicy::Expanding, reason.isEmpty() ? QSizePolicy::Fixed : QSizePolicy::Preferred);
     auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(10, 6, 10, 6);
-    layout->setSpacing(5);
+    if (reason.isEmpty()) {
+        layout->setContentsMargins(10, 6, 10, 6);
+        layout->setSpacing(5);
+    } else {
+        constexpr int padding = PhantomVisuals::resultPadding;
+        layout->setContentsMargins(padding, padding, padding, padding);
+        layout->setSpacing(PhantomVisuals::resultGap);
+    }
 
     auto* content = new QHBoxLayout;
     auto* cover = new CardCover;
     cover->setObjectName("discoverImage");
-    cover->setFixedSize(48, 48);
+    const int coverSize = reason.isEmpty() ? 48 : 72;
+    cover->setFixedSize(coverSize, coverSize);
     cover->setAlignment(Qt::AlignCenter);
     cover->setPixmap(icon(entry));
     content->addWidget(cover, 0, Qt::AlignTop);
     auto* lines = new QVBoxLayout;
     lines->setContentsMargins(0, 0, 0, 0);
-    lines->setSpacing(2);
+    lines->setSpacing(reason.isEmpty() ? 2 : 4);
     lines->addWidget(new CardLine(entry.name, "discoverPanelTitle"));
     lines->addWidget(new CardLine(entry.address, "phantomMuted"));
     if (reason.isEmpty()) {
@@ -1012,9 +1020,11 @@ QWidget* PhantomServersPage::card(const Entry& original, const QString& reason)
     favorite->setToolTip(favorite->accessibleName());
     auto* details = button(tr("Подробнее"));
     auto* play = button(tr("Играть"), true);
-    actions->addWidget(favorite);
-    actions->addWidget(details);
-    actions->addWidget(play);
+    for (auto* action : { favorite, details, play }) {
+        if (!reason.isEmpty())
+            action->setFixedHeight(PhantomVisuals::resultButtonHeight);
+        actions->addWidget(action);
+    }
     layout->addLayout(actions);
     connect(favorite, &QPushButton::clicked, panel, [this, entry] { toggleFavorite(entry); });
     connect(this, &PhantomServersPage::favoritesChanged, panel, [this, entry, favorite, favoriteText]() mutable {

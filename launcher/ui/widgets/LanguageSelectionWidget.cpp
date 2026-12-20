@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 #include "LanguageSelectionWidget.h"
 
 #include <QCheckBox>
@@ -63,7 +64,7 @@ QString LanguageSelectionWidget::getSelectedLanguageKey() const
 
 void LanguageSelectionWidget::retranslate()
 {
-    QString text = tr("Don't see your language or the quality is poor?<br/><a href=\"%1\">Help us with translations!</a>")
+    QString text = tr("Help translate inherited screens through the <a href=\"%1\">Prism Launcher translation project</a>.")
                        .arg(BuildConfig.TRANSLATIONS_URL);
     m_helpUsLabel->setText(text);
     m_formatCheckbox->setText(tr("Use system regional standards"));

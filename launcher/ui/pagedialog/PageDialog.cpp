@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 /* Copyright 2013-2021 MultiMC Contributors
  *
@@ -25,11 +26,12 @@
 #include "settings/SettingsObject.h"
 
 #include "ui/widgets/PageContainer.h"
-#include "ui/PhantomMotion.h"
+#include "ui/PhantomVisuals.h"
 
 PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidget* parent) : QDialog(parent)
 {
-    PhantomMotion::fadeWindow(this, PhantomMotion::reveal);
+    if (palette().window().color() == QColor(PhantomVisuals::canvas) || PhantomVisuals::isLight())
+        setStyleSheet(PhantomVisuals::styleSheet());
     setWindowTitle(pageProvider->dialogTitle());
     m_container = new PageContainer(pageProvider, std::move(defaultId), this);
 
@@ -49,7 +51,10 @@ PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidge
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Help | QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("&OK"));
     buttons->button(QDialogButtonBox::Cancel)->setText(tr("&Cancel"));
-    buttons->button(QDialogButtonBox::Help)->setText(tr("Help"));
+    buttons->button(QDialogButtonBox::Ok)->setObjectName("phantomPrimary");
+    buttons->button(QDialogButtonBox::Cancel)->setObjectName("phantomSecondary");
+    buttons->button(QDialogButtonBox::Help)->setObjectName("phantomSecondary");
+    buttons->button(QDialogButtonBox::Help)->setText(tr("Prism documentation"));
     buttons->setContentsMargins(0, 0, 6, 6);
     m_container->addButtons(buttons);
 

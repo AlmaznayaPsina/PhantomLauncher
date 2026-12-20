@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #pragma once
@@ -78,7 +79,7 @@ using ToolButton = ButtonWidget<QToolButton, QStyleOptionToolButton, QStyle::CC_
 class Stack final : public QStackedWidget {
    public:
     explicit Stack(QWidget* parent = nullptr);
-    void showPage(QWidget* widget, bool contentChanged = false);
+    void showPage(QWidget* widget, const std::function<void()>& prepare = {});
 
    protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -113,6 +114,8 @@ class Disclosure final : public QWidget {
     void resizeEvent(QResizeEvent* event) override;
 
    private:
+    int contentHeight(int width) const;
+    void updateHeight();
     QWidget* m_content;
     Tween* m_motion;
     qreal m_fraction = 0;

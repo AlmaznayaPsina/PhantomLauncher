@@ -1,6 +1,9 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #include "PhantomServerData.h"
+#include <QCoreApplication>
+#include <QHash>
 #include <QObject>
 
 #include <algorithm>
@@ -216,11 +219,16 @@ QString categoryName(const QString& id)
 
 QString themeName(const QString& id)
 {
-    const QStringList names{ "PvP", "Towny", "Economy", "Parkour", "Factions", "Creative" };
-    for (const auto& name : names) {
-        if (name.compare(id, Qt::CaseInsensitive) == 0)
-            return name;
-    }
+    static const QHash<QString, const char*> names{
+        { "pvp", QT_TRANSLATE_NOOP("ServerThemes", "PvP") },
+        { "towny", QT_TRANSLATE_NOOP("ServerThemes", "Towny") },
+        { "economy", QT_TRANSLATE_NOOP("ServerThemes", "Economy") },
+        { "parkour", QT_TRANSLATE_NOOP("ServerThemes", "Parkour") },
+        { "factions", QT_TRANSLATE_NOOP("ServerThemes", "Factions") },
+        { "creative", QT_TRANSLATE_NOOP("ServerThemes", "Creative") },
+    };
+    if (const auto name = names.value(id.toLower()))
+        return QCoreApplication::translate("ServerThemes", name);
     return id;
 }
 

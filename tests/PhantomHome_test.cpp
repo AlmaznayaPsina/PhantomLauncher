@@ -77,6 +77,7 @@
 #include "settings/INISettingsObject.h"
 #include <QScrollArea>
 #include "ui/PhantomVisuals.h"
+#include "translations/POTranslator.h"
 #include "StringUtils.h"
 
 namespace {
@@ -316,7 +317,9 @@ class PhantomHomeTest : public QObject {
    private slots:
     void initTestCase()
     {
+        PhantomVisuals::initializePopupEffects();
         Q_INIT_RESOURCE(multimc);
+        Q_INIT_RESOURCE(phantom);
         Q_INIT_RESOURCE(prismlauncher);
         QVERIFY(QFile::exists(":/icons/multimc/scalable/phantom-chevron-down.svg"));
     }
@@ -695,8 +698,16 @@ class PhantomHomeTest : public QObject {
 
     void localizedInstallCancel()
     {
-        QCOMPARE(PhantomVisuals::cancelButtonText(QStringLiteral("Cancel")),
-                 PhantomVisuals::russian() ? QStringLiteral("Отменить") : QStringLiteral("Cancel"));
+        POTranslator english(":/phantom/i18n/en.po");
+        QVERIFY(QCoreApplication::installTranslator(&english));
+        QCOMPARE(DiscoverPage::tr("Изменить фильтры"), QStringLiteral("Edit filters"));
+        QCOMPARE(PhantomHome::tr("Прыжки и трассы на время."), QStringLiteral("Jumps and timed courses."));
+        QCoreApplication::removeTranslator(&english);
+
+        POTranslator russian(":/phantom/i18n/ru.po");
+        QVERIFY(QCoreApplication::installTranslator(&russian));
+        const auto restore = qScopeGuard([&] { QCoreApplication::removeTranslator(&russian); });
+        QCOMPARE(PhantomVisuals::cancelButtonText(QStringLiteral("Cancel")), QStringLiteral("Отменить"));
         QCOMPARE(PhantomVisuals::cancelButtonText(QStringLiteral("Повторить")), QStringLiteral("Повторить"));
     }
 
@@ -948,7 +959,9 @@ class PhantomHomeTest : public QObject {
         PhantomMotion::setMode(PhantomMotion::Standard);
         PhantomMotion::Stack stack;
         stack.resize(430, 250);
-        stack.addWidget(new QWidget);
+        auto* first = new QWidget;
+        first->setStyleSheet("background: #101014;");
+        stack.addWidget(first);
         auto* page = new QWidget;
         page->setStyleSheet("background: #101014;");
         auto* stripe = new QWidget(page);
@@ -973,7 +986,13 @@ class PhantomHomeTest : public QObject {
         QVERIFY(sample(initial, 34) < sample(finalFrame, 34));
         QVERIFY(sample(intermediate, 50) > sample(initial, 50));
         QVERIFY(sample(intermediate, 50) < sample(finalFrame, 50));
-        QVERIFY(sample(initial, 64) > sample(finalFrame, 64));
+        QCOMPARE(sample(initial, 64), sample(finalFrame, 64));
+        stack.showPage(first);
+        tween->setCurrentTime(80);
+        const auto beforeReverse = stack.grab().toImage();
+        stack.showPage(page);
+        QCOMPARE(sample(stack.grab().toImage(), 50), sample(beforeReverse, 50));
+        tween->setCurrentTime(PhantomMotion::page);
         QCOMPARE(tween->state(), QAbstractAnimation::Stopped);
 
         const auto path = qEnvironmentVariable("PHANTOM_NATIVE_CAPTURES");
@@ -1015,7 +1034,7 @@ class PhantomHomeTest : public QObject {
         QComboBox* priority = nullptr;
         for (auto* combo : home.discover()->findChildren<QComboBox*>()) {
             if (combo->accessibleName() == QStringLiteral("Что для тебя важнее всего?"))
-                priority = combo;
+                priority = dynamic_cast<PhantomVisuals::ComboBox*>(combo);
         }
         QVERIFY(priority && priority->isVisible());
         priority->showPopup();
@@ -1079,11 +1098,167 @@ class PhantomHomeTest : public QObject {
         auto* dimming = (*closing)->findChild<PhantomMotion::Tween*>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(dimming && dimming->state() == QAbstractAnimation::Running);
         dimming->setCurrentTime(90);
-        QVERIFY((*closing)->windowOpacity() > 0.5 && (*closing)->windowOpacity() < 0.95);
+        QVERIFY((*closing)->windowOpacity() > 0.15 && (*closing)->windowOpacity() < 0.4);
         if (!path.isEmpty())
             QVERIFY(priority->screen()->grabWindow((*closing)->winId()).save(QDir(path).filePath("discover-priority-closing.png")));
+        const qreal reversingOpacity = (*closing)->windowOpacity();
+        priority->showPopup();
+        QCOMPARE(container->windowOpacity(), reversingOpacity);
+        QVERIFY(!(*closing)->isVisible());
+        opening->setCurrentTime(PhantomMotion::popup);
+        QTest::keyClick(priority->view(), Qt::Key_Escape);
+        QTRY_VERIFY(!container->isVisible());
         PhantomMotion::setMode(PhantomMotion::Off);
         QVERIFY(!(*closing)->isVisible());
+    }
+
+    void nativeMotionFrames_data()
+    {
+        QTest::addColumn<bool>("fullscreen");
+        QTest::newRow("windowed") << false;
+        QTest::newRow("fullscreen") << true;
+    }
+
+    void nativeMotionFrames()
+    {
+        if (QGuiApplication::platformName() != QStringLiteral("windows"))
+            QSKIP("Requires the native Windows platform plugin");
+        QFETCH(bool, fullscreen);
+        const auto previous = PhantomMotion::mode();
+        const auto restore = qScopeGuard([previous] { PhantomMotion::setMode(previous); });
+        PhantomMotion::setMode(PhantomMotion::Standard);
+        const auto rootPath = qEnvironmentVariable("PHANTOM_NATIVE_CAPTURES");
+        const QString mode = fullscreen ? QStringLiteral("fullscreen") : QStringLiteral("windowed");
+        const QDir output(QDir(rootPath).filePath(mode));
+        QVERIFY(rootPath.isEmpty() || QDir().mkpath(output.path()));
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        PhantomHome home(new QWidget, root.path(), nullptr, new PagedCatalog);
+        home.setStyleSheet(PhantomVisuals::styleSheet(false));
+        home.resize(1280, 720);
+        if (fullscreen)
+            home.showFullScreen();
+        else
+            home.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&home));
+        home.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&home));
+        QCOMPARE(home.isFullScreen(), fullscreen);
+        qInfo() << "Native Windows window/screen/DPR" << home.size() << home.screen()->geometry().size() << home.devicePixelRatioF();
+
+        using Frames = QList<std::pair<qint64, QPixmap>>;
+        const auto capture = [&](int count, Frames& frames) {
+            if (rootPath.isEmpty())
+                return;
+            QElapsedTimer clock;
+            clock.start();
+            auto* screen = home.screen();
+            const auto area = QRect(home.mapToGlobal(QPoint()), home.size()).intersected(screen->geometry());
+            const auto offset = area.topLeft() - screen->geometry().topLeft();
+            for (int i = 0; i < count; ++i) {
+                if (i > 0)
+                    QTest::qWait(16);
+                frames.append({ clock.elapsed(), screen->grabWindow(0, offset.x(), offset.y(), area.width(), area.height()) });
+            }
+        };
+        const auto save = [&](const QString& name, const Frames& frames) {
+            for (qsizetype i = 0; i < frames.size(); ++i) {
+                const auto& [time, pixels] = frames[i];
+                const auto file = QStringLiteral("%1-%2-%3ms.png").arg(name).arg(i, 2, 10, QLatin1Char('0')).arg(time);
+                QVERIFY(pixels.save(output.filePath(file)));
+            }
+        };
+
+        auto* vanilla = home.findChild<QToolButton*>("phantomTab_vanilla");
+        QVERIFY(vanilla && vanilla->menu());
+        auto* menu = vanilla->menu();
+        const auto point = vanilla->mapToGlobal(QPoint(0, vanilla->height()));
+        menu->popup(point);
+        Frames openingMenu;
+        capture(13, openingMenu);
+        QTRY_VERIFY(roundedPopupRegion(menu));
+        QTRY_COMPARE(menu->windowOpacity(), 1.0);
+        const QRect menuBounds = menu->geometry();
+        QTest::keyClick(menu, Qt::Key_Escape);
+        Frames closingMenu;
+        capture(13, closingMenu);
+        QVERIFY(!menu->isVisible());
+        menu->popup(point);
+        QCoreApplication::processEvents();
+        QTest::keyClick(menu, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->isVisible());
+        menu->popup(point);
+        QTRY_COMPARE(menu->geometry(), menuBounds);
+        QTRY_COMPARE(menu->windowOpacity(), 1.0);
+        menu->hide();
+
+        QPushButton* packs = nullptr;
+        for (auto* category : home.discover()->findChildren<QPushButton*>()) {
+            const auto id = category->property("discoverCategory").toString();
+            if (id == "servers")
+                category->click();
+            else if (id == "packs")
+                packs = category;
+        }
+        PhantomVisuals::ComboBox* priority = nullptr;
+        for (auto* combo : home.discover()->findChildren<QComboBox*>()) {
+            if (combo->isVisible() && combo->accessibleName() == QStringLiteral("Что для тебя важнее всего?")) {
+                priority = dynamic_cast<PhantomVisuals::ComboBox*>(combo);
+                break;
+            }
+        }
+        QVERIFY(priority && priority->isVisible() && packs);
+        priority->setFocus();
+        QTest::keyClick(priority, Qt::Key_F4);
+        auto* popup = priority->view()->window();
+        QVERIFY(popup->isVisible());
+        Frames openingCombo;
+        capture(13, openingCombo);
+        QTRY_COMPARE(popup->windowOpacity(), 1.0);
+        const auto bounds = popup->geometry();
+        QTest::keyClick(priority->view(), Qt::Key_Escape);
+        Frames closingCombo;
+        capture(13, closingCombo);
+        QVERIFY(!popup->isVisible());
+        QTRY_COMPARE(QApplication::focusWidget(), static_cast<QWidget*>(priority));
+        priority->showPopup();
+        priority->hidePopup();
+        priority->showPopup();
+        QTRY_COMPARE(popup->geometry(), bounds);
+        priority->hidePopup();
+        packs->click();
+
+        auto* toggle = findAction(home.discover(), "morePreferences");
+        auto* disclosure = home.discover()->findChild<PhantomMotion::Disclosure*>();
+        QVERIFY(toggle && disclosure && disclosure->isHidden());
+        auto* motion = disclosure->findChild<PhantomMotion::Tween*>();
+        QVERIFY(motion);
+        toggle->click();
+        Frames expanding;
+        capture(13, expanding);
+        QTRY_COMPARE(disclosure->maximumHeight(), QWIDGETSIZE_MAX);
+        toggle->click();
+        motion->setCurrentTime(75);
+        const int before = disclosure->maximumHeight();
+        QVERIFY(before > 0 && !disclosure->isHidden());
+        toggle->click();
+        QCOMPARE(disclosure->maximumHeight(), before);
+        toggle->click();
+        Frames collapsing;
+        capture(13, collapsing);
+        QTRY_VERIFY(disclosure->isHidden());
+
+        home.showLibrary();
+        Frames navigation;
+        capture(16, navigation);
+        save("menu-open", openingMenu);
+        save("menu-close", closingMenu);
+        save("combo-open", openingCombo);
+        save("combo-close", closingCombo);
+        save("filters-open", expanding);
+        save("filters-close", collapsing);
+        save("page", navigation);
     }
 
     void preparationOutcomes()

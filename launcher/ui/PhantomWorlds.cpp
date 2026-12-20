@@ -1,5 +1,7 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-12.
 // SPDX-License-Identifier: GPL-3.0-only
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDirListing>
@@ -281,13 +283,24 @@ QWidget* PhantomLibrary::worldPanel(MinecraftInstance* instance)
             return;
         }
         QDialog dialog(page);
+        dialog.setObjectName("phantomWelcome");
+        dialog.setStyleSheet(PhantomVisuals::styleSheet());
         dialog.setWindowTitle(rename->text());
         auto* body = new QVBoxLayout(&dialog);
         auto* text = new QLineEdit(tree->currentItem()->text(0));
         text->setObjectName("phantomField");
         body->addWidget(text);
         auto* apply = button(rename->text());
-        body->addWidget(apply);
+        apply->setObjectName("phantomPrimary");
+        apply->setDefault(true);
+        auto* cancel = button(QCoreApplication::translate("PhantomWorlds", "Cancel"));
+        cancel->setObjectName("phantomSecondary");
+        auto* actions = new QHBoxLayout;
+        actions->addStretch();
+        actions->addWidget(cancel);
+        actions->addWidget(apply);
+        body->addLayout(actions);
+        connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
         connect(apply, &QPushButton::clicked, &dialog, &QDialog::accept);
         if (!dialog.exec() || text->text().trimmed().isEmpty())
             return;

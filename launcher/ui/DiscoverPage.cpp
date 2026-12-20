@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
@@ -78,53 +79,54 @@ QComboBox* field(QVBoxLayout* layout, const QString& caption)
 
 QString tagName(const QString& tag)
 {
-    static const QHash<QString, QString> names{
-        { "adventure", QObject::tr("Исследование") },
-        { "magic", QObject::tr("Магия") },
-        { "technology", QObject::tr("Технологии") },
-        { "quests", QObject::tr("Квесты") },
-        { "challenging", QObject::tr("Высокая сложность") },
-        { "combat", QObject::tr("Боевая система") },
-        { "vanilla-plus", QObject::tr("Vanilla+") },
-        { "rpg", QObject::tr("RPG") },
-        { "survival", QObject::tr("Выживание") },
-        { "hardcore", QObject::tr("Хардкор") },
-        { "horror", QObject::tr("Хоррор") },
-        { "story", QObject::tr("Сюжет") },
-        { "sandbox", QObject::tr("Свободная игра") },
-        { "character-progression", QObject::tr("Развитие персонажа") },
-        { "easy", QObject::tr("Спокойная") },
-        { "medium", QObject::tr("Средняя") },
-        { "end-goal", QObject::tr("Конечная цель") },
-        { "full-story", QObject::tr("Полный сюжет") },
-        { "quest-chapters", QObject::tr("Главы квестов") },
-        { "skills", QObject::tr("Навыки") },
-        { "open-progression", QObject::tr("Свободная") },
-        { "open-world", QObject::tr("Открытый") },
-        { "custom-map", QObject::tr("Авторская карта") },
-        { "worldgen", QObject::tr("Новая генерация") },
-        { "dungeons", QObject::tr("Подземелья") },
-        { "skyblock", QObject::tr("SkyBlock") },
-        { "medieval", QObject::tr("Средневековье") },
-        { "fantasy", QObject::tr("Фэнтези") },
-        { "post-apocalyptic", QObject::tr("Постапокалипсис") },
-        { "modern", QObject::tr("Современность") },
-        { "bosses", QObject::tr("Боссы") },
-        { "new-combat", QObject::tr("Новый бой") },
-        { "realistic-survival", QObject::tr("Реалистичное выживание") },
-        { "automation", QObject::tr("Автоматизация") },
-        { "building", QObject::tr("Строительство") },
-        { "low-grind", QObject::tr("Минимальный") },
-        { "moderate-grind", QObject::tr("Умеренный") },
-        { "long-grind", QObject::tr("Долгая прогрессия") },
-        { "ru-quests", QObject::tr("Русский") },
-        { "en-quests", QObject::tr("Английский") },
-        { "mods-0", QObject::tr("До 50") },
-        { "mods-50", QObject::tr("50–149") },
-        { "mods-150", QObject::tr("150–299") },
-        { "mods-300", QObject::tr("300+") },
+    static const QHash<QString, const char*> names{
+        { "adventure", QT_TRANSLATE_NOOP("QObject", "Исследование") },
+        { "magic", QT_TRANSLATE_NOOP("QObject", "Магия") },
+        { "technology", QT_TRANSLATE_NOOP("QObject", "Технологии") },
+        { "quests", QT_TRANSLATE_NOOP("QObject", "Квесты") },
+        { "challenging", QT_TRANSLATE_NOOP("QObject", "Высокая сложность") },
+        { "combat", QT_TRANSLATE_NOOP("QObject", "Боевая система") },
+        { "vanilla-plus", QT_TRANSLATE_NOOP("QObject", "Vanilla+") },
+        { "rpg", QT_TRANSLATE_NOOP("QObject", "RPG") },
+        { "survival", QT_TRANSLATE_NOOP("QObject", "Выживание") },
+        { "hardcore", QT_TRANSLATE_NOOP("QObject", "Хардкор") },
+        { "horror", QT_TRANSLATE_NOOP("QObject", "Хоррор") },
+        { "story", QT_TRANSLATE_NOOP("QObject", "Сюжет") },
+        { "sandbox", QT_TRANSLATE_NOOP("QObject", "Свободная игра") },
+        { "character-progression", QT_TRANSLATE_NOOP("QObject", "Развитие персонажа") },
+        { "easy", QT_TRANSLATE_NOOP("QObject", "Спокойная") },
+        { "medium", QT_TRANSLATE_NOOP("QObject", "Средняя") },
+        { "end-goal", QT_TRANSLATE_NOOP("QObject", "Конечная цель") },
+        { "full-story", QT_TRANSLATE_NOOP("QObject", "Полный сюжет") },
+        { "quest-chapters", QT_TRANSLATE_NOOP("QObject", "Главы квестов") },
+        { "skills", QT_TRANSLATE_NOOP("QObject", "Навыки") },
+        { "open-progression", QT_TRANSLATE_NOOP("QObject", "Свободная") },
+        { "open-world", QT_TRANSLATE_NOOP("QObject", "Открытый") },
+        { "custom-map", QT_TRANSLATE_NOOP("QObject", "Авторская карта") },
+        { "worldgen", QT_TRANSLATE_NOOP("QObject", "Новая генерация") },
+        { "dungeons", QT_TRANSLATE_NOOP("QObject", "Подземелья") },
+        { "skyblock", QT_TRANSLATE_NOOP("QObject", "SkyBlock") },
+        { "medieval", QT_TRANSLATE_NOOP("QObject", "Средневековье") },
+        { "fantasy", QT_TRANSLATE_NOOP("QObject", "Фэнтези") },
+        { "post-apocalyptic", QT_TRANSLATE_NOOP("QObject", "Постапокалипсис") },
+        { "modern", QT_TRANSLATE_NOOP("QObject", "Современность") },
+        { "bosses", QT_TRANSLATE_NOOP("QObject", "Боссы") },
+        { "new-combat", QT_TRANSLATE_NOOP("QObject", "Новый бой") },
+        { "realistic-survival", QT_TRANSLATE_NOOP("QObject", "Реалистичное выживание") },
+        { "automation", QT_TRANSLATE_NOOP("QObject", "Автоматизация") },
+        { "building", QT_TRANSLATE_NOOP("QObject", "Строительство") },
+        { "low-grind", QT_TRANSLATE_NOOP("QObject", "Минимальный") },
+        { "moderate-grind", QT_TRANSLATE_NOOP("QObject", "Умеренный") },
+        { "long-grind", QT_TRANSLATE_NOOP("QObject", "Долгая прогрессия") },
+        { "ru-quests", QT_TRANSLATE_NOOP("QObject", "Русский") },
+        { "en-quests", QT_TRANSLATE_NOOP("QObject", "Английский") },
+        { "mods-0", QT_TRANSLATE_NOOP("QObject", "До 50") },
+        { "mods-50", QT_TRANSLATE_NOOP("QObject", "50–149") },
+        { "mods-150", QT_TRANSLATE_NOOP("QObject", "150–299") },
+        { "mods-300", QT_TRANSLATE_NOOP("QObject", "300+") },
     };
-    return names.value(tag, tag);
+    const auto name = names.value(tag);
+    return name ? QObject::tr(name) : tag;
 }
 
 QString matchName(const QString& id)
@@ -442,23 +444,24 @@ class DiscoverImageLoader final : public QObject {
 class DiscoverResultCard final : public QFrame {
    public:
     explicit DiscoverResultCard(const Discover::Recommendation& recommendation)
-        : result(recommendation), cover(coverLabel()), details(button(tr("Подробнее"))),
-          install(button(tr("Установить"), "phantomPrimary"))
+        : result(recommendation), cover(coverLabel()), details(button(DiscoverPage::tr("Подробнее"))),
+          install(button(DiscoverPage::tr("Установить"), "phantomPrimary"))
     {
         setObjectName("discoverCard");
         setProperty("projectId", result.project.addonId.toString());
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
         cover->setProperty("coverProjectId", result.project.addonId.toString());
         details->setProperty("discoverAction", "details");
-        details->setAccessibleName(tr("Подробнее о сборке «%1»").arg(result.project.name));
+        details->setAccessibleName(DiscoverPage::tr("Подробнее о сборке «%1»").arg(result.project.name));
         install->setProperty("discoverAction", "install");
-        install->setAccessibleName(tr("Установить сборку «%1»").arg(result.project.name));
+        install->setAccessibleName(DiscoverPage::tr("Установить сборку «%1»").arg(result.project.name));
         m_layout = new QBoxLayout(QBoxLayout::LeftToRight, this);
-        m_layout->setContentsMargins(14, 14, 14, 14);
-        m_layout->setSpacing(14);
+        constexpr int padding = PhantomVisuals::resultPadding;
+        m_layout->setContentsMargins(padding, padding, padding, padding);
+        m_layout->setSpacing(PhantomVisuals::resultGap);
         m_layout->addWidget(cover, 0, Qt::AlignTop);
         auto* content = new QVBoxLayout;
-        content->setSpacing(6);
+        content->setSpacing(4);
         m_layout->addLayout(content, 1);
         content->addWidget(label(result.project.name, "discoverPanelTitle"));
         content->addWidget(label(versionDetails(result.file), "phantomMuted"));
@@ -472,34 +475,31 @@ class DiscoverResultCard final : public QFrame {
         }
         QStringList notes;
         if (!result.relatedThemes.isEmpty())
-            notes << tr("Вероятно · %1").arg(matchName(result.relatedThemes.first()));
+            notes << DiscoverPage::tr("Близкая тема: %1").arg(matchName(result.relatedThemes.first()));
         if (!result.unknown.isEmpty())
-            notes << tr("Нет данных · %1").arg(result.unknown.size());
+            notes << DiscoverPage::tr("В каталоге нет сведений по %1 из выбранных критериев.").arg(result.unknown.size());
         if (!result.contradicted.isEmpty())
-            notes << tr("Расхождения · %1").arg(result.contradicted.size());
+            notes << DiscoverPage::tr("Не совпало критериев: %1.").arg(result.contradicted.size());
         if (!notes.isEmpty())
-            content->addWidget(label(notes.join("   "), "phantomMuted"));
+            content->addWidget(label(notes.join(QLatin1Char(' ')), "phantomMuted"));
         content->addStretch();
         auto* actions = new QHBoxLayout;
-        actions->addWidget(details);
-        actions->addWidget(install);
+        actions->setSpacing(PhantomVisuals::resultGap);
         actions->addStretch(1);
+        for (auto* action : { details, install }) {
+            action->setFixedHeight(PhantomVisuals::resultButtonHeight);
+            actions->addWidget(action);
+        }
         content->addLayout(actions);
     }
 
     void setGridMode(bool grid)
     {
-        // Grid and list have different height-for-width constraints. Recompute
-        // after reparenting and reserve the styled button height in both modes.
-        for (auto* action : { details, install }) {
-            action->ensurePolished();
-            action->setMinimumHeight(qMax(PhantomVisuals::controlHeight, action->sizeHint().height()));
-        }
         m_layout->setDirection(grid ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         m_layout->setAlignment(cover, grid ? Qt::Alignment{} : Qt::AlignTop);
         cover->setSizePolicy(grid ? QSizePolicy::Ignored : QSizePolicy::Fixed, QSizePolicy::Fixed);
-        cover->setMinimumSize(grid ? 0 : 104, grid ? 124 : 104);
-        cover->setMaximumSize(grid ? QWIDGETSIZE_MAX : 104, grid ? 124 : 104);
+        cover->setMinimumSize(grid ? 0 : 72, grid ? 76 : 72);
+        cover->setMaximumSize(grid ? QWIDGETSIZE_MAX : 72, grid ? 76 : 72);
         m_layout->invalidate();
         updateGeometry();
         if (!m_pixmap.isNull())
@@ -735,19 +735,29 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     m_moreCriteria = button(tr("Больше предпочтений  ▾"), "phantomMode");
     m_moreCriteria->setCheckable(true);
     m_moreCriteria->setProperty("discoverAction", "morePreferences");
-    filters->addWidget(m_moreCriteria, 0, Qt::AlignLeft);
+    auto* disclosureGroup = new QVBoxLayout;
+    disclosureGroup->setSpacing(0);
+    disclosureGroup->addWidget(m_moreCriteria, 0, Qt::AlignLeft);
+    filters->addLayout(disclosureGroup);
     auto* preferencesPanel = new QWidget;
-    auto* criteria = new QVBoxLayout(preferencesPanel);
-    criteria->setContentsMargins(0, 0, 0, 0);
-    chips(criteria, tr("Прогрессия"), { "end-goal", "full-story", "quest-chapters", "skills", "open-progression" });
-    chips(criteria, tr("Мир"), { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" });
-    chips(criteria, tr("Атмосфера"), { "medieval", "fantasy", "post-apocalyptic", "modern" });
-    chips(criteria, tr("Механики"), { "bosses", "new-combat", "realistic-survival", "automation", "building" });
-    chips(criteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
-    chips(criteria, tr("Количество обязательных модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
-    chips(criteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
+    m_advanced = new QBoxLayout(QBoxLayout::LeftToRight, preferencesPanel);
+    m_advanced->setContentsMargins(0, 6, 0, 0);
+    m_advanced->setSpacing(16);
+    auto* contentCriteria = new QVBoxLayout;
+    auto* gameplayCriteria = new QVBoxLayout;
+    contentCriteria->setAlignment(Qt::AlignTop);
+    gameplayCriteria->setAlignment(Qt::AlignTop);
+    m_advanced->addLayout(contentCriteria, 1);
+    m_advanced->addLayout(gameplayCriteria, 1);
+    chips(contentCriteria, tr("Прогрессия"), { "end-goal", "full-story", "quest-chapters", "skills", "open-progression" });
+    chips(contentCriteria, tr("Мир"), { "open-world", "custom-map", "worldgen", "dungeons", "skyblock" });
+    chips(contentCriteria, tr("Атмосфера"), { "medieval", "fantasy", "post-apocalyptic", "modern" });
+    chips(contentCriteria, tr("Язык квестов"), { "ru-quests", "en-quests" });
+    chips(gameplayCriteria, tr("Механики"), { "bosses", "new-combat", "realistic-survival", "automation", "building" });
+    chips(gameplayCriteria, tr("Гринд"), { "low-grind", "moderate-grind", "long-grind" });
+    chips(gameplayCriteria, tr("Количество обязательных модов"), { "mods-0", "mods-50", "mods-150", "mods-300" });
     m_requirements = new PhantomMotion::Disclosure(preferencesPanel);
-    filters->addWidget(m_requirements);
+    disclosureGroup->addWidget(m_requirements);
     connect(m_moreCriteria, &QPushButton::toggled, this, [this](bool expanded) {
         m_requirements->setExpanded(expanded);
         updateMoreCriteriaLabel();
@@ -798,8 +808,10 @@ DiscoverPage::DiscoverPage(const QString& dataRoot, QWidget* parent, Discover::C
     auto* toolbar = new QHBoxLayout(tools);
     toolbar->setContentsMargins(0, 0, 0, 0);
     toolbar->addWidget(label(tr("Результаты"), "phantomTitle"), 1);
-    for (auto* control : { m_listMode, m_gridMode, m_edit })
+    for (auto* control : { m_listMode, m_gridMode, m_edit }) {
+        control->setFixedHeight(PhantomVisuals::resultButtonHeight);
         toolbar->addWidget(control);
+    }
     results->addWidget(tools);
 
     m_filterSummary = label({}, "phantomMuted");
@@ -918,6 +930,7 @@ void DiscoverPage::resizeEvent(QResizeEvent* event)
     if (m_criteria->direction() != direction) {
         m_criteria->setDirection(direction);
         m_compatibility->setDirection(direction);
+        m_advanced->setDirection(direction);
     }
     if (m_showResults && m_gridMode->isChecked() && cardColumns() != m_cardColumns)
         layoutCards();
@@ -1583,19 +1596,19 @@ void DiscoverPage::showDetails(const Discover::Recommendation& result, QPushButt
     });
 
     m_pages->addWidget(m_detailPage);
-    m_pages->showPage(m_detailPage);
-    back->setFocus();
+    m_pages->showPage(m_detailPage, [back] { back->setFocus(); });
 }
 
 void DiscoverPage::closeDetails()
 {
     auto* detail = m_detailPage;
     m_detailPage = nullptr;
-    m_pages->showPage(m_pages->widget(0));
+    m_pages->showPage(m_pages->widget(0), [this] {
+        if (m_detailsOpener)
+            m_detailsOpener->setFocus();
+        m_scroll->verticalScrollBar()->setValue(m_resultsScroll);
+    });
     m_pages->removeWidget(detail);
     detail->deleteLater();
-    if (m_detailsOpener)
-        m_detailsOpener->setFocus();
-    m_scroll->verticalScrollBar()->setValue(m_resultsScroll);
     scheduleCovers();
 }

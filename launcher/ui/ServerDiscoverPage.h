@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-19.
 #pragma once
@@ -11,6 +12,7 @@ class QLabel;
 class QPushButton;
 class QScrollArea;
 class QBoxLayout;
+class QGridLayout;
 
 class ServerDiscoverPage final : public QWidget {
     Q_OBJECT
@@ -38,6 +40,7 @@ private:
     QList<QPushButton*> m_tags;
     QComboBox *m_band, *m_theme, *m_priority, *m_version;
     QBoxLayout* m_fields;
+    QGridLayout* m_resultCards;
     QWidget *m_form, *m_results;
     QLabel* m_versionHint;
     QJsonObject m_legacy;

@@ -1,8 +1,10 @@
+// Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 #include "PhantomSkinStore.h"
 
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -18,7 +20,7 @@ bool PhantomSkinStore::readPng(const QString& path, Entry& entry)
 {
     QFile file(path);
     if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
-        m_error = QStringLiteral("Не удалось открыть файл.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Не удалось открыть файл.");
         return false;
     }
 
@@ -26,7 +28,7 @@ bool PhantomSkinStore::readPng(const QString& path, Entry& entry)
     constexpr int maxSize = 8 * 1024 * 1024;
     entry.png = file.read(maxSize + 1);
     if (entry.png.size() > maxSize) {
-        m_error = QStringLiteral("Файл больше 8 МБ.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Файл больше 8 МБ.");
         return false;
     }
     QBuffer buffer(&entry.png);
@@ -36,7 +38,7 @@ bool PhantomSkinStore::readPng(const QString& path, Entry& entry)
     const auto size = reader.size();
     if ((size != QSize(64, 64) && size != QSize(64, 32)) ||
         !entry.png.endsWith(QByteArray::fromHex("0000000049454e44ae426082")) || !reader.read(&entry.image)) {
-        m_error = QStringLiteral("Ожидается исправный PNG размером 64×64 или 64×32.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Ожидается исправный PNG размером 64×64 или 64×32.");
         return false;
     }
     return true;
@@ -57,7 +59,7 @@ bool PhantomSkinStore::load()
         const auto root = QJsonDocument::fromJson(file.readAll()).object();
         const auto skins = root["skins"].toArray();
         selected = root["selected"].toInt(-2);
-        m_error = QStringLiteral("Повреждён список скинов.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Повреждён список скинов.");
         if (!root["skins"].isArray() || (skins.isEmpty() ? selected != -1 : (selected < 0 || selected >= skins.size())))
             return false;
 
@@ -116,7 +118,7 @@ bool PhantomSkinStore::validIndex(int index)
     if (!m_loaded)
         return false;
     if (index < 0 || index >= m_entries.size()) {
-        m_error = QStringLiteral("Выберите скин.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Выберите скин.");
         return false;
     }
     m_error.clear();
@@ -138,7 +140,7 @@ QStringList PhantomSkinStore::importFiles(const QStringList& paths)
     if (!m_loaded)
         return { m_error };
     if (!m_directory.mkpath(".")) {
-        m_error = QStringLiteral("Не удалось создать папку коллекции.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Не удалось создать папку коллекции.");
         return { m_error };
     }
 
@@ -150,7 +152,7 @@ QStringList PhantomSkinStore::importFiles(const QStringList& paths)
         const QFileInfo info(path);
         entry.name = info.completeBaseName().trimmed();
         if (entry.name.isEmpty())
-            entry.name = QStringLiteral("Скин");
+            entry.name = QCoreApplication::translate("PhantomSkinStore", "Скин");
         entry.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         if (!readPng(path, entry) || !write(imagePath(entry), entry.png)) {
             errors.append(info.fileName() + ": " + m_error);
@@ -171,7 +173,7 @@ bool PhantomSkinStore::rename(int index, const QString& name)
     if (!validIndex(index))
         return false;
     if (name.trimmed().isEmpty()) {
-        m_error = QStringLiteral("Введите название скина.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Введите название скина.");
         return false;
     }
     auto entries = m_entries;
@@ -207,12 +209,12 @@ bool PhantomSkinStore::exportFile(int index, const QString& path)
         return false;
     const QFileInfo target(path);
     if (target == QFileInfo(manifest()) || target.isSymLink()) {
-        m_error = QStringLiteral("Выберите другой путь.");
+        m_error = QCoreApplication::translate("PhantomSkinStore", "Выберите другой путь.");
         return false;
     }
     for (const auto& entry : std::as_const(m_entries)) {
         if (target == QFileInfo(imagePath(entry))) {
-            m_error = QStringLiteral("Выберите путь вне коллекции.");
+            m_error = QCoreApplication::translate("PhantomSkinStore", "Выберите путь вне коллекции.");
             return false;
         }
     }
