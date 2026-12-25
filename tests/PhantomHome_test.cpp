@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-25.
 // Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-13.
@@ -1648,6 +1649,16 @@ class PhantomHomeTest : public QObject {
                                        { "loader", static_cast<int>(ModPlatform::Forge) } });
             QCoreApplication::processEvents();
             QVERIFY(capture("personal", home.grab()));
+            discover->restoreFilters({ { "category", "maps" } });
+            QTest::qWait(400);
+            auto* maps = discover->findChild<QScrollArea*>("mapsScroll");
+            QVERIFY(maps && maps->isVisible());
+            QCOMPARE(maps->horizontalScrollBar()->maximum(), 0);
+            QVERIFY(capture("maps", home.grab()));
+            discover->restoreFilters({ { "preferences", snapshot.value("preferences").toArray() },
+                                       { "version", snapshot.value("minecraft").toString() },
+                                       { "loader", static_cast<int>(ModPlatform::Forge) } });
+            QTest::qWait(400);
 
             auto* mods = home.findChild<QToolButton*>("phantomTab_mods");
             QVERIFY(mods && mods->menu());

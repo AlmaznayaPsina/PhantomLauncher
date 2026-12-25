@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-25.
 # Modified by Phantom Launcher on 2026-12-20.
 # Modified by Phantom Launcher on 2026-12-13.
 # Modified by Phantom Launcher on 2026-12-10.
@@ -34,6 +35,7 @@ set(TEST_SOURCES
     PhantomSkinStore_test.cpp
     PhantomServers_test.cpp
     Discover_test.cpp
+    Maps_test.cpp
 )
 
 # NOTE(@getchoo): Very funny way of aliasing the Qt generated `main` test functions to respective filenames

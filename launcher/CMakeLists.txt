@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-25.
 # Modified by Phantom Launcher on 2026-12-20.
 # Modified by Phantom Launcher on 2026-12-18.
 # Modified by Phantom Launcher on 2026-12-13.
@@ -819,6 +820,11 @@ SET(LAUNCHER_SOURCES
     modplatform/modrinth/DiscoverCatalog.cpp
     ui/DiscoverPage.h
     ui/DiscoverPage.cpp
+    ui/MapsPage.cpp
+    ui/MapsPage.h
+    ui/CatalogRequest.h
+    modplatform/flame/Maps.cpp
+    modplatform/flame/Maps.h
     ui/PhantomServerData.h
     ui/PhantomServerData.cpp
     ui/PhantomServersPage.h

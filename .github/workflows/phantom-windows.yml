@@ -1,10 +1,11 @@
+# Modified by Phantom Launcher on 2026-12-25.
 # Modified by Phantom Launcher on 2026-12-20.
 # Modified by Phantom Launcher on 2026-12-19.
 name: Phantom Windows x64
 
 on:
   push:
-    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix, phantom-build28-discover-servers, phantom-build29-discover-polish, phantom-build30-motion, phantom-build30-fix, phantom-build31-stability, phantom-build32-ui-polish]
+    branches: [phantom-build23-discover, phantom-build24-search, phantom-build25-polish, phantom-build25-fix, phantom-build26-skins, phantom-build27-servers, phantom-build27-fix, phantom-build28-discover-servers, phantom-build29-discover-polish, phantom-build30-motion, phantom-build30-fix, phantom-build31-stability, phantom-build32-ui-polish, phantom-build33-maps]
     paths-ignore: [PROGRESS.md]
   pull_request:
   merge_group:
@@ -103,7 +104,7 @@ jobs:
           if-no-files-found: error
 
       - name: Capture Phantom Motion frame sequences
-        if: contains(fromJSON('["phantom-build30-motion","phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish"]'), github.ref_name)
+        if: contains(fromJSON('["phantom-build30-motion","phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish","phantom-build33-maps"]'), github.ref_name)
         env:
           PHANTOM_MOTION_CAPTURES: ${{ github.workspace }}/motion-captures
           QT_QPA_FONTDIR: C:/Windows/Fonts
@@ -116,7 +117,7 @@ jobs:
           }
 
       - name: Upload Phantom Motion frames
-        if: contains(fromJSON('["phantom-build30-motion","phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish"]'), github.ref_name)
+        if: contains(fromJSON('["phantom-build30-motion","phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish","phantom-build33-maps"]'), github.ref_name)
         uses: actions/upload-artifact@v7
         with:
           name: Phantom-Motion-frames
@@ -124,7 +125,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check Phantom Motion with the native Windows platform plugin
-        if: contains(fromJSON('["phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish"]'), github.ref_name)
+        if: contains(fromJSON('["phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish","phantom-build33-maps"]'), github.ref_name)
         env:
           PHANTOM_NATIVE_CAPTURES: ${{ github.workspace }}/native-motion-captures
           QT_SCALE_FACTOR: '1'
@@ -134,7 +135,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload native Windows motion and popup captures
-        if: contains(fromJSON('["phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish"]'), github.ref_name)
+        if: contains(fromJSON('["phantom-build30-fix","phantom-build31-stability","phantom-build32-ui-polish","phantom-build33-maps"]'), github.ref_name)
         uses: actions/upload-artifact@v7
         with:
           name: Phantom-Windows-native-captures
@@ -163,6 +164,7 @@ jobs:
             ForEach-Object { [IO.Path]::GetRelativePath($destination, $_.FullName).Replace('\', '/') }
           $paths + 'manifest.txt' | Set-Content -Encoding utf8 (Join-Path $destination 'manifest.txt')
           $archive = switch ($env:GITHUB_REF_NAME) {
+            'phantom-build33-maps' { 'PhantomLauncher-Build33-Windows-x64-Portable.zip' }
             'phantom-build32-ui-polish' { 'PhantomLauncher-Build32-Windows-x64-Portable.zip' }
             'phantom-build31-stability' { 'PhantomLauncher-Build31-Windows-x64.zip' }
             'phantom-build30-fix' { 'PhantomLauncher-Build30-Fix-Windows-x64.zip' }

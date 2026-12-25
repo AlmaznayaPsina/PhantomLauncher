@@ -1,8 +1,10 @@
+// Modified by Phantom Launcher on 2026-12-25.
 // Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-13.
 #include "DiscoverPage.h"
+#include "MapsPage.h"
 #include "PhantomMotion.h"
 #include "ServerDiscoverPage.h"
 #include <QBoxLayout>
@@ -347,7 +349,7 @@ class DiscoverImageLoader final : public QObject {
 
     void load(const QUrl& url, int size, QWidget* target, std::function<void(const QPixmap&)> callback)
     {
-        if (!APPLICATION_DYN || !url.isValid() || url.scheme() != "https" || url.host() != "cdn.modrinth.com" ||
+        if (!APPLICATION_DYN || !url.isValid() || url.scheme() != "https" || (url.host() != "cdn.modrinth.com" && !url.host().endsWith(".forgecdn.net")) || url.port(443) != 443 ||
             !url.userInfo().isEmpty()) {
             callback({});
             return;
@@ -1019,6 +1021,8 @@ void DiscoverPage::updateFilterSummary()
 
 void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
 {
+    if (m_maps)
+        m_maps->setVersions(versions);
     if (m_serverDiscover)
         m_serverDiscover->setVersions(versions);
     const QSignalBlocker textBlock(m_textVersion);
@@ -1067,6 +1071,8 @@ void DiscoverPage::enableServers(PhantomServersPage* catalog)
     addCategory(QStringLiteral("packs"), tr("Сборки"), m_pages);
     m_serverDiscover = new ServerDiscoverPage(catalog);
     addCategory(QStringLiteral("servers"), tr("Серверы"), m_serverDiscover);
+    m_maps = new MapsPage(this);
+    addCategory(QStringLiteral("maps"), tr("Карты"), m_maps);
     m_categories->button(0)->setChecked(true);
     categoryRow->addStretch();
     root->addLayout(categoryRow);
@@ -1085,7 +1091,8 @@ void DiscoverPage::restoreFilters(const QJsonObject& saved)
     const QSignalBlocker restoring(this);
     if (m_serverDiscover) {
         m_serverDiscover->restore(saved.value("servers").toObject());
-        m_categories->button(saved.value("category").toString() == "servers" ? 1 : 0)->setChecked(true);
+        const auto category = saved.value("category").toString();
+        m_categories->button(category == "maps" ? 2 : category == "servers" ? 1 : 0)->setChecked(true);
     }
     const auto mode = saved.value("packMode").toString();
     (mode == "normal" ? m_normal : m_personal)->setChecked(true);

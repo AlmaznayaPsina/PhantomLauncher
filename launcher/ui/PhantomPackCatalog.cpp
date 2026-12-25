@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-25.
 // Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
@@ -20,6 +21,7 @@
 #include <QtConcurrentRun>
 
 #include "Application.h"
+#include "CatalogRequest.h"
 #include "PhantomVisuals.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
@@ -50,23 +52,7 @@ QPushButton* button(const QString& text, bool primary = false)
     return control;
 }
 
-// Each operation belongs to a source, search or selected project. Disconnect
-// before aborting: Request::abort can synchronously emit finished().
-template<typename Callback>
-void run(QObject* scope, Task::Ptr task, Callback callback)
-{
-    auto* context = new QObject(scope);
-    QObject::connect(context, &QObject::destroyed, task.get(), [ptr = task.get(), context] {
-        QObject::disconnect(ptr, nullptr, context, nullptr);
-        if (ptr->isRunning())
-            ptr->abort();
-    });
-    QObject::connect(task.get(), &Task::finished, context, [context, task, callback] {
-        context->deleteLater();
-        callback(task->wasSuccessful());
-    });
-    task->start();
-}
+using CatalogRequest::run;
 
 QString failure(const Net::Request& request)
 {

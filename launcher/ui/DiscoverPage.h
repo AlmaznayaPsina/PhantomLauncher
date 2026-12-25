@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-25.
 // Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // SPDX-License-Identifier: GPL-3.0-only
@@ -24,6 +25,7 @@ class QScrollArea;
 namespace PhantomMotion { class Stack; class ProgressBar; class Disclosure; }
 class QBoxLayout;
 class QButtonGroup;
+class MapsPage;
 class ServerDiscoverPage;
 class PhantomServersPage;
 class DiscoverImageLoader;
@@ -75,6 +77,7 @@ class DiscoverPage final : public QWidget {
     void loadVisibleCovers();
 
     QButtonGroup* m_categories = nullptr;
+    MapsPage* m_maps = nullptr;
     ServerDiscoverPage* m_serverDiscover = nullptr;
     QString m_dataRoot;
     Discover::Catalog* m_catalog;

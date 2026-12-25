@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-25.
 // SPDX-FileCopyrightText: 2023 flowln <flowlnlnln@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-only
@@ -22,6 +23,7 @@ class FlameAPI final : public ResourceAPI {
         return s_instance;
     }
 
+    static QUrl searchProjectsURL(const SearchArgs& args);
     static QString getModFileChangelog(int modId, int fileId);
 
     static std::optional<ModPlatform::IndexedVersion> getLatestVersion(const QList<ModPlatform::IndexedVersion>& versions,
@@ -74,5 +76,4 @@ class FlameAPI final : public ResourceAPI {
    private:
     std::optional<QString> getDependencyURL(const DependencySearchArgs& args) const override;
 
-    static QUrl searchProjectsURL(const SearchArgs& args);
 };
