@@ -23,7 +23,16 @@ QUrl searchUrl(QString text, QString version, int category, unsigned sort, int o
     if (category > 0)
         args.categoryIds = QStringList{ QString::number(category) };
     args.sorting = ResourceAPI::SortingMethod{ .index = sort };
-    return FlameAPI::searchProjectsURL(args);
+    return FlameAPI::get().searchProjects(args).first.url;
+}
+
+QString searchError(int status)
+{
+    if (status == 403 || status == 401)
+        return QObject::tr("CurseForge отклонил ключ API.");
+    if (status == 429)
+        return QObject::tr("Лимит запросов CurseForge. Повторите позже.");
+    return QObject::tr("Ошибка поиска CurseForge. Проверьте сеть и повторите запрос.");
 }
 
 int nextOffset(const QJsonObject& response, int offset)

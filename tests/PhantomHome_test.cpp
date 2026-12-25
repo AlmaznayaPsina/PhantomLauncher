@@ -1650,15 +1650,23 @@ class PhantomHomeTest : public QObject {
             QCoreApplication::processEvents();
             QVERIFY(capture("personal", home.grab()));
             discover->restoreFilters({ { "category", "maps" } });
-            QTest::qWait(400);
+            QCoreApplication::processEvents();
             auto* maps = discover->findChild<QScrollArea*>("mapsScroll");
             QVERIFY(maps && maps->isVisible());
             QCOMPARE(maps->horizontalScrollBar()->maximum(), 0);
+            auto* mapPage = maps->parentWidget();
+            QCOMPARE(mapPage->findChildren<QComboBox*>().size(), 3);
+            for (auto* control : mapPage->findChildren<QWidget*>()) {
+                if (control->isVisible() && (qobject_cast<QPushButton*>(control) || qobject_cast<QComboBox*>(control) ||
+                                             qobject_cast<QLineEdit*>(control))) {
+                    QVERIFY(home.rect().contains(QRect(control->mapTo(&home, QPoint()), control->size())));
+                }
+            }
             QVERIFY(capture("maps", home.grab()));
             discover->restoreFilters({ { "preferences", snapshot.value("preferences").toArray() },
                                        { "version", snapshot.value("minecraft").toString() },
                                        { "loader", static_cast<int>(ModPlatform::Forge) } });
-            QTest::qWait(400);
+            QCoreApplication::processEvents();
 
             auto* mods = home.findChild<QToolButton*>("phantomTab_mods");
             QVERIFY(mods && mods->menu());

@@ -6,6 +6,7 @@
 
 namespace Maps {
 QUrl searchUrl(QString text, QString version, int category, unsigned sort, int offset);
+QString searchError(int status);
 int nextOffset(const QJsonObject& response, int offset);
 QJsonObject compatibleFile(const QJsonArray& files, int project, const QString& version);
 struct Result {

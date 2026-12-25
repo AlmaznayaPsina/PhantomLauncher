@@ -1,6 +1,12 @@
 // Modified by Phantom Launcher on 2026-12-25.
 // SPDX-License-Identifier: GPL-3.0-only
 #include <QtTest>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkProxy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QUrlQuery>
 #include <archive.h>
 #include <archive_entry.h>
 #include "modplatform/flame/Maps.h"
@@ -40,6 +46,25 @@ class MapsTest : public QObject {
         QCOMPARE(Maps::nextOffset(page, 0), 2);
         QCOMPARE(Maps::nextOffset(page, 2), -1);
         QCOMPARE(Maps::nextOffset({}, 0), -1);
+    }
+
+    void networkFailure()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, &server, [&server] {
+            auto* client = server.nextPendingConnection();
+            client->abort();
+        });
+        QNetworkAccessManager network;
+        network.setProxy(QNetworkProxy::NoProxy);
+        auto* reply = network.get(QNetworkRequest(QUrl(QString("http://127.0.0.1:%1/").arg(server.serverPort()))));
+        QTRY_VERIFY_WITH_TIMEOUT(reply->isFinished(), 5000);
+        QVERIFY(reply->error() != QNetworkReply::NoError);
+        const auto message = Maps::searchError(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt());
+        QVERIFY(message.contains("сеть"));
+        QVERIFY(Maps::searchError(403).contains("ключ"));
+        QVERIFY(Maps::searchError(429).contains("Лимит"));
     }
 
     void compatibility()

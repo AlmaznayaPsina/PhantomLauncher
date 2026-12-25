@@ -349,8 +349,8 @@ class DiscoverImageLoader final : public QObject {
 
     void load(const QUrl& url, int size, QWidget* target, std::function<void(const QPixmap&)> callback)
     {
-        if (!APPLICATION_DYN || !url.isValid() || url.scheme() != "https" || (url.host() != "cdn.modrinth.com" && !url.host().endsWith(".forgecdn.net")) || url.port(443) != 443 ||
-            !url.userInfo().isEmpty()) {
+        if (!APPLICATION_DYN || !url.isValid() || url.scheme() != "https" || url.port(443) != 443 || !url.userInfo().isEmpty() ||
+            (url.host() != "cdn.modrinth.com" && !url.host().endsWith(".forgecdn.net"))) {
             callback({});
             return;
         }
@@ -389,7 +389,7 @@ class DiscoverImageLoader final : public QObject {
             const auto key = QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex());
             const auto entry = APPLICATION->metacache()->resolveEntry("general", "discover/images/" + key);
             const auto action = Net::Request::makeCached(url, entry);
-            auto job = makeShared<NetJob>(tr("Изображения Modrinth"), APPLICATION->network());
+            auto job = makeShared<NetJob>(tr("Изображения Discover"), APPLICATION->network());
             job->setAskRetry(false);
             job->addNetAction(action);
             auto* jobId = job.get();

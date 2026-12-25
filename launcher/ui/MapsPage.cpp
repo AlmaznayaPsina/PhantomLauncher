@@ -21,7 +21,7 @@
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QTemporaryDir>
-#include <QTextEdit>
+#include <QTextBrowser>
 #include <QTextDocumentFragment>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -51,9 +51,9 @@ QString versions(const QJsonObject& project)
 {
     QStringList list;
     for (const auto& item : project["latestFilesIndexes"].toArray())
-        list << item["gameVersion"].toString();
+        list << item.toObject()["gameVersion"].toString();
     for (const auto& file : project["latestFiles"].toArray())
-        for (const auto& value : file["gameVersions"].toArray())
+        for (const auto& value : file.toObject()["gameVersions"].toArray())
             list << value.toString();
     list.removeAll(QString());
     list.removeDuplicates();
@@ -72,7 +72,9 @@ QDialog* sheet(QWidget* parent, const QString& title)
     auto* dialog = new QDialog(parent);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(title);
-    dialog->setObjectName("phantomPanel");
+    dialog->setObjectName("phantomWelcome");
+    dialog->setStyleSheet(PhantomVisuals::styleSheet());
+    dialog->setMinimumWidth(480);
     auto* layout = new QVBoxLayout(dialog);
     layout->setContentsMargins(24, 24, 24, 24);
     layout->setSpacing(14);
@@ -119,7 +121,8 @@ MapsPage::MapsPage(DiscoverPage* discover) : m_discover(discover)
     row->addWidget(m_next);
     root->addLayout(row);
     m_progress = new PhantomMotion::ProgressBar;
-    m_progress->setFixedHeight(5);
+    m_progress->setObjectName("phantomProgress");
+    m_progress->setFixedHeight(6);
     root->addWidget(m_progress);
     m_scroll = new QScrollArea;
     m_scroll->setObjectName("mapsScroll");
@@ -146,7 +149,12 @@ MapsPage::MapsPage(DiscoverPage* discover) : m_discover(discover)
         });
         dialog->open();
     });
-    connect(find, &QPushButton::clicked, this, [this] { search(0); });
+    connect(find, &QPushButton::clicked, this, [this] {
+        if (m_connected)
+            search(0);
+        else
+            connectSource();
+    });
     connect(m_text, &QLineEdit::returnPressed, find, &QPushButton::click);
     connect(m_prev, &QPushButton::clicked, this, [this] { search(qMax(0, m_offset - ResourceAPI::SearchPageSize)); });
     connect(m_next, &QPushButton::clicked, this, [this] { search(m_more); });
@@ -197,13 +205,15 @@ void MapsPage::connectSource()
     }
     busy(true, tr("Загрузка категорий…"));
     auto [job, bytes] = FlameAPI::getCategories(ModPlatform::ResourceType::World);
+    if (auto* networkJob = qobject_cast<NetJob*>(job.get()))
+        networkJob->setAskRetry(false);
     CatalogRequest::run(this, job, [this, bytes](bool ok) {
         const auto items = QJsonDocument::fromJson(*bytes).object()["data"].toArray();
         m_connected = ok && !items.isEmpty();
         m_kind->clear();
         m_kind->addItem(tr("Все категории"));
         for (const auto& item : items)
-            m_kind->addItem(item["name"].toString(), item["id"].toInt());
+            m_kind->addItem(item.toObject()["name"].toString(), item.toObject()["id"].toInt());
         search(0);
     });
 }
@@ -220,17 +230,15 @@ void MapsPage::search(int offset)
     CatalogRequest::run(this, request, [this, request, bytes, offset](bool ok) {
         const auto response = QJsonDocument::fromJson(*bytes).object();
         if (!ok || !response["data"].isArray()) {
-            const int code = request->replyStatusCode();
-            busy(false, code == 403 || code == 401 ? tr("CurseForge отклонил ключ API.") :
-                        code == 429 ? tr("Лимит запросов CurseForge. Повторите позже.") :
-                        tr("Ошибка поиска CurseForge. Проверьте сеть и повторите запрос."));
+            busy(false, Maps::searchError(request->replyStatusCode()));
             return;
         }
         auto* page = new QWidget;
+        page->setObjectName("discoverCanvas");
         auto* list = new QVBoxLayout(page);
         list->setContentsMargins(0, 0, 0, 0);
         for (const auto& item : response["data"].toArray())
-            if (item["classId"].toInt() == 17 && item["id"].toInt() > 0)
+            if (item.toObject()["classId"].toInt() == 17 && item.toObject()["id"].toInt() > 0)
                 list->addWidget(card(item.toObject()));
         const auto count = list->count();
         list->addStretch();
@@ -254,6 +262,7 @@ QWidget* MapsPage::card(const QJsonObject& project)
     row->setContentsMargins(pad, pad, pad, pad);
     row->setSpacing(PhantomVisuals::resultGap);
     auto* cover = new QLabel;
+    cover->setObjectName("discoverImage");
     cover->setFixedSize(112, 112);
     cover->setAlignment(Qt::AlignCenter);
     row->addWidget(cover);
@@ -287,12 +296,13 @@ void MapsPage::details(const QJsonObject& project)
     dialog->resize(720, 520);
     QStringList tags;
     for (const auto& author : project["authors"].toArray())
-        tags << author["name"].toString();
+        tags << author.toObject()["name"].toString();
     for (const auto& category : project["categories"].toArray())
-        tags << category["name"].toString();
+        tags << category.toObject()["name"].toString();
     dialog->layout()->addWidget(label(tags.join(" · "), "phantomMuted"));
     dialog->layout()->addWidget(label("Minecraft " + versions(project)));
-    auto* body = new QTextEdit;
+    auto* body = new QTextBrowser;
+    body->setObjectName("discoverAuthorText");
     body->setReadOnly(true);
     body->setPlainText(project["summary"].toString() + tr("\n\nЗагрузка описания…"));
     dialog->layout()->addWidget(body);
@@ -378,8 +388,8 @@ void MapsPage::install(const QJsonObject& project, QString id, QString version, 
         const auto path = temp->filePath("map.zip");
         auto download = Net::Request::makeFile(QUrl(file["downloadUrl"].toString()), path);
         for (const auto& hash : file["hashes"].toArray())
-            if (hash["algo"].toInt() == 1)
-                download->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha1, hash["value"].toString()));
+            if (hash.toObject()["algo"].toInt() == 1)
+                download->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha1, hash.toObject()["value"].toString()));
         connect(download.get(), &Task::progress, m_progress, &PhantomMotion::ProgressBar::setAmount);
         CatalogRequest::run(this, download, [this, id, version, temp, path, project](bool success) {
             if (!success) {
