@@ -4,6 +4,7 @@
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
+#include <QAction>
 #include "meta/BaseEntity.h"
 #include <QMimeData>
 #include <QComboBox>
@@ -1649,7 +1650,10 @@ class PhantomHomeTest : public QObject {
                                        { "loader", static_cast<int>(ModPlatform::Forge) } });
             QCoreApplication::processEvents();
             QVERIFY(capture("personal", home.grab()));
-            discover->restoreFilters({ { "category", "maps" } });
+            auto* mapAction = home.findChild<QAction*>("openMapCatalog");
+            QVERIFY(mapAction);
+            mapAction->trigger();
+            QCOMPARE(discover->savedFilters().value("category").toString(), QStringLiteral("maps"));
             QCoreApplication::processEvents();
             auto* maps = discover->findChild<QScrollArea*>("mapsScroll");
             QVERIFY(maps && maps->isVisible());

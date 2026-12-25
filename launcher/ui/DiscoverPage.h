@@ -42,6 +42,7 @@ class DiscoverPage final : public QWidget {
     explicit DiscoverPage(const QString& dataRoot, QWidget* parent = nullptr, Discover::Catalog* catalog = nullptr);
 
     void loadPackCover(const QUrl& url, QWidget* target, std::function<void(const QPixmap&)> callback);
+    void showMaps();
     void enableServers(PhantomServersPage* catalog);
     void setVersions(const QList<QPair<QString, QString>>& versions);
     void setFullScreenBanner(bool fullScreen);

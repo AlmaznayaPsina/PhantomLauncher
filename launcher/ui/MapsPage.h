@@ -14,6 +14,8 @@ class QScrollArea;
 namespace PhantomMotion { class ProgressBar; }
 
 class MapsPage final : public QWidget {
+    Q_OBJECT
+
    public:
     explicit MapsPage(DiscoverPage* discover);
     void setVersions(const QList<QPair<QString, QString>>& versions);

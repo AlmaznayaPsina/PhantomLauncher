@@ -1049,6 +1049,12 @@ void DiscoverPage::setVersions(const QList<QPair<QString, QString>>& versions)
     m_version->setCurrentIndex(qMax(0, m_version->findData(selected)));
 }
 
+void DiscoverPage::showMaps()
+{
+    if (m_maps)
+        m_categories->button(2)->setChecked(true);
+}
+
 void DiscoverPage::enableServers(PhantomServersPage* catalog)
 {
     auto* root = qobject_cast<QVBoxLayout*>(layout());

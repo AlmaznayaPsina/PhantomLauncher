@@ -1,3 +1,4 @@
+// Modified by Phantom Launcher on 2026-12-25.
 // Modified by Phantom Launcher on 2026-12-20.
 // Modified by Phantom Launcher on 2026-12-19.
 // Modified by Phantom Launcher on 2026-12-18.
@@ -151,6 +152,10 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     tabs->addButton(m_discoverTab);
     nav->addWidget(m_discoverTab);
     connect(m_discoverTab, &QToolButton::clicked, this, &PhantomHome::showDiscover);
+    const auto showMapCatalog = [this] {
+        m_discoverPage->showMaps();
+        showDiscover();
+    };
     for (int section = Vanilla; section <= Maps; ++section) {
         const auto sectionId = static_cast<Section>(section);
         auto* button = new PhantomMotion::ToolButton;
@@ -177,6 +182,11 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
         } else {
             for (int i = 0; i < categories[section].size(); ++i)
                 menu->addAction(tr(categories[section][i].title), this, [this, sectionId, i] { selectCategory(sectionId, i); });
+        }
+        if (sectionId == Maps) {
+            menu->addSeparator();
+            auto* catalogAction = menu->addAction(tr("Карты CurseForge"), this, showMapCatalog);
+            catalogAction->setObjectName("openMapCatalog");
         }
         PhantomVisuals::prepareMenu(menu);
         button->setMenu(menu);
@@ -317,8 +327,12 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
 
     auto* maps = new QWidget;
     auto* mapsLayout = new QVBoxLayout(maps);
-    mapsLayout->addWidget(label(tr("Откройте миры выбранной установки, чтобы добавить скачанную карту. Онлайн-каталог в разработке.")));
+    auto* browseMaps = new PhantomMotion::Button(tr("Карты CurseForge"));
+    browseMaps->setObjectName("phantomPrimary");
+    mapsLayout->addWidget(browseMaps, 0, Qt::AlignRight);
+    connect(browseMaps, &QPushButton::clicked, this, showMapCatalog);
     auto* openMaps = new PhantomMotion::Button(tr("Открыть миры установки"));
+    openMaps->setObjectName("phantomSecondary");
     mapsLayout->addWidget(openMaps, 0, Qt::AlignRight);
     m_controls->addWidget(maps);
     connect(openMaps, &QPushButton::clicked, this, &PhantomHome::worldsRequested);

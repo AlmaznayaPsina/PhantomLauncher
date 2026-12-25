@@ -1,3 +1,4 @@
+# Modified by Phantom Launcher on 2026-12-25.
 # SPDX-License-Identifier: GPL-3.0-only
 # Phantom Launcher interface translations.
 
@@ -574,8 +575,8 @@ msgid "Отдельные моды"
 msgstr "Individual mods"
 
 msgctxt "PhantomHome"
-msgid "Откройте миры выбранной установки, чтобы добавить скачанную карту. Онлайн-каталог в разработке."
-msgstr "Open the selected instance's worlds to add a downloaded map. The online catalog is under development."
+msgid "Карты CurseForge"
+msgstr "CurseForge maps"
 
 msgctxt "PhantomHome"
 msgid "Открыть каталог"
@@ -1172,3 +1173,211 @@ msgstr "Theme"
 msgctxt "ServerDiscoverPage"
 msgid "Что для тебя важнее всего?"
 msgstr "What matters most to you?"
+
+msgctxt "DiscoverPage"
+msgid "Карты"
+msgstr "Maps"
+
+msgctxt "QObject"
+msgid "версии не указаны"
+msgstr "versions unavailable"
+
+msgctxt "MapsPage"
+msgid "Карты · CurseForge"
+msgstr "Maps · CurseForge"
+
+msgctxt "MapsPage"
+msgid "Ключ API"
+msgstr "API key"
+
+msgctxt "MapsPage"
+msgid "Название карты или ключевые слова"
+msgstr "Map name or keywords"
+
+msgctxt "MapsPage"
+msgid "Найти"
+msgstr "Search"
+
+msgctxt "MapsPage"
+msgid "Все версии"
+msgstr "All versions"
+
+msgctxt "MapsPage"
+msgid "Категория карты"
+msgstr "Map category"
+
+msgctxt "MapsPage"
+msgid "Все категории"
+msgstr "All categories"
+
+msgctxt "MapsPage"
+msgid "Сортировка"
+msgstr "Sort by"
+
+msgctxt "MapsPage"
+msgid "Популярные"
+msgstr "Popular"
+
+msgctxt "MapsPage"
+msgid "Обновлённые"
+msgstr "Last updated"
+
+msgctxt "MapsPage"
+msgid "По скачиваниям"
+msgstr "Downloads"
+
+msgctxt "MapsPage"
+msgid "Назад"
+msgstr "Previous"
+
+msgctxt "MapsPage"
+msgid "Далее"
+msgstr "Next"
+
+msgctxt "MapsPage"
+msgid "Для поиска укажите ключ API CurseForge для Phantom. Он действует до закрытия лаунчера."
+msgstr "Enter a CurseForge API key issued for Phantom to search. It is valid for this session only."
+
+msgctxt "MapsPage"
+msgid "Ключ CurseForge для Phantom"
+msgstr "CurseForge key for Phantom"
+
+msgctxt "MapsPage"
+msgid "Только на этот сеанс. Пустое поле отключит доступ."
+msgstr "This session only. Leave blank to disable access."
+
+msgctxt "MapsPage"
+msgid "Применить"
+msgstr "Apply"
+
+msgctxt "MapsPage"
+msgid "Нажмите «Найти», чтобы обновить результаты."
+msgstr "Select Search to refresh results."
+
+msgctxt "MapsPage"
+msgid "Загрузка категорий…"
+msgstr "Loading categories…"
+
+msgctxt "MapsPage"
+msgid "Поиск карт…"
+msgstr "Searching for maps…"
+
+msgctxt "MapsPage"
+msgid "Карты %1–%2"
+msgstr "Maps %1–%2"
+
+msgctxt "MapsPage"
+msgid "Карты не найдены."
+msgstr "No maps found."
+
+msgctxt "MapsPage"
+msgid " Категории недоступны."
+msgstr " Categories unavailable."
+
+msgctxt "MapsPage"
+msgid "%L1 скачиваний · Minecraft %2"
+msgstr "%L1 downloads · Minecraft %2"
+
+msgctxt "MapsPage"
+msgid "Подробнее"
+msgstr "Details"
+
+msgctxt "MapsPage"
+msgid "Установить"
+msgstr "Install"
+
+msgctxt "MapsPage"
+msgid "\n\nЗагрузка описания…"
+msgstr "\n\nLoading description…"
+
+msgctxt "MapsPage"
+msgid "\n\nНе удалось получить полное описание."
+msgstr "\n\nCould not load the full description."
+
+msgctxt "MapsPage"
+msgid "Экземпляр Minecraft"
+msgstr "Minecraft instance"
+
+msgctxt "MapsPage"
+msgid "Выберите экземпляр Minecraft. При совпадении имён будет создана отдельная копия."
+msgstr "Choose a Minecraft instance. If a world has the same name, a separate copy will be created."
+
+msgctxt "MapsPage"
+msgid "Проверить версию и установить"
+msgstr "Check version and install"
+
+msgctxt "MapsPage"
+msgid "Нет доступных экземпляров. Создайте экземпляр Minecraft или закройте игру."
+msgstr "No available instances. Create a Minecraft instance or close the game."
+
+msgctxt "MapsPage"
+msgid "Экземпляр недоступен. Закройте игру и повторите установку."
+msgstr "Instance unavailable. Close the game and retry."
+
+msgctxt "MapsPage"
+msgid "Проверка совместимости с Minecraft %1…"
+msgstr "Checking compatibility with Minecraft %1…"
+
+msgctxt "MapsPage"
+msgid "Не удалось получить файлы CurseForge. Проверьте сеть и ключ API."
+msgstr "Could not load CurseForge files. Check your connection and API key."
+
+msgctxt "MapsPage"
+msgid "Нет доступного ZIP для Minecraft %1. Выберите другой экземпляр."
+msgstr "No ZIP available for Minecraft %1. Choose another instance."
+
+msgctxt "MapsPage"
+msgid "Не удалось создать временную папку."
+msgstr "Could not create a temporary folder."
+
+msgctxt "MapsPage"
+msgid "Скачивание карты…"
+msgstr "Downloading map…"
+
+msgctxt "MapsPage"
+msgid "Скачивание или проверка целостности не удались. Повторите установку."
+msgstr "Download or integrity check failed. Try installing again."
+
+msgctxt "MapsPage"
+msgid "Экземпляр изменён или запущен. Повторите установку."
+msgstr "The instance changed or is running. Try installing again."
+
+msgctxt "MapsPage"
+msgid "Распаковка и проверка мира…"
+msgstr "Extracting and checking the world…"
+
+msgctxt "MapsPage"
+msgid "Мир установлен в saves/%1"
+msgstr "World installed in saves/%1"
+
+msgctxt "QObject"
+msgid "CurseForge отклонил ключ API."
+msgstr "CurseForge rejected the API key."
+
+msgctxt "QObject"
+msgid "Лимит запросов CurseForge. Повторите позже."
+msgstr "CurseForge rate limit reached. Try again later."
+
+msgctxt "QObject"
+msgid "Ошибка поиска CurseForge. Проверьте сеть и повторите запрос."
+msgstr "CurseForge search failed. Check your connection and try again."
+
+msgctxt "QObject"
+msgid "Архив ZIP повреждён или не содержит мир Minecraft."
+msgstr "The ZIP archive is corrupt or contains no Minecraft world."
+
+msgctxt "QObject"
+msgid "Не удалось записать мир. Проверьте права и свободное место."
+msgstr "Could not write the world. Check permissions and free space."
+
+msgctxt "QObject"
+msgid "Небезопасный путь, ссылка или превышен лимит записей ZIP."
+msgstr "Unsafe path, link or too many ZIP entries."
+
+msgctxt "QObject"
+msgid "Распакованная карта превышает 8 ГиБ."
+msgstr "The extracted map exceeds 8 GiB."
+
+msgctxt "QObject"
+msgid "В архиве несколько миров. Выберите архив с одним миром."
+msgstr "Multiple worlds found. Choose an archive containing one world."
