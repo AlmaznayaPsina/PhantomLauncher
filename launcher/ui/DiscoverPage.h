@@ -51,6 +51,7 @@ class DiscoverPage final : public QWidget {
     static bool usesCompactLayout(const QSize& size);
 
    signals:
+    void worldsRequested();
     void filtersChanged(const QJsonObject& data);
     void installRequested(const Discover::Recommendation& result);
 

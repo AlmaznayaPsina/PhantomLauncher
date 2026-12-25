@@ -4,7 +4,8 @@
 // Modified by Phantom Launcher on 2026-12-13.
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-12.
-#include <QAction>
+#include <QDesktopServices>
+#include <QProgressBar>
 #include "meta/BaseEntity.h"
 #include <QMimeData>
 #include <QComboBox>
@@ -313,6 +314,14 @@ class PagedCatalog final : public Discover::Catalog {
 
 }  // namespace
 
+class MapBrowserProbe : public QObject {
+    Q_OBJECT
+   public:
+    QUrl opened;
+   public slots:
+    void receive(const QUrl& url) { opened = url; }
+};
+
 class PhantomHomeTest : public QObject {
     Q_OBJECT
 
@@ -529,7 +538,7 @@ class PhantomHomeTest : public QObject {
             { "vanilla", [&] { switchCategory("vanilla"); } },
             { "mods", [&] { switchCategory("mods"); } },
             { "servers", [&] { home.showServers(); } },
-            { "maps", [&] { switchCategory("maps"); } },
+            { "maps", [&] { home.discover()->showMaps(); home.showDiscover(); } },
             { "library", [&] { home.showLibrary(); } },
             { "skins", [&] { home.showSkins(); } },
             { "discover", [&] { home.showDiscover(); } },
@@ -1634,6 +1643,24 @@ class PhantomHomeTest : public QObject {
         QVERIFY(home.rect().contains(QRect(banner->mapTo(&home, QPoint()), banner->size())));
 
         QVERIFY(home.discover()->isVisible());
+        QVERIFY(!home.findChild<QToolButton*>("phantomTab_maps"));
+        home.discover()->showMaps();
+        auto* mapPage = home.discover()->findChild<QWidget*>("mapsPage");
+        QVERIFY(mapPage && mapPage->isVisible());
+        auto* query = mapPage->findChild<QLineEdit*>();
+        auto* findMaps = findAction(mapPage, "mapSearch");
+        QVERIFY(query && findMaps);
+        {
+            MapBrowserProbe probe;
+            QDesktopServices::setUrlHandler("https", &probe, "receive");
+            const auto cleanup = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+            query->setText("Skyblock & Parkour");
+            findMaps->click();
+            QCOMPARE(probe.opened.host(), "www.curseforge.com");
+            QCOMPARE(QUrlQuery(probe.opened).queryItemValue("search", QUrl::FullyDecoded), query->text());
+            query->clear();
+        }
+        home.discover()->restoreFilters({});
         if (!captureDir.isEmpty()) {
             QVERIFY(QDir().mkpath(captureDir));
             const bool compact = DiscoverPage::usesCompactLayout(home.discover()->size());
@@ -1650,28 +1677,6 @@ class PhantomHomeTest : public QObject {
                                        { "loader", static_cast<int>(ModPlatform::Forge) } });
             QCoreApplication::processEvents();
             QVERIFY(capture("personal", home.grab()));
-            auto* mapAction = home.findChild<QAction*>("openMapCatalog");
-            QVERIFY(mapAction);
-            mapAction->trigger();
-            QCOMPARE(discover->savedFilters().value("category").toString(), QStringLiteral("maps"));
-            QCoreApplication::processEvents();
-            auto* maps = discover->findChild<QScrollArea*>("mapsScroll");
-            QVERIFY(maps && maps->isVisible());
-            QCOMPARE(maps->horizontalScrollBar()->maximum(), 0);
-            auto* mapPage = maps->parentWidget();
-            QCOMPARE(mapPage->findChildren<QComboBox*>().size(), 3);
-            for (auto* control : mapPage->findChildren<QWidget*>()) {
-                if (control->isVisible() && (qobject_cast<QPushButton*>(control) || qobject_cast<QComboBox*>(control) ||
-                                             qobject_cast<QLineEdit*>(control))) {
-                    QVERIFY(home.rect().contains(QRect(control->mapTo(&home, QPoint()), control->size())));
-                }
-            }
-            QVERIFY(capture("maps", home.grab()));
-            discover->restoreFilters({ { "preferences", snapshot.value("preferences").toArray() },
-                                       { "version", snapshot.value("minecraft").toString() },
-                                       { "loader", static_cast<int>(ModPlatform::Forge) } });
-            QCoreApplication::processEvents();
-
             auto* mods = home.findChild<QToolButton*>("phantomTab_mods");
             QVERIFY(mods && mods->menu());
             auto* popup = mods->menu();
@@ -1687,6 +1692,25 @@ class PhantomHomeTest : public QObject {
             popup->hide();
 
             const auto captureModes = [&](const QString& window) {
+                const auto saved = discover->savedFilters();
+                discover->showMaps();
+                QCoreApplication::processEvents();
+                QVERIFY(mapPage->isVisible());
+                QCOMPARE(mapPage->findChildren<QComboBox*>().size(), 3);
+                QVERIFY(!mapPage->findChild<QProgressBar*>());
+                QVERIFY(!mapPage->findChild<QScrollArea*>());
+                for (auto* control : mapPage->findChildren<QWidget*>()) {
+                    if (!control->isVisible())
+                        continue;
+                    if (qobject_cast<QPushButton*>(control) || qobject_cast<QComboBox*>(control) ||
+                        qobject_cast<QLineEdit*>(control) || qobject_cast<QLabel*>(control))
+                        QVERIFY(home.rect().contains(QRect(control->mapTo(&home, QPoint()), control->size())));
+                    if (auto* line = qobject_cast<QLabel*>(control))
+                        QVERIFY(line->height() >= line->heightForWidth(line->width()));
+                }
+                QVERIFY(capture("maps-" + window, home.grab()));
+                discover->restoreFilters(saved);
+                QCoreApplication::processEvents();
                 auto* scroll = discover->findChild<QScrollArea*>("discoverScroll");
                 QVERIFY(scroll);
                 auto* bar = scroll->verticalScrollBar();

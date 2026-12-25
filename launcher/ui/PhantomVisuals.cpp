@@ -792,7 +792,7 @@ QString tone(const char* dark, bool light)
 QString styleSheet(bool light)
 {
     auto sheet = QStringLiteral(R"(
-        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomServers, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll, QScrollArea#mapsScroll, QScrollArea#serverDiscoverScroll, QDialog#discoverZoom {
+        QDialog#phantomWelcome, QWidget#phantomHome, QWidget#phantomServers, QWidget#phantomDiscover, QWidget#discoverCanvas, QScrollArea#discoverScroll, QScrollArea#serverDiscoverScroll, QDialog#discoverZoom {
             background: @canvas@; color: @text@; font-family: "Segoe UI"; font-size: 15px;
         }
         QDialog#phantomWelcome QLabel { color: @text@; }

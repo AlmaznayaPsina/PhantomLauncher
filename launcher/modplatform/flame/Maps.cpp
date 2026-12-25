@@ -1,7 +1,7 @@
 // Modified by Phantom Launcher on 2026-12-25.
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Maps.h"
-#include "FlameAPI.h"
+#include <QFileInfo>
 #include <archive.h>
 #include <archive_entry.h>
 #include <QDir>
@@ -13,51 +13,18 @@
 #include <QObject>
 
 namespace Maps {
-QUrl searchUrl(QString text, QString version, int category, unsigned sort, int offset)
+QUrl searchUrl(const QString& text, const QString& version, const QString& category, const QString& sort)
 {
-    ResourceAPI::SearchArgs args{ .type = ModPlatform::ResourceType::World, .offset = offset };
-    if (!text.trimmed().isEmpty())
-        args.search = text.trimmed();
-    if (!version.isEmpty())
-        args.versions = std::vector<Version>{ Version(version) };
-    if (category > 0)
-        args.categoryIds = QStringList{ QString::number(category) };
-    args.sorting = ResourceAPI::SortingMethod{ .index = sort };
-    return FlameAPI::get().searchProjects(args).first.url;
-}
-
-QString searchError(int status)
-{
-    if (status == 403 || status == 401)
-        return QObject::tr("CurseForge отклонил ключ API.");
-    if (status == 429)
-        return QObject::tr("Лимит запросов CurseForge. Повторите позже.");
-    return QObject::tr("Ошибка поиска CurseForge. Проверьте сеть и повторите запрос.");
-}
-
-int nextOffset(const QJsonObject& response, int offset)
-{
-    const auto count = response["data"].toArray().size();
-    const auto total = response["pagination"]["totalCount"].toInt(-1);
-    const int next = offset + static_cast<int>(count);
-    return count && next < 10000 && (total < 0 ? count == ResourceAPI::SearchPageSize : next < total) ? next : -1;
-}
-
-QJsonObject compatibleFile(const QJsonArray& files, int project, const QString& version)
-{
-    QJsonObject best;
-    for (const auto& value : files) {
-        const auto file = value.toObject();
-        const QUrl url(file["downloadUrl"].toString());
-        if (version.isEmpty() || file["modId"].toInt() != project || !file["isAvailable"].toBool() ||
-            !file["gameVersions"].toArray().contains(version) || !file["fileName"].toString().endsWith(".zip", Qt::CaseInsensitive) ||
-            !url.isValid() || url.scheme() != "https" || url.port(443) != 443 || !url.userInfo().isEmpty() ||
-            !url.host().endsWith(".forgecdn.net"))
-            continue;
-        if (best.isEmpty() || file["fileDate"].toString() > best["fileDate"].toString())
-            best = file;
-    }
-    return best;
+    QByteArray url("https://www.curseforge.com/minecraft/search?class=worlds&page=1&pageSize=20");
+    auto append = [&](const QByteArray& key, const QString& value) {
+        if (!value.isEmpty())
+            url += "&" + key + "=" + QUrl::toPercentEncoding(value);
+    };
+    append("sortBy", sort);
+    append("search", text.trimmed());
+    append("categories", category);
+    append("version", version);
+    return QUrl::fromEncoded(url);
 }
 
 static bool safePart(const QString& part)
@@ -67,7 +34,7 @@ static bool safePart(const QString& part)
     return !part.isEmpty() && !part.endsWith('.') && !part.endsWith(' ') && !reserved.match(part).hasMatch();
 }
 
-Result install(const QString& zip, const QString& saves, QString title)
+Result install(const QString& zip, const QString& saves)
 {
     const Result corrupt{ {}, QObject::tr("Архив ZIP повреждён или не содержит мир Minecraft.") };
     const Result io{ {}, QObject::tr("Не удалось записать мир. Проверьте права и свободное место.") };
@@ -123,9 +90,9 @@ Result install(const QString& zip, const QString& saves, QString title)
     }
     if (status != ARCHIVE_EOF || root.isEmpty())
         return corrupt;
-    title = title.trimmed().left(90);
+    auto title = QFileInfo(zip).completeBaseName().trimmed().left(90);
     if (!safePart(title))
-        title = "CurseForge Map";
+        title = "Minecraft Map";
     QDir destination(saves);
     for (int copy = 1; copy <= 9999; ++copy) {
         const auto name = copy == 1 ? title : title + QString(" (%1)").arg(copy);

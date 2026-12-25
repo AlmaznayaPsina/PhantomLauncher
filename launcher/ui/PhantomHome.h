@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Modified by Phantom Launcher on 2026-12-11.
 #pragma once
+// Modified by Phantom Launcher on 2026-12-25.
 
 #include <QStringList>
 #include <QWidget>
@@ -28,7 +29,7 @@ class PhantomHome : public QWidget {
     Q_OBJECT
 
    public:
-    enum Section { Vanilla, Mods, Servers, Maps };
+    enum Section { Vanilla, Mods, Servers };
     enum VersionKind { Releases, Experimental, Historical };
     static int versionKind(const QString& type);
     static QString bannerPath(const QString& root, const QString& section, const QString& category);

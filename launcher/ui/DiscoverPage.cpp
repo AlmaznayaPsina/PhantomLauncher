@@ -1078,6 +1078,7 @@ void DiscoverPage::enableServers(PhantomServersPage* catalog)
     m_serverDiscover = new ServerDiscoverPage(catalog);
     addCategory(QStringLiteral("servers"), tr("Серверы"), m_serverDiscover);
     m_maps = new MapsPage(this);
+    connect(m_maps, &MapsPage::worldsRequested, this, &DiscoverPage::worldsRequested);
     addCategory(QStringLiteral("maps"), tr("Карты"), m_maps);
     m_categories->button(0)->setChecked(true);
     categoryRow->addStretch();

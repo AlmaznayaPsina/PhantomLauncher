@@ -1178,17 +1178,13 @@ msgctxt "DiscoverPage"
 msgid "Карты"
 msgstr "Maps"
 
-msgctxt "QObject"
-msgid "версии не указаны"
-msgstr "versions unavailable"
+msgctxt "MapsPage"
+msgid "Поиск карт на CurseForge"
+msgstr "Search CurseForge for maps"
 
 msgctxt "MapsPage"
-msgid "Карты · CurseForge"
-msgstr "Maps · CurseForge"
-
-msgctxt "MapsPage"
-msgid "Ключ API"
-msgstr "API key"
+msgid "Результаты откроются в браузере по умолчанию."
+msgstr "Results will open in your default browser."
 
 msgctxt "MapsPage"
 msgid "Название карты или ключевые слова"
@@ -1211,156 +1207,104 @@ msgid "Все категории"
 msgstr "All categories"
 
 msgctxt "MapsPage"
+msgid "Выживание"
+msgstr "Survival"
+
+msgctxt "MapsPage"
+msgid "Приключения"
+msgstr "Adventure"
+
+msgctxt "MapsPage"
+msgid "Паркур"
+msgstr "Parkour"
+
+msgctxt "MapsPage"
+msgid "Головоломки"
+msgstr "Puzzle"
+
+msgctxt "MapsPage"
+msgid "Постройки"
+msgstr "Creation"
+
+msgctxt "MapsPage"
+msgid "Мини-игры"
+msgstr "Game maps"
+
+msgctxt "MapsPage"
+msgid "Миры с модами"
+msgstr "Modded worlds"
+
+msgctxt "MapsPage"
 msgid "Сортировка"
 msgstr "Sort by"
 
 msgctxt "MapsPage"
-msgid "Популярные"
-msgstr "Popular"
-
-msgctxt "MapsPage"
-msgid "Обновлённые"
-msgstr "Last updated"
+msgid "По релевантности"
+msgstr "Relevance"
 
 msgctxt "MapsPage"
 msgid "По скачиваниям"
 msgstr "Downloads"
 
 msgctxt "MapsPage"
-msgid "Назад"
-msgstr "Previous"
+msgid "Не удалось открыть браузер. Проверьте настройки браузера по умолчанию."
+msgstr "Could not open the browser. Check your default browser settings."
 
 msgctxt "MapsPage"
-msgid "Далее"
-msgstr "Next"
+msgid "Установка из ZIP"
+msgstr "Install from ZIP"
 
 msgctxt "MapsPage"
-msgid "Для поиска укажите ключ API CurseForge для Phantom. Он действует до закрытия лаунчера."
-msgstr "Enter a CurseForge API key issued for Phantom to search. It is valid for this session only."
+msgid "Выберите архив карты, затем укажите экземпляр Minecraft. Существующие миры сохранятся."
+msgstr "Choose a map archive, then select a Minecraft instance. Existing worlds will be preserved."
 
 msgctxt "MapsPage"
-msgid "Ключ CurseForge для Phantom"
-msgstr "CurseForge key for Phantom"
+msgid "Выбрать ZIP"
+msgstr "Choose ZIP"
 
 msgctxt "MapsPage"
-msgid "Только на этот сеанс. Пустое поле отключит доступ."
-msgstr "This session only. Leave blank to disable access."
+msgid "Открыть миры установки"
+msgstr "Open instance worlds"
 
 msgctxt "MapsPage"
-msgid "Применить"
-msgstr "Apply"
+msgid "Выберите карту"
+msgstr "Choose a map"
 
 msgctxt "MapsPage"
-msgid "Нажмите «Найти», чтобы обновить результаты."
-msgstr "Select Search to refresh results."
+msgid "Архивы карт (*.zip *.ZIP)"
+msgstr "Map archives (*.zip *.ZIP)"
 
 msgctxt "MapsPage"
-msgid "Загрузка категорий…"
-msgstr "Loading categories…"
+msgid "Установка карты"
+msgstr "Install map"
 
 msgctxt "MapsPage"
-msgid "Поиск карт…"
-msgstr "Searching for maps…"
-
-msgctxt "MapsPage"
-msgid "Карты %1–%2"
-msgstr "Maps %1–%2"
-
-msgctxt "MapsPage"
-msgid "Карты не найдены."
-msgstr "No maps found."
-
-msgctxt "MapsPage"
-msgid " Категории недоступны."
-msgstr " Categories unavailable."
-
-msgctxt "MapsPage"
-msgid "%L1 скачиваний · Minecraft %2"
-msgstr "%L1 downloads · Minecraft %2"
-
-msgctxt "MapsPage"
-msgid "Подробнее"
-msgstr "Details"
-
-msgctxt "MapsPage"
-msgid "Установить"
-msgstr "Install"
-
-msgctxt "MapsPage"
-msgid "\n\nЗагрузка описания…"
-msgstr "\n\nLoading description…"
-
-msgctxt "MapsPage"
-msgid "\n\nНе удалось получить полное описание."
-msgstr "\n\nCould not load the full description."
+msgid "Выберите экземпляр с подходящей версией Minecraft. Фильтры поиска не применяются к ZIP."
+msgstr "Choose an instance with a compatible Minecraft version. Search filters do not apply to ZIP archives."
 
 msgctxt "MapsPage"
 msgid "Экземпляр Minecraft"
 msgstr "Minecraft instance"
 
 msgctxt "MapsPage"
-msgid "Выберите экземпляр Minecraft. При совпадении имён будет создана отдельная копия."
-msgstr "Choose a Minecraft instance. If a world has the same name, a separate copy will be created."
-
-msgctxt "MapsPage"
-msgid "Проверить версию и установить"
-msgstr "Check version and install"
-
-msgctxt "MapsPage"
 msgid "Нет доступных экземпляров. Создайте экземпляр Minecraft или закройте игру."
 msgstr "No available instances. Create a Minecraft instance or close the game."
+
+msgctxt "MapsPage"
+msgid "Установить"
+msgstr "Install"
 
 msgctxt "MapsPage"
 msgid "Экземпляр недоступен. Закройте игру и повторите установку."
 msgstr "Instance unavailable. Close the game and retry."
 
 msgctxt "MapsPage"
-msgid "Проверка совместимости с Minecraft %1…"
-msgstr "Checking compatibility with Minecraft %1…"
-
-msgctxt "MapsPage"
-msgid "Не удалось получить файлы CurseForge. Проверьте сеть и ключ API."
-msgstr "Could not load CurseForge files. Check your connection and API key."
-
-msgctxt "MapsPage"
-msgid "Нет доступного ZIP для Minecraft %1. Выберите другой экземпляр."
-msgstr "No ZIP available for Minecraft %1. Choose another instance."
-
-msgctxt "MapsPage"
-msgid "Не удалось создать временную папку."
-msgstr "Could not create a temporary folder."
-
-msgctxt "MapsPage"
-msgid "Скачивание карты…"
-msgstr "Downloading map…"
-
-msgctxt "MapsPage"
-msgid "Скачивание или проверка целостности не удались. Повторите установку."
-msgstr "Download or integrity check failed. Try installing again."
-
-msgctxt "MapsPage"
-msgid "Экземпляр изменён или запущен. Повторите установку."
-msgstr "The instance changed or is running. Try installing again."
-
-msgctxt "MapsPage"
 msgid "Распаковка и проверка мира…"
 msgstr "Extracting and checking the world…"
 
 msgctxt "MapsPage"
-msgid "Мир установлен в saves/%1"
-msgstr "World installed in saves/%1"
-
-msgctxt "QObject"
-msgid "CurseForge отклонил ключ API."
-msgstr "CurseForge rejected the API key."
-
-msgctxt "QObject"
-msgid "Лимит запросов CurseForge. Повторите позже."
-msgstr "CurseForge rate limit reached. Try again later."
-
-msgctxt "QObject"
-msgid "Ошибка поиска CurseForge. Проверьте сеть и повторите запрос."
-msgstr "CurseForge search failed. Check your connection and try again."
+msgid "Мир установлен в «%1» · saves/%2"
+msgstr "World installed in “%1” · saves/%2"
 
 msgctxt "QObject"
 msgid "Архив ZIP повреждён или не содержит мир Minecraft."

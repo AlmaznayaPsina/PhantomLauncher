@@ -54,19 +54,10 @@ const QList<QList<Category>> categories{
         { "optimization", "Оптимизация", "Моды и сборки для плавной работы Minecraft.", "optimization" },
     },
     {},
-    {
-        { "skyblock", "SkyBlock", "Локальные карты с парящими островами.", {} },
-        { "one-block", "One Block", "Миры, в которых всё начинается с одного блока.", {} },
-        { "adventure", "Приключения", "Сюжетные карты и путешествия.", {} },
-        { "horror", "Хоррор", "Карты с мрачной атмосферой.", {} },
-        { "parkour", "Паркур", "Прыжки и трассы на время.", {} },
-        { "puzzles", "Головоломки", "Миры с задачами и загадками.", {} },
-        { "survival", "Выживание", "Карты с условиями для выживания.", {} },
-    },
 };
 
-const QStringList sectionIds{ "vanilla", "mods", "servers", "maps" };
-const char* const sectionTitles[]{ "Vanilla", "Моды", "Серверы", "Карты" };
+const QStringList sectionIds{ "vanilla", "mods", "servers" };
+const char* const sectionTitles[]{ "Vanilla", "Моды", "Серверы" };
 
 using PhantomVisuals::Banner;
 using PhantomVisuals::label;
@@ -152,11 +143,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     tabs->addButton(m_discoverTab);
     nav->addWidget(m_discoverTab);
     connect(m_discoverTab, &QToolButton::clicked, this, &PhantomHome::showDiscover);
-    const auto showMapCatalog = [this] {
-        m_discoverPage->showMaps();
-        showDiscover();
-    };
-    for (int section = Vanilla; section <= Maps; ++section) {
+    for (int section = Vanilla; section <= Servers; ++section) {
         const auto sectionId = static_cast<Section>(section);
         auto* button = new PhantomMotion::ToolButton;
         button->setText(tr(sectionTitles[section]));
@@ -183,11 +170,6 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
             for (int i = 0; i < categories[section].size(); ++i)
                 menu->addAction(tr(categories[section][i].title), this, [this, sectionId, i] { selectCategory(sectionId, i); });
         }
-        if (sectionId == Maps) {
-            menu->addSeparator();
-            auto* catalogAction = menu->addAction(tr("Карты CurseForge"), this, showMapCatalog);
-            catalogAction->setObjectName("openMapCatalog");
-        }
         PhantomVisuals::prepareMenu(menu);
         button->setMenu(menu);
         button->setPopupMode(QToolButton::InstantPopup);
@@ -203,6 +185,7 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     m_serversPage = new PhantomServersPage(m_dataRoot);
     m_pages->addWidget(m_serversPage);
     m_discoverPage->enableServers(m_serversPage);
+    connect(m_discoverPage, &DiscoverPage::worldsRequested, this, &PhantomHome::worldsRequested);
     m_packCatalog = new PhantomPackCatalog;
     m_pages->addWidget(m_packCatalog);
     connect(m_packCatalog, &PhantomPackCatalog::backRequested, this, [this](bool flame) {
@@ -325,18 +308,6 @@ PhantomHome::PhantomHome(QWidget* library, const QString& dataRoot, QWidget* par
     });
     connect(m_modKind, &QComboBox::currentIndexChanged, this, [this](int index) { m_modSource->setVisible(index == 1); });
 
-    auto* maps = new QWidget;
-    auto* mapsLayout = new QVBoxLayout(maps);
-    auto* browseMaps = new PhantomMotion::Button(tr("Карты CurseForge"));
-    browseMaps->setObjectName("phantomPrimary");
-    mapsLayout->addWidget(browseMaps, 0, Qt::AlignRight);
-    connect(browseMaps, &QPushButton::clicked, this, showMapCatalog);
-    auto* openMaps = new PhantomMotion::Button(tr("Открыть миры установки"));
-    openMaps->setObjectName("phantomSecondary");
-    mapsLayout->addWidget(openMaps, 0, Qt::AlignRight);
-    m_controls->addWidget(maps);
-    connect(openMaps, &QPushButton::clicked, this, &PhantomHome::worldsRequested);
-
     auto* bottom = new QFrame;
     bottom->setObjectName("phantomBottom");
     auto* footer = new QHBoxLayout(bottom);
@@ -448,7 +419,7 @@ void PhantomHome::selectCategory(Section section, int index)
         m_category = index;
         m_tabs[section]->setChecked(true);
         m_libraryButton->setChecked(false);
-        m_controls->setCurrentIndex(section == Maps ? 2 : int(section));
+        m_controls->setCurrentIndex(int(section));
         const auto& category = categories[section][index];
         refreshCategoryBanner();
         m_title->setText(tr(category.title));
